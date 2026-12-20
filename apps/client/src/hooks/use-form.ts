@@ -175,7 +175,7 @@ const useForm = (): UseFormResult => {
 
     // `parentId` carries the invite token; keep it for the login after email confirmation.
     if (parentId) {
-      savePendingInvite(parentId);
+      savePendingInvite(parentId, email);
     }
 
     /*

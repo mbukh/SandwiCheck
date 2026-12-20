@@ -20,6 +20,7 @@ const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 
 interface MockUser {
   _id: { toString: () => string };
   password: string;
+  email: string;
   emailConfirmed: boolean;
   emailOwnerUnverified?: boolean;
   emailConfirmationResendCount?: number;
@@ -29,6 +30,7 @@ interface MockUser {
 const makeUser = (overrides: Partial<MockUser> = {}): MockUser => ({
   _id: { toString: () => 'user-id' },
   password: 'signup-hash',
+  email: 'kid@example.com',
   emailConfirmed: false,
   save: vi.fn(async () => {}),
   ...overrides,
@@ -102,7 +104,8 @@ describe('confirmEmail for a flagged account (signup or email change)', () => {
     const { json, next } = await runConfirm(user, { password: 'secret1' });
 
     expect(next).not.toHaveBeenCalled();
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+    // The address lets the client hand a stored invite only to the account it was saved for.
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ success: true, data: { email: 'kid@example.com' } }));
     expect(user.emailConfirmed).toBe(true);
     expect(user.emailOwnerUnverified).toBeUndefined();
     expect(user.save).toHaveBeenCalledTimes(1);

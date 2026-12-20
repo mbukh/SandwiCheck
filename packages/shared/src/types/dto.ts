@@ -36,6 +36,11 @@ export interface ConfirmEmailDto {
   password?: string;
 }
 
+/** Response payload for POST /auth/confirm-email/:token: the confirmed address. */
+export interface ConfirmEmailData {
+  email: string;
+}
+
 /** Response payload for POST /auth/create-invite. */
 export interface CreateInviteData {
   token: string;

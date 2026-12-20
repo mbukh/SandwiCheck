@@ -1,12 +1,12 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { ERROR_CODE } from '@sandwicheck/shared';
+import { type ConfirmEmailData, ERROR_CODE } from '@sandwicheck/shared';
 import Loading from '@/components/Loading';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import useToast from '@/hooks/use-toast';
 import * as apiAuth from '@/services/api-auth';
 import type { ApiResult } from '@/types/api';
-import { readPendingInvite } from '@/utils/pending-invite';
+import { pendingInviteTokenFor, readPendingInvite } from '@/utils/pending-invite';
 
 export const Route = createFileRoute('/confirm-email/$token')({
   component: ConfirmEmail,
@@ -21,13 +21,16 @@ function ConfirmEmail(): React.JSX.Element {
   const [errorType, setErrorType] = useState<string | number | null>(null); // ERROR_CODE value (tokenExpired | tokenInvalid | maxResends) | null
   // An invited child who signed up in this browser logs in through the invite route to finish linking.
   const [pendingInvite] = useState(readPendingInvite);
+  // Set on success, only when the stored invite was saved for the address just confirmed.
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
   // After signup or an email change the account password is re-entered, so a squatter's password can't be activated by the owner.
   const [needsPassword, setNeedsPassword] = useState(false);
   const [password, setPassword] = useState('');
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  const applyConfirmationResult = (res: ApiResult, submittedPassword?: string): void => {
+  const applyConfirmationResult = (res: ApiResult<ConfirmEmailData>, submittedPassword?: string): void => {
     if (res.success) {
+      setInviteToken(pendingInviteTokenFor(pendingInvite, res.data?.email));
       setNeedsPassword(false);
       setSuccess(true);
       showToast(res.message || 'Email confirmed successfully!');
@@ -148,16 +151,16 @@ function ConfirmEmail(): React.JSX.Element {
                 Your email has been verified. You can now log in to your account and start creating delicious
                 sandwiches!
               </p>
-              {pendingInvite && (
+              {inviteToken && (
                 <p className="text-yellow mx-auto mt-3 max-w-md text-sm leading-relaxed md:text-base xl:text-lg">
                   Joining a family? Tick &quot;I agree to be added as a dependent&quot; when you log in.
                 </p>
               )}
             </div>
-            {pendingInvite ? (
+            {inviteToken ? (
               <Link
                 to={ROUTE_PATHS.LOGIN_PARENT}
-                params={{ parentId: pendingInvite }}
+                params={{ parentId: inviteToken }}
                 className="box-shadow-10 xl:box-shadow-20 inline-flex h-8 appearance-none items-center justify-center rounded-lg bg-magenta px-5 py-2 text-sm font-bold text-white uppercase transition-opacity hover:opacity-90 focus:outline-none md:h-12 md:px-6 md:py-3 md:text-base xl:h-14 xl:px-8 xl:text-xl"
               >
                 Log In

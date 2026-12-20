@@ -63,7 +63,9 @@ describe('useForm signUpHandler', () => {
       password: 'secret1',
       role: 'child',
     });
-    expect(readPendingInvite()).toBe('invite-token-123');
+    expect(readPendingInvite()).toEqual(
+      expect.objectContaining({ token: 'invite-token-123', email: 'kid@example.com' }),
+    );
     expect(result.current.errors).toEqual([]);
   });
 
@@ -219,7 +221,7 @@ describe('useForm LoginHandler', () => {
   });
 
   it('clears the kept invite token after a successful consented login', async () => {
-    savePendingInvite('parent-invite-1');
+    savePendingInvite('parent-invite-1', 'kid@example.com');
     matchRouteMock.mockImplementation(({ to }: { to: string }) =>
       to.includes('login') ? { parentId: 'parent-invite-1' } : false,
     );
@@ -239,7 +241,7 @@ describe('useForm LoginHandler', () => {
   });
 
   it('keeps the invite token when the login on the invite route was not consented', async () => {
-    savePendingInvite('parent-invite-1');
+    savePendingInvite('parent-invite-1', 'kid@example.com');
     matchRouteMock.mockImplementation(({ to }: { to: string }) =>
       to.includes('login') ? { parentId: 'parent-invite-1' } : false,
     );
@@ -252,6 +254,6 @@ describe('useForm LoginHandler', () => {
       await result.current.LoginHandler(fakeSubmitEvent);
     });
 
-    expect(readPendingInvite()).toBe('parent-invite-1');
+    expect(readPendingInvite()?.token).toBe('parent-invite-1');
   });
 });

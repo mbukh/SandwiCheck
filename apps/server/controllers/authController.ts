@@ -1,6 +1,7 @@
 import type { ParamsDictionary } from 'express-serve-static-core';
 import {
   type ChangePasswordDto,
+  type ConfirmEmailData,
   type ConfirmEmailDto,
   ERROR_CODE,
   type ForgotPasswordDto,
@@ -574,6 +575,7 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
       return res.status(200).json({
         success: true,
         message: 'Email already confirmed. You can log in now.',
+        data: { email: user.email ?? '' } satisfies ConfirmEmailData,
       });
     }
 
@@ -603,6 +605,7 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
     return res.status(200).json({
       success: true,
       message: 'Email already confirmed. You can log in now.',
+      data: { email: user.email ?? '' } satisfies ConfirmEmailData,
     });
   }
 
@@ -673,9 +676,11 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
     userId: user._id.toString(),
   });
 
+  // The address lets the client match a pending invite to this account (the caller already holds its inbox link).
   res.status(200).json({
     success: true,
     message: 'Email confirmed successfully. You can now log in.',
+    data: { email: user.email ?? '' } satisfies ConfirmEmailData,
   });
 });
 

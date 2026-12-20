@@ -53,7 +53,11 @@ const renderConfirmPage = (): void => {
 };
 
 const renderConfirmedPage = async (): Promise<HTMLElement> => {
-  vi.mocked(apiAuth.confirmEmail).mockResolvedValue({ success: true, message: 'Email confirmed' });
+  vi.mocked(apiAuth.confirmEmail).mockResolvedValue({
+    success: true,
+    message: 'Email confirmed',
+    data: { email: 'kid@example.com' },
+  });
   renderConfirmPage();
   return screen.findByRole('link', { name: 'Log In' });
 };
@@ -71,12 +75,24 @@ describe('confirm-email page', () => {
   });
 
   it('sends an invited child to the invite login route after confirming', async () => {
-    savePendingInvite('invite-xyz');
+    savePendingInvite('invite-xyz', 'kid@example.com');
 
     const link = await renderConfirmedPage();
 
     expect(link).toHaveAttribute('href', '/login/parent/invite-xyz');
     expect(screen.getByText(/I agree to be added as a dependent/)).toBeInTheDocument();
+  });
+
+  it('ignores an invite saved in this browser for a different account', async () => {
+    // Someone else signed up through an invite on this browser; this confirmation is for kid@example.com.
+    savePendingInvite('invite-xyz', 'sibling@example.com');
+
+    const link = await renderConfirmedPage();
+
+    expect(link).toHaveAttribute('href', '/login');
+    expect(screen.queryByText(/I agree to be added as a dependent/)).not.toBeInTheDocument();
+    // The other account's invite stays for its own confirmation.
+    expect(readPendingInvite()?.token).toBe('invite-xyz');
   });
 
   it('sends everyone else to the plain login route', async () => {
@@ -115,7 +131,7 @@ describe('invite token survives signup → confirm email → login', () => {
     // 2. Confirm the email (new tab, same browser) with the account password: the Log In link carries the invite.
     vi.mocked(apiAuth.confirmEmail)
       .mockResolvedValueOnce(PASSWORD_REQUIRED)
-      .mockResolvedValueOnce({ success: true, message: 'Email confirmed' });
+      .mockResolvedValueOnce({ success: true, message: 'Email confirmed', data: { email: 'kid@example.com' } });
     renderConfirmPage();
     await submitSignupPassword('secret1');
     const link = await screen.findByRole('link', { name: 'Log In' });
@@ -154,7 +170,7 @@ describe('confirm-email page: account password step', () => {
   it('asks a signup account for its password and confirms once it matches', async () => {
     vi.mocked(apiAuth.confirmEmail)
       .mockResolvedValueOnce(PASSWORD_REQUIRED)
-      .mockResolvedValueOnce({ success: true, message: 'Email confirmed' });
+      .mockResolvedValueOnce({ success: true, message: 'Email confirmed', data: { email: 'kid@example.com' } });
     renderConfirmPage();
 
     // The first, password-less attempt shows the form without an error.
