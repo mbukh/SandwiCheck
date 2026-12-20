@@ -26,6 +26,20 @@ TRPC
 
     with/without parent confirmation - depends on age?
 
+## A copied child token works as a plain login
+
+    The "Login as Child" token is a plain `{ id }` JWT, the same as a normal login token. Sent alone as the `token`
+    cookie or a single Bearer token, protect treats it as the child's own login and skips the parent link check.
+    A parent who copies it from devtools keeps child access after an unlink, until JWT_EXPIRES_IN (30d default).
+    Fix: mint child tokens with a claim (e.g. the parent id) and reject that claim outside the two-token path.
+
+## A stale childToken cookie returns 401 on every request
+
+    protect picks childToken whenever both cookies exist. If the child token fails for any reason other than a
+    parent unlink (child deleted, child changed its password, token expired), the cookie stays: /login does not
+    clear it and /logout sits behind protect. The browser gets 401 until the cookie expires or is cleared by hand.
+    Fix: clear childToken in login, and/or whenever the child half of a two-token request fails in protect.
+
 ## Adding email to a child
 
     warning that this can't be undone
@@ -43,11 +57,33 @@ In a gallery i want each card to show up with the exactly the same manner but wi
     Decide: also unlink children? Tethered children have no login of their own, so unlinking orphans them -
     they need to move to another parent or be deleted.
 
-## Child sessions survive a parent unlink
+## resendConfirmation has no response-time floor
 
-    protect (apps/server/middleware/authMiddleware.ts) honors a "Login as Child" token without checking that the
-    paired parent token's user is still in the child's `parents`. The child token lasts JWT_EXPIRES_IN (30d default)
-    and is revoked only by a password change on the child. So after unlinkParentId / unlinkChildId, a former parent
-    can keep acting as the child (incl. changing its email) in a browser where they used "Login as Child".
-    Fix: whenever a child token is used, require a parent token whose user is in req.user.parents (as switchToParent
-    already checks), independent of the child role; reject otherwise. Add middleware tests.
+    signup and forgot-password await one jittered 2-4 s floor on every branch. resendConfirmation still delays only
+    some branches (authController.ts, the `delay(2000 + ...)` calls), so its timing can tell an unconfirmed account
+    from an unknown email. Fix: reuse startResponseFloor() there.
+
+## The timing floor leaks when SMTP is slow
+
+    The 2-4 s floor hides lookup and bcrypt time, not a slow mail send. If SMTP takes longer than the floor, signup,
+    forgot-password and resend are slower for registered emails again. Fix: send mail after replying (queue it),
+    keeping failures in the logs.
+
+## Server errors hide the intended resend message
+
+    errorHandler.ts replaces every 5xx message with "Internal Server Error", so resendConfirmation's
+    "Failed to send confirmation email. Please try again later." never reaches the client.
+    Fix: return it as a 503 with a code the client maps to that text, or allow-list known 5xx messages.
+
+## A non-string email in updateUser returns 500
+
+    usersController.ts updateUser calls `email?.trim()`; a JSON number or object for `email` throws a TypeError and
+    becomes a 500 instead of a 400. Fix: reject a non-string email before normalizing it.
+
+## A tethered child's first email is not flagged
+
+    A parent giving a tethered child its first email takes the activation path: no emailOwnerUnverified flag, the
+    confirm link needs no password, and a later reset keeps the parent link. A parent can therefore attach an
+    address they don't own. After a flagged reset, the earlier holder's name, non-child roles and content also stay
+    on the account, and until recovery an attacker-made account holds the victim's address.
+    Decide whether activation should also prove inbox ownership.
