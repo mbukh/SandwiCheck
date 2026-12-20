@@ -43,7 +43,6 @@
     "@eslint/json": "^1.2.0",
     "@eslint/markdown": "^7.5.1",
     "@types/node": "^25.9.1",
-    "concurrently": "^9.2.1",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
     "eslint-import-resolver-typescript": "^4.4.4",

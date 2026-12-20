@@ -21,8 +21,6 @@ export interface IIngredient {
   displayPriority: number;
 }
 
-export type IngredientDocument = mongoose.HydratedDocument<IIngredient>;
-
 const ingredientSchema = new Schema<IIngredient>(
   {
     name: {

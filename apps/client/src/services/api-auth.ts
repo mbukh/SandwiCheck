@@ -1,5 +1,4 @@
 import type {
-  ChangePasswordDto,
   ConfirmEmailData,
   ConfirmEmailDto,
   CreateChildDto,
@@ -94,13 +93,6 @@ export const switchToParent = async (): Promise<ApiResult<User>> => {
 export const loginChild = async ({ childId }: LoginChildDto): Promise<ApiResult<User>> => {
   return await handleResponse<User>(async () => {
     return api.post('/login-child', { childId });
-  });
-};
-
-/** PUT /change-password — change the current user's password. */
-export const changePassword = async ({ oldPassword, newPassword }: ChangePasswordDto): Promise<ApiResult> => {
-  return await handleResponse(async () => {
-    return api.put('/change-password', { oldPassword, newPassword });
   });
 };
 

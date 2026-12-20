@@ -10,7 +10,7 @@ import upload from '#middleware/uploadMiddleware.ts';
 const router = express.Router({ mergeParams: true });
 
 // Upload image
-export const uploadImage = upload.single('profilePicture');
+const uploadImage = upload.single('profilePicture');
 
 router.route('/').get(protect, authorize(ROLE.admin), getUsers);
 

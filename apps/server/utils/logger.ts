@@ -566,7 +566,4 @@ export const getLoggerLevel = (): string => logger.level;
  */
 export const generateRequestId = (): string => crypto.randomBytes(8).toString('hex');
 
-// Export sanitization utilities for external use if needed
-export { maskPII, sanitizeData };
-
 export default safeLogger;

@@ -55,7 +55,7 @@ export const saveIngredientImages = async ({
 
 // === UTILS === //
 
-export function getUploadedImageFieldsByType(reqFiles: ReqFiles, type: string): ImageField[] {
+function getUploadedImageFieldsByType(reqFiles: ReqFiles, type: string): ImageField[] {
   const imageFields = imageFieldsByType(type);
   return imageFields.filter((imageField) => Object.prototype.hasOwnProperty.call(reqFiles, imageField.fieldName));
 }

@@ -22,11 +22,6 @@ interface UpdateUserParams extends UpdateUserDto {
  * Base URL: /api/v1/users
  */
 
-/** GET /current — the authenticated user. */
-export const fetchCurrentUser = async (): Promise<ApiResult<User>> => {
-  return await handleResponse<User>(async () => api.get(`/current`));
-};
-
 /** GET /:userId — a user by id (private, self or parent). */
 export const fetchUserById = async (userId: string): Promise<ApiResult<User>> => {
   return await handleResponse<User>(async () => api.get(`/${userId}`));
@@ -69,24 +64,6 @@ export const updateUserById = async (
   return await handleResponse<User>(async () => api.put(`/${userId}`, formData));
 };
 
-/** GET / — all users (admin only). */
-export const fetchUsers = async (): Promise<ApiResult<User[]>> => {
-  return await handleResponse<User[]>(async () => api.get('/'));
-};
-
-/** PUT /:userId/week-menu/:day — add a sandwich to a day's menu (private). */
-export const addSandwichToWeekMenu = async ({
-  userId,
-  day,
-  sandwichId,
-}: {
-  userId: string;
-  day: string;
-  sandwichId: string;
-}): Promise<ApiResult<DayMenuItem[]>> => {
-  return await handleResponse<DayMenuItem[]>(async () => api.put(`/${userId}/week-menu/${day}`, { sandwichId }));
-};
-
 /** DELETE /:userId/week-menu/:day — remove a sandwich from a day's menu (private). */
 export const removeSandwichFromWeekMenu = async ({
   userId,
@@ -99,9 +76,4 @@ export const removeSandwichFromWeekMenu = async ({
 }): Promise<ApiResult<DayMenuItem[]>> => {
   // The server requires sandwichId in the request body (which sandwich to pull from the day).
   return await handleResponse<DayMenuItem[]>(async () => api.delete(`/${userId}/week-menu/${day}`, { sandwichId }));
-};
-
-/** DELETE /:userId — delete a user account (private, self). */
-export const deleteUserById = async (userId: string): Promise<ApiResult> => {
-  return await handleResponse(async () => api.delete(`/${userId}`));
 };

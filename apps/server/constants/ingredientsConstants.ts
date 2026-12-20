@@ -7,7 +7,7 @@
 import { isBreadType, PORTION, SHAPE } from '@sandwicheck/shared';
 
 // SERVER-ONLY: image-pipeline field tables — do not move to packages/shared.
-export const IMAGE_FIELDS = [
+const IMAGE_FIELDS = [
   {
     fieldName: 'imageLongDouble',
     title: `shape: ${SHAPE.long}, portion: ${PORTION.double}`,
@@ -55,7 +55,7 @@ export const IMAGE_FIELDS = [
   },
 ];
 
-export const IMAGE_FIELDS_BREAD = [
+const IMAGE_FIELDS_BREAD = [
   {
     fieldName: 'imageBread',
     title: `whole unsliced bread`,
