@@ -514,6 +514,7 @@ export const resetPassword = asyncHandler<ParamsDictionary, unknown, ResetPasswo
   /*
    * Still flagged: whoever set the password and the parent links may not be the address owner now
    * recovering the account, so drop those links (a parent can edit a child's profile and email).
+   * Child links are kept for now: see "Unlink children on a flagged password reset" in Ideas/TODO.md.
    */
   if (user.emailOwnerUnverified && user.parents.length > 0) {
     await removeUserConnections(user, 'parents');
