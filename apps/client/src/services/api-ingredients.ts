@@ -18,10 +18,21 @@ interface IngredientFilters {
   sortBy?: string;
 }
 
+interface IngredientFormData {
+  name?: string;
+  type?: string;
+  dietaryPreferences?: string;
+  shape?: string;
+  displayPriority?: number | string;
+  files?: Record<string, File | Blob | undefined>;
+}
+
 /**
  * Ingredients API Service
  *
- * Reads ingredients from the server API, with client caching.
+ * Implements all ingredient management endpoints from the server API.
+ * Handles ingredient CRUD operations with image upload support, plus client
+ * caching for improved performance.
  *
  * Base URL: /api/v1/ingredients
  */
@@ -96,3 +107,72 @@ export function filterIngredientsByDietaryPreferences(
     dietaryPreferences.every((preference) => ingredient.dietaryPreferences.includes(preference)),
   );
 }
+
+/**
+ * GET /:ingredientId — single ingredient (public).
+ * @public
+ */
+export const fetchIngredientById = async (ingredientId: string): Promise<ApiResult<Ingredient>> => {
+  return await handleResponse<Ingredient>(async () => api.get(`/${ingredientId}`));
+};
+
+/**
+ * POST / — create an ingredient (admin only).
+ * @public
+ */
+export const createIngredient = async (ingredientData: IngredientFormData): Promise<ApiResult<Ingredient>> => {
+  const formData = new FormData();
+
+  if (ingredientData.name) formData.append('name', ingredientData.name);
+  if (ingredientData.type) formData.append('type', ingredientData.type);
+  if (ingredientData.dietaryPreferences) formData.append('dietaryPreferences', ingredientData.dietaryPreferences);
+  if (ingredientData.shape) formData.append('shape', ingredientData.shape);
+  if (ingredientData.displayPriority) formData.append('displayPriority', String(ingredientData.displayPriority));
+
+  if (ingredientData.files) {
+    for (const fieldName of Object.keys(ingredientData.files)) {
+      const file = ingredientData.files[fieldName];
+      if (file) {
+        formData.append(fieldName, file);
+      }
+    }
+  }
+
+  return await handleResponse<Ingredient>(async () => api.post('/', formData));
+};
+
+/**
+ * PUT /:ingredientId — update an ingredient (admin only).
+ * @public
+ */
+export const updateIngredient = async (
+  ingredientId: string,
+  ingredientData: IngredientFormData,
+): Promise<ApiResult<Ingredient>> => {
+  const formData = new FormData();
+
+  if (ingredientData.name) formData.append('name', ingredientData.name);
+  if (ingredientData.type) formData.append('type', ingredientData.type);
+  if (ingredientData.dietaryPreferences) formData.append('dietaryPreferences', ingredientData.dietaryPreferences);
+  if (ingredientData.shape) formData.append('shape', ingredientData.shape);
+  if (ingredientData.displayPriority) formData.append('displayPriority', String(ingredientData.displayPriority));
+
+  if (ingredientData.files) {
+    for (const fieldName of Object.keys(ingredientData.files)) {
+      const file = ingredientData.files[fieldName];
+      if (file) {
+        formData.append(fieldName, file);
+      }
+    }
+  }
+
+  return await handleResponse<Ingredient>(async () => api.put(`/${ingredientId}`, formData));
+};
+
+/**
+ * DELETE /:ingredientId — delete an ingredient (admin only).
+ * @public
+ */
+export const deleteIngredient = async (ingredientId: string): Promise<ApiResult> => {
+  return await handleResponse(async () => api.delete(`/${ingredientId}`));
+};

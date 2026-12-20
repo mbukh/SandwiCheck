@@ -15,12 +15,20 @@ interface UpdateUserParams extends UpdateUserDto {
 /**
  * Users API Service
  *
- * Implements the user endpoints the client uses: profiles,
+ * Implements all user management endpoints from the server API: profiles,
  * week menus, and user relationships. (Favoriting is owned by the vote endpoint
  * in api-sandwiches.ts — voting a sandwich adds it to the user's favorites.)
  *
  * Base URL: /api/v1/users
  */
+
+/**
+ * GET /current — the authenticated user.
+ * @public
+ */
+export const fetchCurrentUser = async (): Promise<ApiResult<User>> => {
+  return await handleResponse<User>(async () => api.get(`/current`));
+};
 
 /** GET /:userId — a user by id (private, self or parent). */
 export const fetchUserById = async (userId: string): Promise<ApiResult<User>> => {
@@ -64,6 +72,30 @@ export const updateUserById = async (
   return await handleResponse<User>(async () => api.put(`/${userId}`, formData));
 };
 
+/**
+ * GET / — all users (admin only).
+ * @public
+ */
+export const fetchUsers = async (): Promise<ApiResult<User[]>> => {
+  return await handleResponse<User[]>(async () => api.get('/'));
+};
+
+/**
+ * PUT /:userId/week-menu/:day — add a sandwich to a day's menu (private).
+ * @public
+ */
+export const addSandwichToWeekMenu = async ({
+  userId,
+  day,
+  sandwichId,
+}: {
+  userId: string;
+  day: string;
+  sandwichId: string;
+}): Promise<ApiResult<DayMenuItem[]>> => {
+  return await handleResponse<DayMenuItem[]>(async () => api.put(`/${userId}/week-menu/${day}`, { sandwichId }));
+};
+
 /** DELETE /:userId/week-menu/:day — remove a sandwich from a day's menu (private). */
 export const removeSandwichFromWeekMenu = async ({
   userId,
@@ -76,4 +108,12 @@ export const removeSandwichFromWeekMenu = async ({
 }): Promise<ApiResult<DayMenuItem[]>> => {
   // The server requires sandwichId in the request body (which sandwich to pull from the day).
   return await handleResponse<DayMenuItem[]>(async () => api.delete(`/${userId}/week-menu/${day}`, { sandwichId }));
+};
+
+/**
+ * DELETE /:userId — delete a user account (private, self).
+ * @public
+ */
+export const deleteUserById = async (userId: string): Promise<ApiResult> => {
+  return await handleResponse(async () => api.delete(`/${userId}`));
 };

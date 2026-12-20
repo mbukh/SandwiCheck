@@ -1,4 +1,5 @@
 import type {
+  ChangePasswordDto,
   ConfirmEmailData,
   ConfirmEmailDto,
   CreateChildDto,
@@ -21,7 +22,7 @@ const api = createFetchApi(`${import.meta.env.VITE_API_SERVER}/api/v1/auth`, {
 /**
  * Authentication API Service
  *
- * Implements the authentication endpoints the client uses.
+ * Implements all authentication-related endpoints from the server API.
  * Handles user registration, login, email confirmation, password management,
  * and parent-child user relationships.
  *
@@ -93,6 +94,16 @@ export const switchToParent = async (): Promise<ApiResult<User>> => {
 export const loginChild = async ({ childId }: LoginChildDto): Promise<ApiResult<User>> => {
   return await handleResponse<User>(async () => {
     return api.post('/login-child', { childId });
+  });
+};
+
+/**
+ * PUT /change-password — change the current user's password.
+ * @public
+ */
+export const changePassword = async ({ oldPassword, newPassword }: ChangePasswordDto): Promise<ApiResult> => {
+  return await handleResponse(async () => {
+    return api.put('/change-password', { oldPassword, newPassword });
   });
 };
 

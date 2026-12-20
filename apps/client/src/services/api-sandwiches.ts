@@ -23,8 +23,8 @@ export interface SandwichQuery {
 /**
  * Sandwiches API Service
  *
- * Implements the sandwich endpoints the client uses: creation, retrieval and
- * voting, plus client caching utilities.
+ * Implements all sandwich management endpoints from the server API: creation,
+ * retrieval, updates, deletion, and voting, plus client caching utilities.
  *
  * Base URL: /api/v1/sandwiches
  */
@@ -48,6 +48,25 @@ export const createSandwich = async (parameters: BuilderSandwich): Promise<ApiRe
 /** POST /:sandwichId/vote — cast a vote (private; also adds the sandwich to the caller's favorites, idempotent). */
 export const addVoteToSandwich = async (sandwichId: string): Promise<ApiResult<Sandwich>> => {
   return await handleResponse<Sandwich>(async () => api.post(`/${sandwichId}/vote`));
+};
+
+/**
+ * PUT /:sandwichId — update a sandwich (private, owner).
+ * @public
+ */
+export const updateSandwich = async (
+  sandwichId: string,
+  updateData: CreateSandwichDto,
+): Promise<ApiResult<Sandwich>> => {
+  return await handleResponse<Sandwich>(async () => api.put(`/${sandwichId}`, updateData));
+};
+
+/**
+ * DELETE /:sandwichId — delete a sandwich (private, owner).
+ * @public
+ */
+export const deleteSandwich = async (sandwichId: string): Promise<ApiResult> => {
+  return await handleResponse(async () => api.delete(`/${sandwichId}`));
 };
 
 /** Read the in-progress builder sandwich from cache, or null if expired/missing. */
