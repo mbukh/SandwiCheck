@@ -97,7 +97,10 @@ export const loginChild = async ({ childId }: LoginChildDto): Promise<ApiResult<
   });
 };
 
-/** PUT /change-password — change the current user's password. */
+/**
+ * PUT /change-password — change the current user's password.
+ * @public
+ */
 export const changePassword = async ({ oldPassword, newPassword }: ChangePasswordDto): Promise<ApiResult> => {
   return await handleResponse(async () => {
     return api.put('/change-password', { oldPassword, newPassword });

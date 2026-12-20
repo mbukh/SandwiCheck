@@ -22,7 +22,10 @@ interface UpdateUserParams extends UpdateUserDto {
  * Base URL: /api/v1/users
  */
 
-/** GET /current — the authenticated user. */
+/**
+ * GET /current — the authenticated user.
+ * @public
+ */
 export const fetchCurrentUser = async (): Promise<ApiResult<User>> => {
   return await handleResponse<User>(async () => api.get(`/current`));
 };
@@ -69,12 +72,18 @@ export const updateUserById = async (
   return await handleResponse<User>(async () => api.put(`/${userId}`, formData));
 };
 
-/** GET / — all users (admin only). */
+/**
+ * GET / — all users (admin only).
+ * @public
+ */
 export const fetchUsers = async (): Promise<ApiResult<User[]>> => {
   return await handleResponse<User[]>(async () => api.get('/'));
 };
 
-/** PUT /:userId/week-menu/:day — add a sandwich to a day's menu (private). */
+/**
+ * PUT /:userId/week-menu/:day — add a sandwich to a day's menu (private).
+ * @public
+ */
 export const addSandwichToWeekMenu = async ({
   userId,
   day,
@@ -101,7 +110,10 @@ export const removeSandwichFromWeekMenu = async ({
   return await handleResponse<DayMenuItem[]>(async () => api.delete(`/${userId}/week-menu/${day}`, { sandwichId }));
 };
 
-/** DELETE /:userId — delete a user account (private, self). */
+/**
+ * DELETE /:userId — delete a user account (private, self).
+ * @public
+ */
 export const deleteUserById = async (userId: string): Promise<ApiResult> => {
   return await handleResponse(async () => api.delete(`/${userId}`));
 };

@@ -30,7 +30,7 @@ const createSandwich = (
 });
 
 // Greek family sandwiches (Mediterranean flavors, kosher-compatible, vegetarian-friendly)
-export const papadopoulosSandwiches = [
+const papadopoulosSandwiches = [
   // Dimitri Papadopoulos - Greek, kosher, vegetarian
   createSandwich(
     'Greek Garden Delight',
@@ -96,7 +96,7 @@ export const papadopoulosSandwiches = [
 ];
 
 // Middle Eastern family sandwiches (Halal, traditional Middle Eastern)
-export const alRashidSandwiches = [
+const alRashidSandwiches = [
   // Fatima Al-Rashid - Middle Eastern, halal, meat
   createSandwich(
     'Halal Delight',
@@ -131,7 +131,7 @@ export const alRashidSandwiches = [
 ];
 
 // American family sandwiches
-export const johnsonSandwiches = [
+const johnsonSandwiches = [
   // Michael Johnson - American, meat
   createSandwich(
     'Classic American',
@@ -198,7 +198,7 @@ export const johnsonSandwiches = [
 ];
 
 // Israeli Jewish family sandwiches (Strict kosher, traditional Jewish)
-export const cohenSandwiches = [
+const cohenSandwiches = [
   // Yitzhak Cohen - Israeli, kosher, meat
   createSandwich(
     'Kosher Deli Classic',
@@ -290,7 +290,7 @@ export const cohenSandwiches = [
 ];
 
 // Single adults sandwiches
-export const singleAdultsSandwiches = [
+const singleAdultsSandwiches = [
   // Marco Rossi - Italian-American, meat
   createSandwich(
     'Italian Classic',
@@ -388,7 +388,7 @@ export const singleAdultsSandwiches = [
 ];
 
 // Additional sandwiches with variations (some with typos, more comments, etc.)
-export const additionalSandwiches = [
+const additionalSandwiches = [
   // Another sandwich for Dimitri with a typo
   createSandwich(
     'Greek Favorit', // Typo: "Favorit" instead of "Favorite"
@@ -570,7 +570,7 @@ export const additionalSandwiches = [
 ];
 
 // French family sandwiches (Classic French cuisine, quality ingredients)
-export const duboisSandwiches = [
+const duboisSandwiches = [
   // Pierre Dubois - French, meat
   createSandwich(
     'Croissant Parisien',

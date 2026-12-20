@@ -108,12 +108,18 @@ export function filterIngredientsByDietaryPreferences(
   );
 }
 
-/** GET /:ingredientId — single ingredient (public). */
+/**
+ * GET /:ingredientId — single ingredient (public).
+ * @public
+ */
 export const fetchIngredientById = async (ingredientId: string): Promise<ApiResult<Ingredient>> => {
   return await handleResponse<Ingredient>(async () => api.get(`/${ingredientId}`));
 };
 
-/** POST / — create an ingredient (admin only). */
+/**
+ * POST / — create an ingredient (admin only).
+ * @public
+ */
 export const createIngredient = async (ingredientData: IngredientFormData): Promise<ApiResult<Ingredient>> => {
   const formData = new FormData();
 
@@ -135,7 +141,10 @@ export const createIngredient = async (ingredientData: IngredientFormData): Prom
   return await handleResponse<Ingredient>(async () => api.post('/', formData));
 };
 
-/** PUT /:ingredientId — update an ingredient (admin only). */
+/**
+ * PUT /:ingredientId — update an ingredient (admin only).
+ * @public
+ */
 export const updateIngredient = async (
   ingredientId: string,
   ingredientData: IngredientFormData,
@@ -160,7 +169,10 @@ export const updateIngredient = async (
   return await handleResponse<Ingredient>(async () => api.put(`/${ingredientId}`, formData));
 };
 
-/** DELETE /:ingredientId — delete an ingredient (admin only). */
+/**
+ * DELETE /:ingredientId — delete an ingredient (admin only).
+ * @public
+ */
 export const deleteIngredient = async (ingredientId: string): Promise<ApiResult> => {
   return await handleResponse(async () => api.delete(`/${ingredientId}`));
 };

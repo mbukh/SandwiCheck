@@ -4,8 +4,6 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const CONFIG_DIR = path.join(__dirname);
-
 export const CLIENT_DIR = path.join(__dirname, '..', '..', 'client', 'build');
 
 export const UPLOADS_DIR = path.join(__dirname, '..', 'uploads');

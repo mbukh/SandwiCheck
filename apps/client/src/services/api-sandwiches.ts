@@ -50,7 +50,10 @@ export const addVoteToSandwich = async (sandwichId: string): Promise<ApiResult<S
   return await handleResponse<Sandwich>(async () => api.post(`/${sandwichId}/vote`));
 };
 
-/** PUT /:sandwichId — update a sandwich (private, owner). */
+/**
+ * PUT /:sandwichId — update a sandwich (private, owner).
+ * @public
+ */
 export const updateSandwich = async (
   sandwichId: string,
   updateData: CreateSandwichDto,
@@ -58,7 +61,10 @@ export const updateSandwich = async (
   return await handleResponse<Sandwich>(async () => api.put(`/${sandwichId}`, updateData));
 };
 
-/** DELETE /:sandwichId — delete a sandwich (private, owner). */
+/**
+ * DELETE /:sandwichId — delete a sandwich (private, owner).
+ * @public
+ */
 export const deleteSandwich = async (sandwichId: string): Promise<ApiResult> => {
   return await handleResponse(async () => api.delete(`/${sandwichId}`));
 };
@@ -105,7 +111,7 @@ export const deleteSandwichFromCache = (): void => {
 };
 
 /** Normalize builder state into the API create/update payload. */
-export const buildSandwichPayload = (sandwich: BuilderSandwich | null): CreateSandwichDto | null => {
+const buildSandwichPayload = (sandwich: BuilderSandwich | null): CreateSandwichDto | null => {
   if (!sandwich) {
     return null;
   }
