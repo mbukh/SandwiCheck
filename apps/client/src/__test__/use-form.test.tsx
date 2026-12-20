@@ -1,6 +1,7 @@
 import { ERROR_CODE } from '@sandwicheck/shared';
 import { act, renderHook } from '@testing-library/react';
 import useForm from '@/hooks/use-form';
+import { readPendingInvite, savePendingInvite } from '@/utils/pending-invite';
 
 const signUpMock = vi.fn();
 const logInMock = vi.fn();
@@ -40,9 +41,10 @@ describe('useForm signUpHandler', () => {
       data: { requiresEmailConfirmation: true },
     });
     matchRouteMock.mockReset();
+    localStorage.clear();
   });
 
-  it('sends role "child" when signing up through a parent invite link', async () => {
+  it('signs up as "child" through an invite link without sending the token, and keeps it for login', async () => {
     // Simulate being on /signup/parent/$parentId
     matchRouteMock.mockImplementation(({ to }: { to: string }) =>
       to.includes('signup') ? { parentId: 'invite-token-123' } : false,
@@ -60,9 +62,25 @@ describe('useForm signUpHandler', () => {
       email: 'kid@example.com',
       password: 'secret1',
       role: 'child',
-      inviteToken: 'invite-token-123',
     });
+    expect(readPendingInvite()).toBe('invite-token-123');
     expect(result.current.errors).toEqual([]);
+  });
+
+  it('does not keep the invite token when signup fails', async () => {
+    matchRouteMock.mockImplementation(({ to }: { to: string }) =>
+      to.includes('signup') ? { parentId: 'invite-token-123' } : false,
+    );
+    signUpMock.mockResolvedValue({ success: false, error: { status: 400, message: 'Email is invalid' } });
+
+    const { result } = renderHook(() => useForm());
+    fillValidFields(result);
+
+    await act(async () => {
+      await result.current.signUpHandler(fakeSubmitEvent);
+    });
+
+    expect(readPendingInvite()).toBeNull();
   });
 
   it('rejects a regular signup client-side when no role is selected', async () => {
@@ -92,7 +110,13 @@ describe('useForm signUpHandler', () => {
       await result.current.signUpHandler(fakeSubmitEvent);
     });
 
-    expect(signUpMock).toHaveBeenCalledWith(expect.objectContaining({ role: 'parent', inviteToken: undefined }));
+    expect(signUpMock).toHaveBeenCalledWith({
+      name: 'Kid Name',
+      email: 'kid@example.com',
+      password: 'secret1',
+      role: 'parent',
+    });
+    expect(readPendingInvite()).toBeNull();
   });
 });
 
@@ -101,6 +125,7 @@ describe('useForm LoginHandler', () => {
     logInMock.mockReset();
     matchRouteMock.mockReset();
     matchRouteMock.mockReturnValue(false);
+    localStorage.clear();
   });
 
   const fillLogin = (result: { current: ReturnType<typeof useForm> }): void => {
@@ -191,5 +216,42 @@ describe('useForm LoginHandler', () => {
       inviteToken: 'parent-invite-1',
       acceptInvite: true,
     });
+  });
+
+  it('clears the kept invite token after a successful consented login', async () => {
+    savePendingInvite('parent-invite-1');
+    matchRouteMock.mockImplementation(({ to }: { to: string }) =>
+      to.includes('login') ? { parentId: 'parent-invite-1' } : false,
+    );
+    logInMock.mockResolvedValue({ success: true, data: {} });
+
+    const { result } = renderHook(() => useForm());
+    fillLogin(result);
+    act(() => {
+      result.current.setLinkConsent(true);
+    });
+
+    await act(async () => {
+      await result.current.LoginHandler(fakeSubmitEvent);
+    });
+
+    expect(readPendingInvite()).toBeNull();
+  });
+
+  it('keeps the invite token when the login on the invite route was not consented', async () => {
+    savePendingInvite('parent-invite-1');
+    matchRouteMock.mockImplementation(({ to }: { to: string }) =>
+      to.includes('login') ? { parentId: 'parent-invite-1' } : false,
+    );
+    logInMock.mockResolvedValue({ success: true, data: {} });
+
+    const { result } = renderHook(() => useForm());
+    fillLogin(result);
+
+    await act(async () => {
+      await result.current.LoginHandler(fakeSubmitEvent);
+    });
+
+    expect(readPendingInvite()).toBe('parent-invite-1');
   });
 });

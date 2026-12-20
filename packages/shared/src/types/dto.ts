@@ -16,8 +16,6 @@ export interface SignupDto {
   password?: string;
   /** Validated at runtime to be `child` or `parent`. */
   role?: string;
-  /** Single-use parent invite token (replaces the previous unauthenticated parentId linking). */
-  inviteToken?: string;
 }
 
 export interface LoginDto {
