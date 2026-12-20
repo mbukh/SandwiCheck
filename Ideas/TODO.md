@@ -26,6 +26,20 @@ TRPC
 
     with/without parent confirmation - depends on age?
 
+## A copied child token works as a plain login
+
+    The "Login as Child" token is a plain `{ id }` JWT, the same as a normal login token. Sent alone as the `token`
+    cookie or a single Bearer token, protect treats it as the child's own login and skips the parent link check.
+    A parent who copies it from devtools keeps child access after an unlink, until JWT_EXPIRES_IN (30d default).
+    Fix: mint child tokens with a claim (e.g. the parent id) and reject that claim outside the two-token path.
+
+## A stale childToken cookie returns 401 on every request
+
+    protect picks childToken whenever both cookies exist. If the child token fails for any reason other than a
+    parent unlink (child deleted, child changed its password, token expired), the cookie stays: /login does not
+    clear it and /logout sits behind protect. The browser gets 401 until the cookie expires or is cleared by hand.
+    Fix: clear childToken in login, and/or whenever the child half of a two-token request fails in protect.
+
 ## Adding email to a child
 
     warning that this can't be undone
