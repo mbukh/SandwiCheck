@@ -638,7 +638,7 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
     const passwordMatches =
       typeof password === 'string' && password.length > 0 && (await bcrypt.compare(password, user.password ?? ''));
     if (!passwordMatches) {
-      logger.info('Email confirmation needs the signup password', {
+      logger.info('Email confirmation needs the account password', {
         requestId: req.requestId,
         userId: user._id.toString(),
         passwordProvided: typeof password === 'string' && password.length > 0,

@@ -31,7 +31,7 @@ export interface LoginDto {
   acceptInvite?: boolean;
 }
 
-/** Body for POST /auth/confirm-email/:token. Required only for accounts created by signup. */
+/** Body for POST /auth/confirm-email/:token. Required after signup or an email change. */
 export interface ConfirmEmailDto {
   password?: string;
 }

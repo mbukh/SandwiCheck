@@ -112,7 +112,7 @@ describe('invite token survives signup → confirm email → login', () => {
     expect(signUpMock.mock.calls[0]?.[0]).not.toHaveProperty('inviteToken');
     signup.unmount();
 
-    // 2. Confirm the email (new tab, same browser) with the signup password: the Log In link carries the invite.
+    // 2. Confirm the email (new tab, same browser) with the account password: the Log In link carries the invite.
     vi.mocked(apiAuth.confirmEmail)
       .mockResolvedValueOnce(PASSWORD_REQUIRED)
       .mockResolvedValueOnce({ success: true, message: 'Email confirmed' });
@@ -145,7 +145,7 @@ describe('invite token survives signup → confirm email → login', () => {
   });
 });
 
-describe('confirm-email page: signup password step', () => {
+describe('confirm-email page: account password step', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();

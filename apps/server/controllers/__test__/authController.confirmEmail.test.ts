@@ -51,12 +51,12 @@ const runConfirm = async (
   return { json, next };
 };
 
-describe('confirmEmail for an account created by signup', () => {
+describe('confirmEmail for a flagged account (signup or email change)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('refuses to confirm without the signup password', async () => {
+  it('refuses to confirm without the account password', async () => {
     const user = makeUser({ emailOwnerUnverified: true });
 
     const { json, next } = await runConfirm(user, {});
@@ -69,7 +69,7 @@ describe('confirmEmail for an account created by signup', () => {
     expect(user.save).not.toHaveBeenCalled();
   });
 
-  it('refuses to confirm when the link holder does not know the signup password', async () => {
+  it('refuses to confirm when the link holder does not know the account password', async () => {
     // The victim clicks the link sent to their inbox, but the attacker chose the password.
     const user = makeUser({ emailOwnerUnverified: true });
     vi.mocked(bcrypt.compare).mockResolvedValue(false as never);
@@ -95,7 +95,7 @@ describe('confirmEmail for an account created by signup', () => {
     expect(user.emailConfirmed).toBe(false);
   });
 
-  it('confirms and clears the flag when the signup password matches', async () => {
+  it('confirms and clears the flag when the account password matches', async () => {
     const user = makeUser({ emailOwnerUnverified: true });
     vi.mocked(bcrypt.compare).mockResolvedValue(true as never);
 
@@ -109,7 +109,7 @@ describe('confirmEmail for an account created by signup', () => {
   });
 });
 
-describe('confirmEmail for an account not created by signup (email change, activation)', () => {
+describe('confirmEmail for an unflagged account (tethered-child activation, pre-deploy accounts)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });

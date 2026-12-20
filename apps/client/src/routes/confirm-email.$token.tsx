@@ -26,7 +26,7 @@ function ConfirmEmail(): React.JSX.Element {
   const [password, setPassword] = useState('');
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  const applyConfirmationResult = (res: ApiResult, signupPassword?: string): void => {
+  const applyConfirmationResult = (res: ApiResult, submittedPassword?: string): void => {
     if (res.success) {
       setNeedsPassword(false);
       setSuccess(true);
@@ -34,7 +34,7 @@ function ConfirmEmail(): React.JSX.Element {
     } else if (res.error?.code === ERROR_CODE.confirmPasswordRequired) {
       setNeedsPassword(true);
       // The first, password-less attempt is expected to land here; only a submitted password is an error.
-      setPasswordError(signupPassword ? res.error.message : null);
+      setPasswordError(submittedPassword ? res.error.message : null);
     } else {
       const errorMessage = res.error?.message || res.message || 'Failed to confirm email';
       setNeedsPassword(false);
@@ -119,7 +119,7 @@ function ConfirmEmail(): React.JSX.Element {
             Confirm email
           </button>
           <p className="mt-4 text-center text-sm md:text-base">
-            Didn&apos;t sign up yourself, or forgot the password?{' '}
+            Didn&apos;t set this account up yourself, or forgot the password?{' '}
             <Link to={ROUTE_PATHS.FORGOT_PASSWORD} className="underline">
               Reset your password
             </Link>{' '}

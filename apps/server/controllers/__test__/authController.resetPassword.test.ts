@@ -72,7 +72,7 @@ describe('resetPassword recovers a resend-maxed unconfirmed account', () => {
     expect(user.emailConfirmationToken).toBeUndefined();
     expect(user.emailConfirmationExpire).toBeUndefined();
     expect(user.resetPasswordToken).toBeUndefined();
-    // The reset replaced the signup password through the inbox, so confirm no longer asks for it.
+    // The reset replaced the unverified password through the inbox, so confirm no longer asks for it.
     expect(user.emailOwnerUnverified).toBeUndefined();
     expect(user.save).toHaveBeenCalledTimes(1);
     expect(status).toHaveBeenCalledWith(200);

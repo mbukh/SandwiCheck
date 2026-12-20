@@ -61,7 +61,7 @@ export const logout = async (): Promise<ApiResult> => {
   });
 };
 
-/** POST /confirm-email/:token — confirm a user's email (signup accounts also send their signup password). */
+/** POST /confirm-email/:token — confirm a user's email (after signup or an email change, also the account password). */
 export const confirmEmail = async (token: string, password?: string): Promise<ApiResult> => {
   return await handleResponse(async () => {
     return api.post(`/confirm-email/${token}`, { password } satisfies ConfirmEmailDto);
