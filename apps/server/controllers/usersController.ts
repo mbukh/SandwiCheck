@@ -150,6 +150,8 @@ export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>
         logger.error('Failed to send child activation email:', error);
       });
     } else {
+      // The new address's owner has not shown they know this password; see confirmEmail and resetPassword.
+      user.emailOwnerUnverified = true;
       // Send confirmation email (don't await to avoid blocking the response)
       sendEmail({
         to: user.email,

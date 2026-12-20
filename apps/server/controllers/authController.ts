@@ -15,6 +15,7 @@ import {
 } from '@sandwicheck/shared';
 import bcrypt from 'bcryptjs';
 import createHttpError from 'http-errors';
+import type mongoose from 'mongoose';
 import EXCLUDED_FIELDS from '#constants/excludeFields.ts';
 import {
   generateEmailConfirmationHtml,
@@ -30,7 +31,7 @@ import delay from '#utils/delay.ts';
 import * as hashAndTokens from '#utils/hashAndTokens.ts';
 import logger from '#utils/logger.ts';
 import sendEmail from '#utils/mailer.ts';
-import { createUserParentsConnections } from '#utils/manageUserConnections.ts';
+import { createUserParentsConnections, removeUserConnections } from '#utils/manageUserConnections.ts';
 
 /*
  * Email-confirmation resend budget. Shared by the signup re-attempt path, resendConfirmation,
@@ -213,7 +214,7 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
     roles: [ROLE.user, role],
     password: passwordHash,
     emailConfirmed: false,
-    signupPasswordUnverified: true,
+    emailOwnerUnverified: true,
   });
 
   if (!user) {
@@ -509,8 +510,16 @@ export const resetPassword = asyncHandler<ParamsDictionary, unknown, ResetPasswo
   user.emailConfirmationResendCooldown = undefined;
   user.emailConfirmationToken = undefined;
   user.emailConfirmationExpire = undefined;
-  // The new password was set through the inbox, so any signup-time password is replaced and verified.
-  user.signupPasswordUnverified = undefined;
+  /*
+   * Still flagged: whoever set the password and the parent links may not be the address owner now
+   * recovering the account, so drop those links (a parent can edit a child's profile and email).
+   */
+  if (user.emailOwnerUnverified && user.parents.length > 0) {
+    await removeUserConnections(user, 'parents');
+    user.set('parents', []);
+    (user.roles as mongoose.Types.Array<string>).pull(ROLE.child);
+  }
+  user.emailOwnerUnverified = undefined;
 
   await user.save();
 
@@ -618,11 +627,11 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
   }
 
   /*
-   * A signup account's password was chosen before anyone proved control of the inbox, so whoever
-   * signed up could be an attacker squatting the victim's address. Confirm only when the link holder
-   * also knows that password; otherwise the owner recovers via forgot-password, which replaces it.
+   * After signup or an email change the password predates proof of the inbox, so whoever set it could
+   * be an attacker squatting the victim's address. Confirm only when the link holder also knows that
+   * password; otherwise the owner recovers via forgot-password, which replaces it.
    */
-  if (user.signupPasswordUnverified) {
+  if (user.emailOwnerUnverified) {
     const { password } = req.body ?? {};
     const passwordMatches =
       typeof password === 'string' && password.length > 0 && (await bcrypt.compare(password, user.password ?? ''));
@@ -633,12 +642,12 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
         passwordProvided: typeof password === 'string' && password.length > 0,
       });
       const error = createHttpError.Unauthorized(
-        password ? 'That password does not match the one chosen at signup' : 'Enter the password you chose at signup',
+        password ? 'That password does not match this account' : 'Enter your account password',
       );
       error.code = ERROR_CODE.confirmPasswordRequired;
       return next(error);
     }
-    user.signupPasswordUnverified = undefined;
+    user.emailOwnerUnverified = undefined;
   }
 
   /*

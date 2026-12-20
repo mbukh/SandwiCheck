@@ -21,7 +21,7 @@ function ConfirmEmail(): React.JSX.Element {
   const [errorType, setErrorType] = useState<string | number | null>(null); // ERROR_CODE value (tokenExpired | tokenInvalid | maxResends) | null
   // An invited child who signed up in this browser logs in through the invite route to finish linking.
   const [pendingInvite] = useState(readPendingInvite);
-  // Signup accounts must re-enter the signup password, so a squatter's password can't be activated by the owner.
+  // After signup or an email change the account password is re-entered, so a squatter's password can't be activated by the owner.
   const [needsPassword, setNeedsPassword] = useState(false);
   const [password, setPassword] = useState('');
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -55,7 +55,7 @@ function ConfirmEmail(): React.JSX.Element {
   };
 
   useEffect(() => {
-    // First attempt without a password: accounts not created by signup confirm right away.
+    // First attempt without a password: accounts without a pending password check confirm right away.
     apiAuth.confirmEmail(token).then(applyConfirmationResult, applyConfirmationFailure);
     // Run once per token; the password form re-submits explicitly.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,7 +64,7 @@ function ConfirmEmail(): React.JSX.Element {
   const handlePasswordSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (!password) {
-      setPasswordError('Enter the password you chose at signup');
+      setPasswordError('Enter your account password');
       return;
     }
     setLoading(true);
@@ -88,7 +88,7 @@ function ConfirmEmail(): React.JSX.Element {
       {!loading && needsPassword && (
         <form className="mx-auto mt-15 max-w-md text-left md:mt-20 xl:mt-24" noValidate onSubmit={handlePasswordSubmit}>
           <label htmlFor="confirm-password" className="mb-3 block text-center text-base md:text-xl">
-            Enter the password you chose when you signed up
+            Enter your account password
           </label>
           <input
             id="confirm-password"

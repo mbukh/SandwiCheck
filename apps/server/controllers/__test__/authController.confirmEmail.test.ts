@@ -21,7 +21,7 @@ interface MockUser {
   _id: { toString: () => string };
   password: string;
   emailConfirmed: boolean;
-  signupPasswordUnverified?: boolean;
+  emailOwnerUnverified?: boolean;
   emailConfirmationResendCount?: number;
   save: ReturnType<typeof vi.fn>;
 }
@@ -57,7 +57,7 @@ describe('confirmEmail for an account created by signup', () => {
   });
 
   it('refuses to confirm without the signup password', async () => {
-    const user = makeUser({ signupPasswordUnverified: true });
+    const user = makeUser({ emailOwnerUnverified: true });
 
     const { json, next } = await runConfirm(user, {});
 
@@ -71,7 +71,7 @@ describe('confirmEmail for an account created by signup', () => {
 
   it('refuses to confirm when the link holder does not know the signup password', async () => {
     // The victim clicks the link sent to their inbox, but the attacker chose the password.
-    const user = makeUser({ signupPasswordUnverified: true });
+    const user = makeUser({ emailOwnerUnverified: true });
     vi.mocked(bcrypt.compare).mockResolvedValue(false as never);
 
     const { next } = await runConfirm(user, { password: 'not-the-attackers' });
@@ -81,12 +81,12 @@ describe('confirmEmail for an account created by signup', () => {
       expect.objectContaining({ status: 401, code: ERROR_CODE.confirmPasswordRequired }),
     );
     expect(user.emailConfirmed).toBe(false);
-    expect(user.signupPasswordUnverified).toBe(true);
+    expect(user.emailOwnerUnverified).toBe(true);
     expect(user.save).not.toHaveBeenCalled();
   });
 
   it('rejects a non-string password without comparing it', async () => {
-    const user = makeUser({ signupPasswordUnverified: true });
+    const user = makeUser({ emailOwnerUnverified: true });
 
     const { next } = await runConfirm(user, { password: { $ne: null } });
 
@@ -96,7 +96,7 @@ describe('confirmEmail for an account created by signup', () => {
   });
 
   it('confirms and clears the flag when the signup password matches', async () => {
-    const user = makeUser({ signupPasswordUnverified: true });
+    const user = makeUser({ emailOwnerUnverified: true });
     vi.mocked(bcrypt.compare).mockResolvedValue(true as never);
 
     const { json, next } = await runConfirm(user, { password: 'secret1' });
@@ -104,7 +104,7 @@ describe('confirmEmail for an account created by signup', () => {
     expect(next).not.toHaveBeenCalled();
     expect(json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
     expect(user.emailConfirmed).toBe(true);
-    expect(user.signupPasswordUnverified).toBeUndefined();
+    expect(user.emailOwnerUnverified).toBeUndefined();
     expect(user.save).toHaveBeenCalledTimes(1);
   });
 });

@@ -41,7 +41,7 @@ const fakeSubmitEvent = { preventDefault: () => {} } as React.FormEvent;
 
 const PASSWORD_REQUIRED = {
   success: false,
-  error: { status: 401, message: 'Enter the password you chose at signup', code: ERROR_CODE.confirmPasswordRequired },
+  error: { status: 401, message: 'Enter your account password', code: ERROR_CODE.confirmPasswordRequired },
 };
 
 const renderConfirmPage = (): void => {
@@ -59,7 +59,7 @@ const renderConfirmedPage = async (): Promise<HTMLElement> => {
 };
 
 const submitSignupPassword = async (password: string): Promise<void> => {
-  const input = await screen.findByLabelText('Enter the password you chose when you signed up');
+  const input = await screen.findByLabelText('Enter your account password');
   fireEvent.change(input, { target: { value: password } });
   fireEvent.click(screen.getByRole('button', { name: 'Confirm email' }));
 };
@@ -158,7 +158,7 @@ describe('confirm-email page: signup password step', () => {
     renderConfirmPage();
 
     // The first, password-less attempt shows the form without an error.
-    await screen.findByLabelText('Enter the password you chose when you signed up');
+    await screen.findByLabelText('Enter your account password');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
     await submitSignupPassword('secret1');
@@ -173,7 +173,7 @@ describe('confirm-email page: signup password step', () => {
       .mockResolvedValueOnce(PASSWORD_REQUIRED)
       .mockResolvedValueOnce({
         ...PASSWORD_REQUIRED,
-        error: { ...PASSWORD_REQUIRED.error, message: 'That password does not match the one chosen at signup' },
+        error: { ...PASSWORD_REQUIRED.error, message: 'That password does not match this account' },
       });
     renderConfirmPage();
 
@@ -190,7 +190,7 @@ describe('confirm-email page: signup password step', () => {
 
     await submitSignupPassword('');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the password you chose at signup');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter your account password');
     expect(apiAuth.confirmEmail).toHaveBeenCalledTimes(1);
   });
 });

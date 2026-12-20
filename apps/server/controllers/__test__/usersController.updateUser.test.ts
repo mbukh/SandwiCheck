@@ -90,4 +90,55 @@ describe('updateUser email handling', () => {
     expect(next).not.toHaveBeenCalled();
     expect(status).toHaveBeenCalledWith(200);
   });
+
+  it('flags a changed email so its confirmation needs the account password', async () => {
+    // Whoever sets the new address may not own it: the password and parent links stay theirs.
+    const user = {
+      _id: 'u1',
+      email: 'old@example.com',
+      name: 'Self',
+      emailConfirmed: true,
+      emailOwnerUnverified: undefined as boolean | undefined,
+      save: vi.fn(async () => user),
+    };
+    vi.mocked(User.findById).mockResolvedValue(user);
+    vi.mocked(User.findOne).mockReturnValue({ select: () => Promise.resolve(null) } as never);
+
+    const { res, status } = makeRes();
+    const req = { params: { userId: 'u1' }, body: { email: 'new@example.com' } } as unknown as Request;
+    const next = vi.fn();
+
+    updateUser(req, res, next);
+    await flush();
+
+    expect(user.email).toBe('new@example.com');
+    expect(user.emailConfirmed).toBe(false);
+    expect(user.emailOwnerUnverified).toBe(true);
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('does not flag a tethered child activation (the child sets a password through the reset link)', async () => {
+    const user = {
+      _id: 'kid1',
+      name: 'Kid',
+      isTetheredChild: true as boolean | undefined,
+      parents: [],
+      emailConfirmed: false,
+      emailOwnerUnverified: undefined as boolean | undefined,
+      save: vi.fn(async () => user),
+    };
+    vi.mocked(User.findById).mockResolvedValue(user);
+    vi.mocked(User.findOne).mockReturnValue({ select: () => Promise.resolve(null) } as never);
+
+    const { res, status } = makeRes();
+    const req = { params: { userId: 'kid1' }, body: { email: 'kid@example.com' } } as unknown as Request;
+    const next = vi.fn();
+
+    updateUser(req, res, next);
+    await flush();
+
+    expect(user.isTetheredChild).toBeUndefined();
+    expect(user.emailOwnerUnverified).toBeUndefined();
+    expect(status).toHaveBeenCalledWith(200);
+  });
 });
