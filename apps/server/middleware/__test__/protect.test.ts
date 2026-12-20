@@ -1,3 +1,4 @@
+import { ROLE } from '@sandwicheck/shared';
 import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
@@ -92,5 +93,154 @@ describe('protect middleware password-change revocation', () => {
 
     expect(next).toHaveBeenCalledTimes(1);
     expect(next.mock.calls[0]?.[0]).toBeUndefined();
+  });
+});
+
+describe('protect middleware child session parent link', () => {
+  interface MockUser {
+    _id: mongoose.Types.ObjectId;
+    roles: string[];
+    parents: mongoose.Types.ObjectId[];
+    children: mongoose.Types.ObjectId[];
+  }
+
+  const makeUser = (overrides: Partial<MockUser> = {}): MockUser => ({
+    _id: new mongoose.Types.ObjectId(),
+    roles: [ROLE.user],
+    parents: [],
+    children: [],
+    ...overrides,
+  });
+
+  // Each findById resolves the document stored under that id, like the real query would.
+  const mockUsers = (...users: MockUser[]): void => {
+    vi.spyOn(User, 'findById').mockImplementation((id: unknown) => ({
+      select: () => Promise.resolve(users.find((user) => user._id.equals(String(id))) ?? null),
+    }));
+  };
+
+  const tokenFor = (user: MockUser): string => signToken(user._id.toString(), nowSeconds());
+
+  const invokeWith = async (reqInit: {
+    cookies?: Record<string, string>;
+    authorization?: string;
+  }): Promise<{
+    req: Request;
+    res: Response & { clearCookie: ReturnType<typeof vi.fn> };
+    next: ReturnType<typeof vi.fn>;
+  }> => {
+    const req = {
+      headers: reqInit.authorization ? { authorization: reqInit.authorization } : {},
+      cookies: reqInit.cookies ?? {},
+    } as unknown as Request;
+    const res = { clearCookie: vi.fn() } as unknown as Response & { clearCookie: ReturnType<typeof vi.fn> };
+    const next = vi.fn();
+    await protect(req, res, next);
+    return { req, res, next };
+  };
+
+  /** A parent and child linked on both sides, as createUserParentsConnections leaves them. */
+  const linkedPair = (): { parent: MockUser; child: MockUser } => {
+    const parent = makeUser({ roles: [ROLE.user, ROLE.parent] });
+    const child = makeUser({ roles: [ROLE.user, ROLE.child], parents: [parent._id] });
+    parent.children.push(child._id);
+    return { parent, child };
+  };
+
+  beforeAll(() => {
+    process.env.JWT_SECRET = TEST_SECRET;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('lets a linked parent act as the child', async () => {
+    const { parent, child } = linkedPair();
+    mockUsers(parent, child);
+
+    const { req, res, next } = await invokeWith({ cookies: { token: tokenFor(parent), childToken: tokenFor(child) } });
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0]?.[0]).toBeUndefined();
+    expect(req.user?._id).toBe(child._id);
+    expect(req.parentUser?._id).toBe(parent._id);
+    expect(res.clearCookie).not.toHaveBeenCalled();
+  });
+
+  it('rejects the child session once its only parent unlinked it (child role already removed)', async () => {
+    const { parent, child } = linkedPair();
+    // removeUserConnections state after the last unlink: both sides pulled, child role pulled.
+    parent.children = [];
+    child.parents = [];
+    child.roles = [ROLE.user];
+    mockUsers(parent, child);
+
+    const { res, next } = await invokeWith({ cookies: { token: tokenFor(parent), childToken: tokenFor(child) } });
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0]?.[0]?.status).toBe(401);
+    expect(res.clearCookie).toHaveBeenCalledWith('childToken', expect.anything());
+  });
+
+  it('rejects an unlinked parent while the child keeps another parent', async () => {
+    const { parent, child } = linkedPair();
+    const otherParent = makeUser({ roles: [ROLE.user, ROLE.parent], children: [child._id] });
+    parent.children = [];
+    child.parents = [otherParent._id];
+    mockUsers(parent, otherParent, child);
+
+    const { next } = await invokeWith({ cookies: { token: tokenFor(parent), childToken: tokenFor(child) } });
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0]?.[0]?.status).toBe(401);
+  });
+
+  it("rejects a different parent's valid token combined with the child's token", async () => {
+    const { parent, child } = linkedPair();
+    const strangerParent = makeUser({ roles: [ROLE.user, ROLE.parent], children: [new mongoose.Types.ObjectId()] });
+    mockUsers(parent, strangerParent, child);
+
+    const { next } = await invokeWith({
+      cookies: { token: tokenFor(strangerParent), childToken: tokenFor(child) },
+    });
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0]?.[0]?.status).toBe(401);
+  });
+
+  it('rejects an unlinked parent on the Bearer "<parent> <child>" form too', async () => {
+    const { parent, child } = linkedPair();
+    child.parents = [];
+    mockUsers(parent, child);
+
+    const { next } = await invokeWith({ authorization: `Bearer ${tokenFor(parent)} ${tokenFor(child)}` });
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0]?.[0]?.status).toBe(401);
+  });
+
+  it('leaves a regular single-token login unaffected', async () => {
+    // A child that signs in with its own password sends only `token`.
+    const { parent, child } = linkedPair();
+    mockUsers(parent, child);
+
+    const { req, res, next } = await invokeWith({ cookies: { token: tokenFor(child) } });
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0]?.[0]).toBeUndefined();
+    expect(req.user?._id).toBe(child._id);
+    expect(req.parentUser).toBeUndefined();
+    expect(res.clearCookie).not.toHaveBeenCalled();
+  });
+
+  it('rejects a childToken sent without a parent token', async () => {
+    const { parent, child } = linkedPair();
+    mockUsers(parent, child);
+
+    const { next } = await invokeWith({ cookies: { childToken: tokenFor(child) } });
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0]?.[0]?.status).toBe(401);
   });
 });

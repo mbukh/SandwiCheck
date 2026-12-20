@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import EXCLUDED_FIELDS from '#constants/excludeFields.ts';
 import User from '#models/UserModel.ts';
 import asyncHandler from '#utils/asyncHandler.ts';
+import { removeCookie } from '#utils/cookies.ts';
 
 /*
  * A JWT issued before the user's last password change is revoked — this is what
@@ -71,19 +72,27 @@ export const protect = asyncHandler(async (req, res, next) => {
       throw new Error('Token issued before the last password change');
     }
 
-    if (parentToken && req.user.roles.includes(ROLE.child)) {
+    // No child-role gate: unlinking a child's last parent also removes its child role.
+    if (parentToken) {
       const parentDecoded = jwt.verify(parentToken, process.env.JWT_SECRET, {
         algorithms: ['HS256'],
       }) as jwt.JwtPayload;
 
-      req.parentUser = await User.findById(parentDecoded.id).select(EXCLUDED_FIELDS);
+      const parentUser = await User.findById(parentDecoded.id).select(EXCLUDED_FIELDS);
+      req.parentUser = parentUser;
 
-      if (!req.parentUser) {
+      if (!parentUser) {
         throw new Error('Parent user not found');
       }
 
-      if (isIssuedBeforePasswordChange(parentDecoded, req.parentUser.passwordChangedAt)) {
+      if (isIssuedBeforePasswordChange(parentDecoded, parentUser.passwordChangedAt)) {
         throw new Error('Parent token issued before the last password change');
+      }
+
+      // An unlink ends the child session; drop childToken so the parent's own session works again.
+      if (!req.user.parents?.some((parentId) => parentId.equals(parentUser._id))) {
+        removeCookie('childToken', res);
+        throw new Error('Parent is not linked to this child');
       }
     }
 
