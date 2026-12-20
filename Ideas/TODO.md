@@ -57,14 +57,6 @@ In a gallery i want each card to show up with the exactly the same manner but wi
     Decide: also unlink children? Tethered children have no login of their own, so unlinking orphans them -
     they need to move to another parent or be deleted.
 
-## init-db production guard depends on NODE_ENV
-
-    service/initDatabase.ts refuses to seed only when NODE_ENV=production, but the `init-db` script
-    (apps/server/package.json) does not set NODE_ENV and .env.example leaves it commented out. Run on the host with
-    the production config/.env, it seeds production with the shared-password demo accounts.
-    Fix: set NODE_ENV in the script, or also refuse when MONGO_URI / MONGO_DB_NAME point at production.
-    Check on the prod box first (count only, never print the value): grep -c '^NODE_ENV=' <server>/config/.env
-
 ## resendConfirmation has no response-time floor
 
     signup and forgot-password await one jittered 2-4 s floor on every branch. resendConfirmation still delays only
