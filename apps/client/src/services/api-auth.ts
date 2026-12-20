@@ -21,7 +21,7 @@ const api = createFetchApi(`${import.meta.env.VITE_API_SERVER}/api/v1/auth`, {
 /**
  * Authentication API Service
  *
- * Implements all authentication-related endpoints from the server API.
+ * Implements the authentication endpoints the client uses.
  * Handles user registration, login, email confirmation, password management,
  * and parent-child user relationships.
  *

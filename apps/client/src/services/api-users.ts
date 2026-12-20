@@ -15,7 +15,7 @@ interface UpdateUserParams extends UpdateUserDto {
 /**
  * Users API Service
  *
- * Implements all user management endpoints from the server API: profiles,
+ * Implements the user endpoints the client uses: profiles,
  * week menus, and user relationships. (Favoriting is owned by the vote endpoint
  * in api-sandwiches.ts — voting a sandwich adds it to the user's favorites.)
  *

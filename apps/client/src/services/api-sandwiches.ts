@@ -23,8 +23,8 @@ export interface SandwichQuery {
 /**
  * Sandwiches API Service
  *
- * Implements all sandwich management endpoints from the server API: creation,
- * retrieval, updates, deletion, and voting, plus client caching utilities.
+ * Implements the sandwich endpoints the client uses: creation, retrieval and
+ * voting, plus client caching utilities.
  *
  * Base URL: /api/v1/sandwiches
  */
