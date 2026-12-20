@@ -16,8 +16,6 @@ export interface SignupDto {
   password?: string;
   /** Validated at runtime to be `child` or `parent`. */
   role?: string;
-  /** Single-use parent invite token (replaces the previous unauthenticated parentId linking). */
-  inviteToken?: string;
 }
 
 export interface LoginDto {
@@ -31,6 +29,16 @@ export interface LoginDto {
    * link is never silently attached to the attacker's account.
    */
   acceptInvite?: boolean;
+}
+
+/** Body for POST /auth/confirm-email/:token. Required after signup or an email change. */
+export interface ConfirmEmailDto {
+  password?: string;
+}
+
+/** Response payload for POST /auth/confirm-email/:token: the confirmed address. */
+export interface ConfirmEmailData {
+  email: string;
 }
 
 /** Response payload for POST /auth/create-invite. */

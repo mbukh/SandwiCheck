@@ -84,6 +84,12 @@ const Signup = (): React.JSX.Element => {
           <p className="text-sm md:text-base xl:text-lg">
             Once you've confirmed your email, you'll be able to log in and start creating delicious sandwiches!
           </p>
+          {parentId && (
+            <p className="text-yellow mt-4 text-sm md:text-base xl:text-lg">
+              To join the family that invited you, tick &quot;I agree to be added as a dependent&quot; at your first log
+              in.
+            </p>
+          )}
         </div>
 
         {/* In-band recovery if the email never arrives — same resend flow as the login page. */}

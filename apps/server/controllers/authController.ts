@@ -1,6 +1,8 @@
 import type { ParamsDictionary } from 'express-serve-static-core';
 import {
   type ChangePasswordDto,
+  type ConfirmEmailData,
+  type ConfirmEmailDto,
   ERROR_CODE,
   type ForgotPasswordDto,
   formatDuration,
@@ -14,6 +16,7 @@ import {
 } from '@sandwicheck/shared';
 import bcrypt from 'bcryptjs';
 import createHttpError from 'http-errors';
+import type mongoose from 'mongoose';
 import EXCLUDED_FIELDS from '#constants/excludeFields.ts';
 import {
   generateEmailConfirmationHtml,
@@ -29,7 +32,7 @@ import delay from '#utils/delay.ts';
 import * as hashAndTokens from '#utils/hashAndTokens.ts';
 import logger from '#utils/logger.ts';
 import sendEmail from '#utils/mailer.ts';
-import { createUserParentsConnections } from '#utils/manageUserConnections.ts';
+import { createUserParentsConnections, removeUserConnections } from '#utils/manageUserConnections.ts';
 
 /*
  * Email-confirmation resend budget. Shared by the signup re-attempt path, resendConfirmation,
@@ -72,9 +75,10 @@ const startResponseFloor = (): (() => Promise<void>) => {
  * token, atomically consuming the token so it is single-use: the matching parent is
  * found and its token cleared in one operation, so a link cannot be redeemed twice
  * (and a concurrent double-redeem resolves to a single winner). Returns true when a
- * link is made. Best-effort by design: callers do not fail the primary action
- * (signup/login) on a missing/expired/already-used token — the account is still
- * created/logged in and the parent can issue a new invite.
+ * link is made. Best-effort by design: login does not fail on a missing/expired/
+ * already-used token — the user is still logged in and the parent can issue a new invite.
+ * Only login calls this (with explicit consent): signup proves no control of the email, so
+ * redeeming there would let anyone pre-link a victim's address to their own invite.
  */
 const linkParentByInviteToken = async (user: UserDocument, rawToken: string): Promise<boolean> => {
   const inviteToken = hashAndTokens.hashToken(rawToken);
@@ -100,7 +104,6 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
   const email = req.body.email?.trim().toLowerCase();
   const password = req.body.password;
   const role = req.body.role?.trim();
-  const inviteToken = req.body.inviteToken?.trim();
 
   if (!name || !email || !password || !role) {
     return next(createHttpError.BadRequest('All fields are required'));
@@ -212,20 +215,11 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
     roles: [ROLE.user, role],
     password: passwordHash,
     emailConfirmed: false,
+    emailOwnerUnverified: true,
   });
 
   if (!user) {
     return next(createHttpError.BadRequest('Invalid user data'));
-  }
-
-  if (inviteToken) {
-    const linked = await linkParentByInviteToken(user, inviteToken);
-    if (!linked) {
-      logger.warn('Signup used an invalid or expired invite token', {
-        requestId: req.requestId,
-        userId: user._id.toString(),
-      });
-    }
   }
 
   // Skip email confirmation for tethered children (no email)
@@ -517,6 +511,19 @@ export const resetPassword = asyncHandler<ParamsDictionary, unknown, ResetPasswo
   user.emailConfirmationResendCooldown = undefined;
   user.emailConfirmationToken = undefined;
   user.emailConfirmationExpire = undefined;
+  /*
+   * Still flagged: whoever set the password and the parent links may not be the address owner now
+   * recovering the account, so drop those links (a parent can edit a child's profile and email).
+   * Child links are kept for now: see "Unlink children on a flagged password reset" in Ideas/TODO.md.
+   */
+  if (user.emailOwnerUnverified && user.parents.length > 0) {
+    await removeUserConnections(user, 'parents');
+    user.set('parents', []);
+    (user.roles as mongoose.Types.Array<string>).pull(ROLE.child);
+  }
+  user.emailOwnerUnverified = undefined;
+  // The child has now set a password, so a later email change is a regular (flagged) one.
+  user.activationPending = undefined;
 
   await user.save();
 
@@ -544,10 +551,10 @@ export const logout = asyncHandler(async (req, res, _next) => {
 
 /*
  * @desc    Confirm email
- * @route   GET /api/auth/confirm-email/:token
+ * @route   POST /api/auth/confirm-email/:token
  * @access  Public
  */
-export const confirmEmail = asyncHandler(async (req, res, next) => {
+export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmailDto>(async (req, res, next) => {
   const confirmationToken = hashAndTokens.hashToken(String(req.params.token));
   const MAX_RESEND_COUNT = MAX_EMAIL_CONFIRMATION_RESENDS;
 
@@ -555,7 +562,7 @@ export const confirmEmail = asyncHandler(async (req, res, next) => {
   let user = await User.findOne({
     emailConfirmationToken: confirmationToken,
     emailConfirmationExpire: { $gt: Date.now() },
-  });
+  }).select('+password');
 
   // If not found with valid token, check for expired token (token exists but expired)
   if (!user) {
@@ -569,6 +576,7 @@ export const confirmEmail = asyncHandler(async (req, res, next) => {
       return res.status(200).json({
         success: true,
         message: 'Email already confirmed. You can log in now.',
+        data: { email: user.email ?? '' } satisfies ConfirmEmailData,
       });
     }
 
@@ -598,6 +606,7 @@ export const confirmEmail = asyncHandler(async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: 'Email already confirmed. You can log in now.',
+      data: { email: user.email ?? '' } satisfies ConfirmEmailData,
     });
   }
 
@@ -624,6 +633,30 @@ export const confirmEmail = asyncHandler(async (req, res, next) => {
   }
 
   /*
+   * After signup or an email change the password predates proof of the inbox, so whoever set it could
+   * be an attacker squatting the victim's address. Confirm only when the link holder also knows that
+   * password; otherwise the owner recovers via forgot-password, which replaces it.
+   */
+  if (user.emailOwnerUnverified) {
+    const { password } = req.body ?? {};
+    const passwordMatches =
+      typeof password === 'string' && password.length > 0 && (await bcrypt.compare(password, user.password ?? ''));
+    if (!passwordMatches) {
+      logger.info('Email confirmation needs the account password', {
+        requestId: req.requestId,
+        userId: user._id.toString(),
+        passwordProvided: typeof password === 'string' && password.length > 0,
+      });
+      const error = createHttpError.Unauthorized(
+        password ? 'That password does not match this account' : 'Enter your account password',
+      );
+      error.code = ERROR_CODE.confirmPasswordRequired;
+      return next(error);
+    }
+    user.emailOwnerUnverified = undefined;
+  }
+
+  /*
    * Confirm email - keep token for idempotent checks (will expire naturally)
    * This allows us to identify the user if they click the link again
    */
@@ -644,9 +677,11 @@ export const confirmEmail = asyncHandler(async (req, res, next) => {
     userId: user._id.toString(),
   });
 
+  // The address lets the client match a pending invite to this account (the caller already holds its inbox link).
   res.status(200).json({
     success: true,
     message: 'Email confirmed successfully. You can now log in.',
+    data: { email: user.email ?? '' } satisfies ConfirmEmailData,
   });
 });
 

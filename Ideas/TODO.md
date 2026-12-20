@@ -47,3 +47,12 @@ TRPC
 ## Gallery delay
 
 In a gallery i want each card to show up with the exactly the same manner but with slight delay.
+
+## Unlink children on a flagged password reset
+
+    resetPassword drops only the parent links of an account still flagged `emailOwnerUnverified`
+    (its email was set by signup or an email change, and the address owner never confirmed with the password).
+    Child links stay, so whoever linked those children before the address owner recovered the account
+    can still see the owner's profile through the children's sessions (populated `parents`).
+    Decide: also unlink children? Tethered children have no login of their own, so unlinking orphans them -
+    they need to move to another parent or be deleted.

@@ -72,6 +72,8 @@ export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>
   const oldName = user.name;
   const initialEmail = user.email;
   const wasTetheredChild = Boolean(user.isTetheredChild && !user.email);
+  // A re-email before the child set a password (e.g. a parent fixing a typo) is still an activation.
+  const needsActivation = wasTetheredChild || Boolean(user.activationPending);
 
   /*
    * Normalize to match the schema's `lowercase: true`. Without this, changing only the casing of
@@ -111,11 +113,12 @@ export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>
 
     const confirmationURL = `${process.env.CLIENT_URL}/confirm-email/${confirmationToken}`;
 
-    if (wasTetheredChild) {
+    if (needsActivation) {
       const saltRounds = Number.parseInt(process.env.BCRYPT_SALT_ROUNDS || '10', 10);
       const temporaryPasswordSeed = hashAndTokens.generateResetPasswordToken();
       user.password = await bcrypt.hash(temporaryPasswordSeed, saltRounds);
       user.isTetheredChild = undefined;
+      user.activationPending = true;
 
       const resetToken = hashAndTokens.generateResetPasswordToken();
       user.resetPasswordToken = hashAndTokens.hashToken(resetToken);
@@ -150,6 +153,8 @@ export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>
         logger.error('Failed to send child activation email:', error);
       });
     } else {
+      // The new address's owner has not shown they know this password; see confirmEmail and resetPassword.
+      user.emailOwnerUnverified = true;
       // Send confirmation email (don't await to avoid blocking the response)
       sendEmail({
         to: user.email,
