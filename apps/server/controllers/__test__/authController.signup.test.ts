@@ -25,6 +25,7 @@ const { signup } = await import('../authController.ts');
 const { default: User } = await import('#models/UserModel.ts');
 const { default: sendEmail } = await import('#utils/mailer.ts');
 const { default: delay } = await import('#utils/delay.ts');
+const { createUserParentsConnections } = await import('#utils/manageUserConnections.ts');
 
 const VALID_BODY = { name: 'Test User', email: 'user@example.com', password: 'secret1', role: 'parent' };
 
@@ -177,6 +178,23 @@ describe('signup masking and resend rate-limiting', () => {
     expect(payload.data).toEqual({ requiresEmailConfirmation: true });
     expect(payload.data).not.toHaveProperty('email');
     expect(payload.data).not.toHaveProperty('roles');
+  });
+
+  it('a brand-new account never redeems an invite token (no parent link before the email is proven)', async () => {
+    const created: MockUser = {
+      emailConfirmed: false,
+      email: 'user@example.com',
+      _id: { toString: () => 'new-id' },
+      isTetheredChild: false,
+      save: vi.fn(async () => {}),
+    };
+
+    const { res } = await runSignup(null, created, { role: 'child', inviteToken: 'attacker-invite' });
+
+    expect(User.create).toHaveBeenCalledWith(expect.objectContaining({ roles: ['user', 'child'] }));
+    expect(User.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(createUserParentsConnections).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith(MASKED_PENDING);
   });
 
   it('a brand-new account whose confirmation email FAILS returns the identical masked body', async () => {

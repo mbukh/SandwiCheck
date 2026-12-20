@@ -72,9 +72,10 @@ const startResponseFloor = (): (() => Promise<void>) => {
  * token, atomically consuming the token so it is single-use: the matching parent is
  * found and its token cleared in one operation, so a link cannot be redeemed twice
  * (and a concurrent double-redeem resolves to a single winner). Returns true when a
- * link is made. Best-effort by design: callers do not fail the primary action
- * (signup/login) on a missing/expired/already-used token — the account is still
- * created/logged in and the parent can issue a new invite.
+ * link is made. Best-effort by design: login does not fail on a missing/expired/
+ * already-used token — the user is still logged in and the parent can issue a new invite.
+ * Only login calls this (with explicit consent): signup proves no control of the email, so
+ * redeeming there would let anyone pre-link a victim's address to their own invite.
  */
 const linkParentByInviteToken = async (user: UserDocument, rawToken: string): Promise<boolean> => {
   const inviteToken = hashAndTokens.hashToken(rawToken);
@@ -100,7 +101,6 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
   const email = req.body.email?.trim().toLowerCase();
   const password = req.body.password;
   const role = req.body.role?.trim();
-  const inviteToken = req.body.inviteToken?.trim();
 
   if (!name || !email || !password || !role) {
     return next(createHttpError.BadRequest('All fields are required'));
@@ -216,16 +216,6 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
 
   if (!user) {
     return next(createHttpError.BadRequest('Invalid user data'));
-  }
-
-  if (inviteToken) {
-    const linked = await linkParentByInviteToken(user, inviteToken);
-    if (!linked) {
-      logger.warn('Signup used an invalid or expired invite token', {
-        requestId: req.requestId,
-        userId: user._id.toString(),
-      });
-    }
   }
 
   // Skip email confirmation for tethered children (no email)
