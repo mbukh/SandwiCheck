@@ -6,3 +6,5 @@
 export const MAX_SANDWICHES_PER_DAY = 10;
 
 export const MAX_TETHERED_CHILDREN = 10; // max children without email
+
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

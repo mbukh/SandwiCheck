@@ -53,3 +53,67 @@ describe('forgotPassword for an unknown email', () => {
     expect(next).not.toHaveBeenCalled();
   });
 });
+
+describe('forgotPassword for a registered email', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('returns the same masked 200 as an unknown email when the reset email fails to send', async () => {
+    const save = vi.fn(async () => {});
+    vi.mocked(User.findOne).mockResolvedValue({
+      email: 'known@example.com',
+      _id: { toString: () => 'u1' },
+      save,
+    } as never);
+    const { default: sendEmail } = await import('#utils/mailer.ts');
+    vi.mocked(sendEmail).mockRejectedValueOnce(new Error('smtp down'));
+
+    const status = vi.fn();
+    const json = vi.fn();
+    const res = { status, json } as unknown as Response;
+    status.mockReturnValue(res);
+    json.mockReturnValue(res);
+    const req = { body: { email: 'known@example.com' }, requestId: 'r2' } as unknown as Request;
+    const next = vi.fn();
+
+    forgotPassword(req, res, next);
+    await flush();
+
+    expect(next).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith({ success: true, message: 'Reset password email sent' });
+  });
+
+  it('does not reply until the same floor the unknown-email branch waits for', async () => {
+    let releaseFloor: () => void = () => {};
+    vi.mocked(delay).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseFloor = resolve;
+        }),
+    );
+    vi.mocked(User.findOne).mockResolvedValue({
+      email: 'known@example.com',
+      _id: { toString: () => 'u1' },
+      save: vi.fn(async () => {}),
+    } as never);
+
+    const status = vi.fn();
+    const json = vi.fn();
+    const res = { status, json } as unknown as Response;
+    status.mockReturnValue(res);
+    json.mockReturnValue(res);
+    const req = { body: { email: 'known@example.com' }, requestId: 'r3' } as unknown as Request;
+
+    forgotPassword(req, res, vi.fn());
+    await flush();
+    expect(delay).toHaveBeenCalledTimes(1);
+    expect(json).not.toHaveBeenCalled();
+
+    releaseFloor();
+    await flush();
+    expect(json).toHaveBeenCalledWith({ success: true, message: 'Reset password email sent' });
+    vi.mocked(delay).mockImplementation(async () => {});
+  });
+});

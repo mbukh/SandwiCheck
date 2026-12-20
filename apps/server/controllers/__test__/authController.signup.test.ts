@@ -55,6 +55,7 @@ interface MockUser {
 const runSignup = async (
   existing: MockUser | null,
   created?: MockUser,
+  bodyOverrides: Record<string, unknown> = {},
 ): Promise<{
   res: { status: ReturnType<typeof vi.fn>; json: ReturnType<typeof vi.fn> };
   next: ReturnType<typeof vi.fn>;
@@ -64,7 +65,7 @@ const runSignup = async (
     vi.mocked(User.create).mockResolvedValue(created as never);
   }
 
-  const req = { body: { ...VALID_BODY }, requestId: 'req-1' } as unknown as Request;
+  const req = { body: { ...VALID_BODY, ...bodyOverrides }, requestId: 'req-1' } as unknown as Request;
   const status = vi.fn();
   const json = vi.fn();
   const res = { status, json } as unknown as Response;
@@ -116,18 +117,34 @@ describe('signup masking and resend rate-limiting', () => {
     expect(sendEmail).toHaveBeenCalledTimes(1);
     // Incremented from 2 -> 3, NOT reset to 0/1.
     expect(existing.emailConfirmationResendCount).toBe(3);
-    expect(existing.name).toBe(VALID_BODY.name);
     expect(res.json).toHaveBeenCalledWith(MASKED_PENDING);
   });
 
-  it('re-signup within the cooldown updates credentials but sends no email, same masked body', async () => {
+  it('re-signup never overwrites the unconfirmed account (name, password, roles)', async () => {
+    const existing = makeExisting({ name: 'Owner', password: 'owner-hash', roles: ['user', 'parent'] });
+
+    await runSignup(existing, undefined, { name: 'Attacker', password: 'attacker1', role: 'child' });
+
+    expect(existing.name).toBe('Owner');
+    expect(existing.password).toBe('owner-hash');
+    expect(existing.roles).toEqual(['user', 'parent']);
+  });
+
+  it('re-signup never redeems an invite token against the unconfirmed account', async () => {
+    const existing = makeExisting({});
+
+    await runSignup(existing, undefined, { inviteToken: 'attacker-invite' });
+
+    expect(User.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('re-signup within the cooldown writes nothing and sends no email, same masked body', async () => {
     const existing = makeExisting({ emailConfirmationResendCount: 1, emailConfirmationResendCooldown: new Date() });
 
     const { res } = await runSignup(existing);
 
     expect(sendEmail).not.toHaveBeenCalled();
-    // Credentials still overwritten (the one credential save), but the count is untouched.
-    expect(existing.name).toBe(VALID_BODY.name);
+    expect(existing.save).not.toHaveBeenCalled();
     expect(existing.emailConfirmationResendCount).toBe(1);
     expect(res.json).toHaveBeenCalledWith(MASKED_PENDING);
   });
@@ -176,6 +193,74 @@ describe('signup masking and resend rate-limiting', () => {
     const { res, next } = await runSignup(null, created);
 
     expect(next).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith(MASKED_PENDING);
+  });
+});
+
+describe('signup field validation runs before the account lookup', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ['a too-short name', { name: 'Ab' }, 'Name must be at least 3 characters long'],
+    ['a too-long name', { name: 'x'.repeat(26) }, 'Name must be at most 25 characters long'],
+    ['a malformed email', { email: 'not-an-email' }, 'Email is invalid'],
+  ])('rejects %s identically for a registered and an unregistered email', async (_label, overrides, message) => {
+    const confirmed = await runSignup(makeExisting({ emailConfirmed: true }), undefined, overrides);
+    const unregistered = await runSignup(null, undefined, overrides);
+
+    for (const { next, res } of [confirmed, unregistered]) {
+      expect(res.json).not.toHaveBeenCalled();
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 400, message }));
+    }
+    expect(User.findOne).not.toHaveBeenCalled();
+  });
+});
+
+describe('signup response timing floor', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.mocked(delay).mockImplementation(async () => {});
+  });
+
+  const newAccount = (): MockUser => ({
+    emailConfirmed: false,
+    email: 'user@example.com',
+    _id: { toString: () => 'new-id' },
+    isTetheredChild: false,
+    save: vi.fn(async () => {}),
+  });
+
+  const cases: Array<[string, () => { existing: MockUser | null; created?: MockUser; smtpFails?: boolean }]> = [
+    ['confirmed account', () => ({ existing: makeExisting({ emailConfirmed: true }) })],
+    ['unconfirmed account, email resent', () => ({ existing: makeExisting({}) })],
+    ['unconfirmed account at the resend cap', () => ({ existing: makeExisting({ emailConfirmationResendCount: 5 }) })],
+    ['brand-new account', () => ({ existing: null, created: newAccount() })],
+    ['brand-new account whose email fails', () => ({ existing: null, created: newAccount(), smtpFails: true })],
+  ];
+
+  it.each(cases)('%s: does not reply until the shared floor elapses', async (_label, setup) => {
+    let releaseFloor: () => void = () => {};
+    const floor = new Promise<void>((resolve) => {
+      releaseFloor = resolve;
+    });
+    vi.mocked(delay).mockImplementation(() => floor);
+
+    const { existing, created, smtpFails } = setup();
+    if (smtpFails) {
+      vi.mocked(sendEmail).mockRejectedValueOnce(new Error('smtp down'));
+    }
+
+    const { res } = await runSignup(existing, created);
+    expect(delay).toHaveBeenCalledTimes(1);
+    expect(res.json).not.toHaveBeenCalled();
+
+    releaseFloor();
+    await flush();
     expect(res.json).toHaveBeenCalledWith(MASKED_PENDING);
   });
 });

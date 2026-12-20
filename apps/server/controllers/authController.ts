@@ -5,6 +5,7 @@ import {
   type ForgotPasswordDto,
   formatDuration,
   type LoginDto,
+  MAX_USER_NAME_LENGTH,
   type ResendConfirmationDto,
   type ResetPasswordDto,
   ROLE,
@@ -20,6 +21,7 @@ import {
   generateHtmlMessage,
   generateTextMessage,
 } from '#constants/mailing.ts';
+import { EMAIL_PATTERN } from '#constants/usersConstants.ts';
 import User, { type UserDocument } from '#models/UserModel.ts';
 import asyncHandler from '#utils/asyncHandler.ts';
 import { removeCookie, setTokenCookie } from '#utils/cookies.ts';
@@ -58,6 +60,12 @@ const signupPendingData = (): SignupPendingData => ({
  */
 const RESEND_MASKED_MESSAGE =
   'If an account with this email still needs confirmation, a new confirmation email has been sent.';
+
+// One jittered 2–4 s deadline per request; awaiting it before every reply keeps all branches equally slow.
+const startResponseFloor = (): (() => Promise<void>) => {
+  const deadline = Date.now() + 2000 + Math.random() * 2000;
+  return () => delay(Math.max(0, deadline - Date.now()));
+};
 
 /**
  * Link a freshly authenticated user to the parent that issued a still-valid invite
@@ -106,6 +114,18 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
     return next(createHttpError.BadRequest('A password must contain between 5 and 30 characters'));
   }
 
+  // Mirror the schema checks here so an invalid field fails the same way whether or not the email is registered.
+  if (name.length < 3) {
+    return next(createHttpError.BadRequest('Name must be at least 3 characters long'));
+  }
+  if (name.length > MAX_USER_NAME_LENGTH) {
+    return next(createHttpError.BadRequest(`Name must be at most ${MAX_USER_NAME_LENGTH} characters long`));
+  }
+  if (!EMAIL_PATTERN.test(email)) {
+    return next(createHttpError.BadRequest('Email is invalid'));
+  }
+
+  const waitForResponseFloor = startResponseFloor();
   const userExists = await User.findOne({ email });
 
   // Handle an email that is already registered, without revealing that it is.
@@ -116,7 +136,7 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
      * no DB write, no email.
      */
     if (userExists.emailConfirmed) {
-      await delay(2000 + Math.random() * 2000);
+      await waitForResponseFloor();
       logger.info('Signup attempt for an already-confirmed email (masked)', { requestId: req.requestId });
       return res.status(200).json({
         success: true,
@@ -126,32 +146,10 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
     }
 
     /*
-     * Unconfirmed account: treat as a legitimate retry (e.g. with a new password) and overwrite the
-     * credentials. But rate-limit the confirmation email against the SAME budget as
-     * resendConfirmation, and always return the masked body — so signup is neither an email-spam
-     * vector nor an existence oracle. The token rotates only when an email actually goes out, so
-     * the last delivered link stays valid even when this attempt is throttled.
+     * Unconfirmed account: signup proves no control of the inbox, so never change its name,
+     * password, roles or parent links here — only re-send the confirmation email (same budget as
+     * resendConfirmation). A forgotten password is recovered via forgot-password.
      */
-    userExists.name = name;
-    userExists.password = await bcrypt.hash(password, Number.parseInt(process.env.BCRYPT_SALT_ROUNDS || '10', 10));
-    userExists.roles = [ROLE.user, role];
-    await userExists.save();
-
-    /*
-     * Link the parent invite token here too: this branch returns before the post-creation linking
-     * below, so without it a child re-signing up through an invite link (after an earlier
-     * unconfirmed attempt) would never be linked.
-     */
-    if (inviteToken) {
-      const linked = await linkParentByInviteToken(userExists, inviteToken);
-      if (!linked) {
-        logger.warn('Signup (existing unconfirmed account) used an invalid or expired invite token', {
-          requestId: req.requestId,
-          userId: userExists._id.toString(),
-        });
-      }
-    }
-
     const resendCount = userExists.emailConfirmationResendCount || 0;
     const lastResendTime = userExists.emailConfirmationResendCooldown
       ? new Date(userExists.emailConfirmationResendCooldown).getTime()
@@ -198,6 +196,7 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
       });
     }
 
+    await waitForResponseFloor();
     return res.status(200).json({
       success: true,
       message: SIGNUP_PENDING_MESSAGE,
@@ -270,6 +269,7 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
     });
 
     // DO NOT log user in - they need to confirm email first
+    await waitForResponseFloor();
     res.status(200).json({
       success: true,
       message: SIGNUP_PENDING_MESSAGE,
@@ -289,6 +289,7 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
      * one — re-opening enumeration while SMTP is down. The account is created; the user recovers via
      * the resend-confirmation flow, offered in-band on the signup-pending screen.
      */
+    await waitForResponseFloor();
     res.status(200).json({
       success: true,
       message: SIGNUP_PENDING_MESSAGE,
@@ -415,10 +416,11 @@ export const forgotPassword = asyncHandler<ParamsDictionary, unknown, ForgotPass
     return next(createHttpError.BadRequest('Email is required'));
   }
 
+  const waitForResponseFloor = startResponseFloor();
   const user = await User.findOne({ email });
   if (!user) {
     // SECURITY REASON NOT TO REPORT ABOUT NON EXISTING USER AND FAKE SENDING EMAIL
-    await delay(2000 + Math.random() * 2000);
+    await waitForResponseFloor();
 
     res.status(200).json({
       success: true,
@@ -443,13 +445,23 @@ export const forgotPassword = asyncHandler<ParamsDictionary, unknown, ForgotPass
 
   const resetURL = `${process.env.CLIENT_URL}/reset-password/${resetToken}`;
 
-  await sendEmail({
-    to: user.email!,
-    subject: 'Password Reset',
-    html: generateHtmlMessage({ user, resetURL }),
-    text: generateTextMessage({ user, resetURL }),
-  });
+  try {
+    await sendEmail({
+      to: user.email!,
+      subject: 'Password Reset',
+      html: generateHtmlMessage({ user, resetURL }),
+      text: generateTextMessage({ user, resetURL }),
+    });
+  } catch (emailError) {
+    // Log only: a distinct error here would reveal that the email is registered.
+    logger.error('Failed to send password reset email', {
+      requestId: req.requestId,
+      userId: user._id.toString(),
+      error: emailError,
+    });
+  }
 
+  await waitForResponseFloor();
   res.status(200).json({
     success: true,
     message: 'Reset password email sent',

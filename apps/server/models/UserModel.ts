@@ -8,7 +8,7 @@ import {
   type Role,
 } from '@sandwicheck/shared';
 import mongoose from 'mongoose';
-import { MAX_SANDWICHES_PER_DAY, MAX_TETHERED_CHILDREN } from '#constants/usersConstants.ts';
+import { EMAIL_PATTERN, MAX_SANDWICHES_PER_DAY, MAX_TETHERED_CHILDREN } from '#constants/usersConstants.ts';
 
 const { Schema } = mongoose;
 
@@ -95,7 +95,7 @@ const userSchema = new Schema<IUser, UserModelType, Record<string, never>, Recor
       sparse: true, // unique for non-empty fields
       trim: true,
       lowercase: true,
-      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Email is invalid'],
+      match: [EMAIL_PATTERN, 'Email is invalid'],
       required: [checkChildWithoutEmail, 'Email is required'],
     },
     password: {
