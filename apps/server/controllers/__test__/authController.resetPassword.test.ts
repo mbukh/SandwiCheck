@@ -30,9 +30,10 @@ describe('resetPassword recovers a resend-maxed unconfirmed account', () => {
   });
 
   it('confirms the email and clears the resend budget when the reset succeeds', async () => {
-    // An unconfirmed account that has exhausted its confirmation-email resends.
+    // An unconfirmed signup account (password possibly chosen by an attacker) that exhausted its resends.
     const user = {
       password: 'old-hashed',
+      signupPasswordUnverified: true as boolean | undefined,
       resetPasswordToken: 'hashed-token',
       resetPasswordExpire: new Date(Date.now() + 60_000),
       emailConfirmed: false,
@@ -66,6 +67,8 @@ describe('resetPassword recovers a resend-maxed unconfirmed account', () => {
     expect(user.emailConfirmationToken).toBeUndefined();
     expect(user.emailConfirmationExpire).toBeUndefined();
     expect(user.resetPasswordToken).toBeUndefined();
+    // The reset replaced the signup password through the inbox, so confirm no longer asks for it.
+    expect(user.signupPasswordUnverified).toBeUndefined();
     expect(user.save).toHaveBeenCalledTimes(1);
     expect(status).toHaveBeenCalledWith(200);
   });

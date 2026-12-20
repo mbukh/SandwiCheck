@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { ERROR_CODE } from '@sandwicheck/shared';
 import Loading from '@/components/Loading';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import useToast from '@/hooks/use-toast';
 import * as apiAuth from '@/services/api-auth';
+import type { ApiResult } from '@/types/api';
 import { readPendingInvite } from '@/utils/pending-invite';
 
 export const Route = createFileRoute('/confirm-email/$token')({
@@ -20,33 +21,57 @@ function ConfirmEmail(): React.JSX.Element {
   const [errorType, setErrorType] = useState<string | number | null>(null); // ERROR_CODE value (tokenExpired | tokenInvalid | maxResends) | null
   // An invited child who signed up in this browser logs in through the invite route to finish linking.
   const [pendingInvite] = useState(readPendingInvite);
+  // Signup accounts must re-enter the signup password, so a squatter's password can't be activated by the owner.
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [password, setPassword] = useState('');
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const applyConfirmationResult = (res: ApiResult, signupPassword?: string): void => {
+    if (res.success) {
+      setNeedsPassword(false);
+      setSuccess(true);
+      showToast(res.message || 'Email confirmed successfully!');
+    } else if (res.error?.code === ERROR_CODE.confirmPasswordRequired) {
+      setNeedsPassword(true);
+      // The first, password-less attempt is expected to land here; only a submitted password is an error.
+      setPasswordError(signupPassword ? res.error.message : null);
+    } else {
+      const errorMessage = res.error?.message || res.message || 'Failed to confirm email';
+      setNeedsPassword(false);
+      setError(errorMessage);
+      setErrorType(res.error?.code ?? null);
+      showToast(errorMessage);
+    }
+    setLoading(false);
+  };
+
+  const applyConfirmationFailure = (error_: unknown): void => {
+    const errorMessage = error_ instanceof Error ? error_.message : 'Failed to confirm email. Please try again.';
+    setNeedsPassword(false);
+    setError(errorMessage);
+    setErrorType(null);
+    showToast(errorMessage);
+    setLoading(false);
+  };
 
   useEffect(() => {
-    const confirmEmail = async (): Promise<void> => {
-      try {
-        const res = await apiAuth.confirmEmail(token);
-        if (res.success) {
-          setSuccess(true);
-          showToast(res.message || 'Email confirmed successfully!');
-        } else {
-          const errorMessage = res.error?.message || res.message || 'Failed to confirm email';
-          const errorCode = res.error?.code;
-          setError(errorMessage);
-          setErrorType(errorCode ?? null);
-          showToast(errorMessage);
-        }
-      } catch (error_) {
-        const errorMessage = error_ instanceof Error ? error_.message : 'Failed to confirm email. Please try again.';
-        setError(errorMessage);
-        setErrorType(null);
-        showToast(errorMessage);
-      } finally {
-        setLoading(false);
-      }
-    };
+    // First attempt without a password: accounts not created by signup confirm right away.
+    apiAuth.confirmEmail(token).then(applyConfirmationResult, applyConfirmationFailure);
+    // Run once per token; the password form re-submits explicitly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
-    void confirmEmail();
-  }, [token, showToast]);
+  const handlePasswordSubmit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (!password) {
+      setPasswordError('Enter the password you chose at signup');
+      return;
+    }
+    setLoading(true);
+    apiAuth
+      .confirmEmail(token, password)
+      .then((res) => applyConfirmationResult(res, password), applyConfirmationFailure);
+  };
 
   return (
     <div className="login mx-auto max-w-screen-md pb-12 text-center text-white md:pb-16 lg:pb-20">
@@ -58,6 +83,49 @@ function ConfirmEmail(): React.JSX.Element {
           <Loading />
           <p className="mt-4 text-base md:text-xl xl:text-2xl">Confirming your email...</p>
         </div>
+      )}
+
+      {!loading && needsPassword && (
+        <form className="mx-auto mt-15 max-w-md text-left md:mt-20 xl:mt-24" noValidate onSubmit={handlePasswordSubmit}>
+          <label htmlFor="confirm-password" className="mb-3 block text-center text-base md:text-xl">
+            Enter the password you chose when you signed up
+          </label>
+          <input
+            id="confirm-password"
+            className="box-shadow-10 xl:box-shadow-20 mb-4 w-full appearance-none rounded-lg bg-white px-4 py-2 text-base text-magenta focus:outline-none md:px-6 xl:px-8 xl:py-3 xl:text-xl"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck="false"
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            aria-required="true"
+            aria-invalid={passwordError ? true : undefined}
+            aria-describedby={passwordError ? 'confirm-password-error' : undefined}
+          />
+          {passwordError && (
+            <p id="confirm-password-error" role="alert" className="text-yellow mb-4 text-center text-sm md:text-base">
+              {passwordError}
+            </p>
+          )}
+          <button
+            type="submit"
+            className="box-shadow-10 xl:box-shadow-20 inline-flex h-8 w-full appearance-none items-center justify-center rounded-lg bg-magenta px-5 py-2 text-sm font-bold text-white uppercase focus:outline-none md:h-12 md:px-6 md:py-3 md:text-base xl:h-14 xl:px-8 xl:text-xl"
+          >
+            Confirm email
+          </button>
+          <p className="mt-4 text-center text-sm md:text-base">
+            Didn&apos;t sign up yourself, or forgot the password?{' '}
+            <Link to={ROUTE_PATHS.FORGOT_PASSWORD} className="underline">
+              Reset your password
+            </Link>{' '}
+            to confirm this email and set a new one.
+          </p>
+        </form>
       )}
 
       {!loading && success && (

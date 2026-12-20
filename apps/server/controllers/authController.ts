@@ -1,6 +1,7 @@
 import type { ParamsDictionary } from 'express-serve-static-core';
 import {
   type ChangePasswordDto,
+  type ConfirmEmailDto,
   ERROR_CODE,
   type ForgotPasswordDto,
   formatDuration,
@@ -212,6 +213,7 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
     roles: [ROLE.user, role],
     password: passwordHash,
     emailConfirmed: false,
+    signupPasswordUnverified: true,
   });
 
   if (!user) {
@@ -507,6 +509,8 @@ export const resetPassword = asyncHandler<ParamsDictionary, unknown, ResetPasswo
   user.emailConfirmationResendCooldown = undefined;
   user.emailConfirmationToken = undefined;
   user.emailConfirmationExpire = undefined;
+  // The new password was set through the inbox, so any signup-time password is replaced and verified.
+  user.signupPasswordUnverified = undefined;
 
   await user.save();
 
@@ -534,10 +538,10 @@ export const logout = asyncHandler(async (req, res, _next) => {
 
 /*
  * @desc    Confirm email
- * @route   GET /api/auth/confirm-email/:token
+ * @route   POST /api/auth/confirm-email/:token
  * @access  Public
  */
-export const confirmEmail = asyncHandler(async (req, res, next) => {
+export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmailDto>(async (req, res, next) => {
   const confirmationToken = hashAndTokens.hashToken(String(req.params.token));
   const MAX_RESEND_COUNT = MAX_EMAIL_CONFIRMATION_RESENDS;
 
@@ -545,7 +549,7 @@ export const confirmEmail = asyncHandler(async (req, res, next) => {
   let user = await User.findOne({
     emailConfirmationToken: confirmationToken,
     emailConfirmationExpire: { $gt: Date.now() },
-  });
+  }).select('+password');
 
   // If not found with valid token, check for expired token (token exists but expired)
   if (!user) {
@@ -611,6 +615,30 @@ export const confirmEmail = asyncHandler(async (req, res, next) => {
     );
     error.code = ERROR_CODE.maxResends;
     return next(error);
+  }
+
+  /*
+   * A signup account's password was chosen before anyone proved control of the inbox, so whoever
+   * signed up could be an attacker squatting the victim's address. Confirm only when the link holder
+   * also knows that password; otherwise the owner recovers via forgot-password, which replaces it.
+   */
+  if (user.signupPasswordUnverified) {
+    const { password } = req.body ?? {};
+    const passwordMatches =
+      typeof password === 'string' && password.length > 0 && (await bcrypt.compare(password, user.password ?? ''));
+    if (!passwordMatches) {
+      logger.info('Email confirmation needs the signup password', {
+        requestId: req.requestId,
+        userId: user._id.toString(),
+        passwordProvided: typeof password === 'string' && password.length > 0,
+      });
+      const error = createHttpError.Unauthorized(
+        password ? 'That password does not match the one chosen at signup' : 'Enter the password you chose at signup',
+      );
+      error.code = ERROR_CODE.confirmPasswordRequired;
+      return next(error);
+    }
+    user.signupPasswordUnverified = undefined;
   }
 
   /*

@@ -9,6 +9,8 @@ export const ERROR_CODE = {
   tokenInvalid: 'TOKEN_INVALID',
   maxResends: 'MAX_RESENDS',
   emailNotConfirmed: 'EMAIL_NOT_CONFIRMED',
+  /** Confirming a signup account needs the password chosen at signup (missing or wrong). */
+  confirmPasswordRequired: 'CONFIRM_PASSWORD_REQUIRED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODE)[keyof typeof ERROR_CODE];

@@ -191,7 +191,9 @@ describe('signup masking and resend rate-limiting', () => {
 
     const { res } = await runSignup(null, created, { role: 'child', inviteToken: 'attacker-invite' });
 
-    expect(User.create).toHaveBeenCalledWith(expect.objectContaining({ roles: ['user', 'child'] }));
+    expect(User.create).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['user', 'child'], signupPasswordUnverified: true }),
+    );
     expect(User.findOneAndUpdate).not.toHaveBeenCalled();
     expect(createUserParentsConnections).not.toHaveBeenCalled();
     expect(res.json).toHaveBeenCalledWith(MASKED_PENDING);

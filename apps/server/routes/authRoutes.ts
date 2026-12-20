@@ -69,7 +69,7 @@ router.post('/signup', signupRateLimit, signup);
 router.post('/login', loginRateLimit, login);
 router.get('/session', protect, getSession);
 
-router.get('/confirm-email/:token', tokenVerificationRateLimit, confirmEmail);
+router.post('/confirm-email/:token', tokenVerificationRateLimit, confirmEmail);
 router.post('/resend-confirmation', resendConfirmationRateLimit, resendConfirmation);
 
 router.post('/create-child', protect, authorize(ROLE.parent), createChildUser);

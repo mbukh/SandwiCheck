@@ -31,6 +31,7 @@ export interface IUser {
   parents: mongoose.Types.ObjectId[];
   children: mongoose.Types.ObjectId[];
   passwordChangedAt?: Date;
+  signupPasswordUnverified?: boolean;
   resetPasswordToken?: string;
   resetPasswordExpire?: Date;
   inviteToken?: string;
@@ -150,6 +151,8 @@ const userSchema = new Schema<IUser, UserModelType, Record<string, never>, Recor
       },
     ],
     passwordChangedAt: Date,
+    // Set by signup: the password was chosen before the inbox was proven, so confirmEmail must re-check it.
+    signupPasswordUnverified: Boolean,
     resetPasswordToken: String,
     resetPasswordExpire: Date,
     inviteToken: {
@@ -189,6 +192,7 @@ const userSchema = new Schema<IUser, UserModelType, Record<string, never>, Recor
         delete ret.__t;
         delete ret.password;
         delete ret.passwordChangedAt;
+        delete ret.signupPasswordUnverified;
         delete ret.resetPasswordToken;
         delete ret.resetPasswordExpire;
         delete ret.inviteToken;

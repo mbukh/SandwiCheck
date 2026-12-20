@@ -1,5 +1,6 @@
 import { type ComponentType, lazy, type ReactNode, Suspense } from 'react';
-import { act, render, renderHook, screen } from '@testing-library/react';
+import { ERROR_CODE } from '@sandwicheck/shared';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import useForm from '@/hooks/use-form';
 import * as apiAuth from '@/services/api-auth';
 import { readPendingInvite, savePendingInvite } from '@/utils/pending-invite';
@@ -38,14 +39,29 @@ const ConfirmEmail = Route.options.component!;
 
 const fakeSubmitEvent = { preventDefault: () => {} } as React.FormEvent;
 
-const renderConfirmedPage = async (): Promise<HTMLElement> => {
-  vi.mocked(apiAuth.confirmEmail).mockResolvedValue({ success: true, message: 'Email confirmed' });
+const PASSWORD_REQUIRED = {
+  success: false,
+  error: { status: 401, message: 'Enter the password you chose at signup', code: ERROR_CODE.confirmPasswordRequired },
+};
+
+const renderConfirmPage = (): void => {
   render(
     <Suspense>
       <ConfirmEmail />
     </Suspense>,
   );
+};
+
+const renderConfirmedPage = async (): Promise<HTMLElement> => {
+  vi.mocked(apiAuth.confirmEmail).mockResolvedValue({ success: true, message: 'Email confirmed' });
+  renderConfirmPage();
   return screen.findByRole('link', { name: 'Log In' });
+};
+
+const submitSignupPassword = async (password: string): Promise<void> => {
+  const input = await screen.findByLabelText('Enter the password you chose when you signed up');
+  fireEvent.change(input, { target: { value: password } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm email' }));
 };
 
 describe('confirm-email page', () => {
@@ -96,8 +112,13 @@ describe('invite token survives signup → confirm email → login', () => {
     expect(signUpMock.mock.calls[0]?.[0]).not.toHaveProperty('inviteToken');
     signup.unmount();
 
-    // 2. Confirm the email (new tab, same browser): the Log In link carries the invite.
-    const link = await renderConfirmedPage();
+    // 2. Confirm the email (new tab, same browser) with the signup password: the Log In link carries the invite.
+    vi.mocked(apiAuth.confirmEmail)
+      .mockResolvedValueOnce(PASSWORD_REQUIRED)
+      .mockResolvedValueOnce({ success: true, message: 'Email confirmed' });
+    renderConfirmPage();
+    await submitSignupPassword('secret1');
+    const link = await screen.findByRole('link', { name: 'Log In' });
     const parentId = link.getAttribute('href')!.replace('/login/parent/', '');
     expect(parentId).toBe('invite-xyz');
 
@@ -121,5 +142,55 @@ describe('invite token survives signup → confirm email → login', () => {
       acceptInvite: true,
     });
     expect(readPendingInvite()).toBeNull();
+  });
+});
+
+describe('confirm-email page: signup password step', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  it('asks a signup account for its password and confirms once it matches', async () => {
+    vi.mocked(apiAuth.confirmEmail)
+      .mockResolvedValueOnce(PASSWORD_REQUIRED)
+      .mockResolvedValueOnce({ success: true, message: 'Email confirmed' });
+    renderConfirmPage();
+
+    // The first, password-less attempt shows the form without an error.
+    await screen.findByLabelText('Enter the password you chose when you signed up');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await submitSignupPassword('secret1');
+
+    expect(await screen.findByText('Email Confirmed Successfully!')).toBeInTheDocument();
+    expect(apiAuth.confirmEmail).toHaveBeenNthCalledWith(1, 'email-confirm-token');
+    expect(apiAuth.confirmEmail).toHaveBeenNthCalledWith(2, 'email-confirm-token', 'secret1');
+  });
+
+  it('keeps the account unconfirmed on a wrong password and points to password reset', async () => {
+    vi.mocked(apiAuth.confirmEmail)
+      .mockResolvedValueOnce(PASSWORD_REQUIRED)
+      .mockResolvedValueOnce({
+        ...PASSWORD_REQUIRED,
+        error: { ...PASSWORD_REQUIRED.error, message: 'That password does not match the one chosen at signup' },
+      });
+    renderConfirmPage();
+
+    await submitSignupPassword('wrong-password');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('That password does not match');
+    expect(screen.queryByText('Email Confirmed Successfully!')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Reset your password' })).toHaveAttribute('href', '/forgot-password');
+  });
+
+  it('does not call the server when the password field is empty', async () => {
+    vi.mocked(apiAuth.confirmEmail).mockResolvedValueOnce(PASSWORD_REQUIRED);
+    renderConfirmPage();
+
+    await submitSignupPassword('');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the password you chose at signup');
+    expect(apiAuth.confirmEmail).toHaveBeenCalledTimes(1);
   });
 });
