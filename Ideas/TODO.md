@@ -56,3 +56,42 @@ In a gallery i want each card to show up with the exactly the same manner but wi
     can still see the owner's profile through the children's sessions (populated `parents`).
     Decide: also unlink children? Tethered children have no login of their own, so unlinking orphans them -
     they need to move to another parent or be deleted.
+
+## init-db production guard depends on NODE_ENV
+
+    service/initDatabase.ts refuses to seed only when NODE_ENV=production, but the `init-db` script
+    (apps/server/package.json) does not set NODE_ENV and .env.example leaves it commented out. Run on the host with
+    the production config/.env, it seeds production with the shared-password demo accounts.
+    Fix: set NODE_ENV in the script, or also refuse when MONGO_URI / MONGO_DB_NAME point at production.
+    Check on the prod box first (count only, never print the value): grep -c '^NODE_ENV=' <server>/config/.env
+
+## resendConfirmation has no response-time floor
+
+    signup and forgot-password await one jittered 2-4 s floor on every branch. resendConfirmation still delays only
+    some branches (authController.ts, the `delay(2000 + ...)` calls), so its timing can tell an unconfirmed account
+    from an unknown email. Fix: reuse startResponseFloor() there.
+
+## The timing floor leaks when SMTP is slow
+
+    The 2-4 s floor hides lookup and bcrypt time, not a slow mail send. If SMTP takes longer than the floor, signup,
+    forgot-password and resend are slower for registered emails again. Fix: send mail after replying (queue it),
+    keeping failures in the logs.
+
+## Server errors hide the intended resend message
+
+    errorHandler.ts replaces every 5xx message with "Internal Server Error", so resendConfirmation's
+    "Failed to send confirmation email. Please try again later." never reaches the client.
+    Fix: return it as a 503 with a code the client maps to that text, or allow-list known 5xx messages.
+
+## A non-string email in updateUser returns 500
+
+    usersController.ts updateUser calls `email?.trim()`; a JSON number or object for `email` throws a TypeError and
+    becomes a 500 instead of a 400. Fix: reject a non-string email before normalizing it.
+
+## A tethered child's first email is not flagged
+
+    A parent giving a tethered child its first email takes the activation path: no emailOwnerUnverified flag, the
+    confirm link needs no password, and a later reset keeps the parent link. A parent can therefore attach an
+    address they don't own. After a flagged reset, the earlier holder's name, non-child roles and content also stay
+    on the account, and until recovery an attacker-made account holds the victim's address.
+    Decide whether activation should also prove inbox ownership.
