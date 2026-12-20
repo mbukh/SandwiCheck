@@ -520,6 +520,8 @@ export const resetPassword = asyncHandler<ParamsDictionary, unknown, ResetPasswo
     (user.roles as mongoose.Types.Array<string>).pull(ROLE.child);
   }
   user.emailOwnerUnverified = undefined;
+  // The child has now set a password, so a later email change is a regular (flagged) one.
+  user.activationPending = undefined;
 
   await user.save();
 

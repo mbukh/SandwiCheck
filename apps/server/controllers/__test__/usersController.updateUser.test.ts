@@ -21,6 +21,7 @@ vi.mock('#constants/mailing.ts', () => ({
 
 const { updateUser } = await import('../usersController.ts');
 const { default: User } = await import('#models/UserModel.ts');
+const { default: sendEmail } = await import('#utils/mailer.ts');
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -125,6 +126,7 @@ describe('updateUser email handling', () => {
       parents: [],
       emailConfirmed: false,
       emailOwnerUnverified: undefined as boolean | undefined,
+      activationPending: undefined as boolean | undefined,
       save: vi.fn(async () => user),
     };
     vi.mocked(User.findById).mockResolvedValue(user);
@@ -139,6 +141,66 @@ describe('updateUser email handling', () => {
 
     expect(user.isTetheredChild).toBeUndefined();
     expect(user.emailOwnerUnverified).toBeUndefined();
+    expect(user.activationPending).toBe(true);
     expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('re-sends the activation invite when a parent fixes the email of a child not yet activated', async () => {
+    // First email went to a typo; the child never set a password, so this is still an activation.
+    const user = {
+      _id: 'kid1',
+      name: 'Kid',
+      email: 'kid@exmaple.com',
+      parents: [],
+      emailConfirmed: false,
+      activationPending: true as boolean | undefined,
+      emailOwnerUnverified: undefined as boolean | undefined,
+      password: 'random-hash',
+      resetPasswordToken: undefined as string | undefined,
+      save: vi.fn(async () => user),
+    };
+    vi.mocked(User.findById).mockResolvedValue(user);
+    vi.mocked(User.findOne).mockReturnValue({ select: () => Promise.resolve(null) } as never);
+
+    const { res, status } = makeRes();
+    const req = { params: { userId: 'kid1' }, body: { email: 'kid@example.com' } } as unknown as Request;
+    const next = vi.fn();
+
+    updateUser(req, res, next);
+    await flush();
+
+    expect(user.email).toBe('kid@example.com');
+    expect(user.emailOwnerUnverified).toBeUndefined();
+    expect(user.activationPending).toBe(true);
+    // A fresh reset link lets the child set a password; the email is the activation invite, not a bare confirmation.
+    expect(user.resetPasswordToken).toBe('hashed-token');
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: 'Activate your SandwiCheck account' }));
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('flags an email change once the child has set a password (marker cleared)', async () => {
+    const user = {
+      _id: 'kid1',
+      name: 'Kid',
+      email: 'kid@example.com',
+      parents: [],
+      emailConfirmed: true,
+      emailOwnerUnverified: undefined as boolean | undefined,
+      resetPasswordToken: undefined as string | undefined,
+      save: vi.fn(async () => user),
+    };
+    vi.mocked(User.findById).mockResolvedValue(user);
+    vi.mocked(User.findOne).mockReturnValue({ select: () => Promise.resolve(null) } as never);
+
+    const { res } = makeRes();
+    const req = { params: { userId: 'kid1' }, body: { email: 'other@example.com' } } as unknown as Request;
+
+    updateUser(req, res, vi.fn());
+    await flush();
+
+    expect(user.emailOwnerUnverified).toBe(true);
+    expect(user.resetPasswordToken).toBeUndefined();
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: 'Email Confirmation' }));
   });
 });

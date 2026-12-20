@@ -81,6 +81,7 @@ describe('resetPassword recovers a resend-maxed unconfirmed account', () => {
 
 interface LinkedUser {
   emailOwnerUnverified?: boolean;
+  activationPending?: boolean;
   emailConfirmed: boolean;
   roles: string[];
   parents: string[];
@@ -141,8 +142,9 @@ describe('resetPassword and parent links', () => {
     expect(user.save).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps parent links on an unflagged account (e.g. an activated tethered child)', async () => {
+  it('keeps parent links on an activating tethered child and ends its activation', async () => {
     const user = makeLinkedUser();
+    user.activationPending = true;
 
     const next = await runReset(user);
 
@@ -151,5 +153,6 @@ describe('resetPassword and parent links', () => {
     expect(user.parents).toEqual(['parent-1']);
     expect(user.roles).toEqual(['user', 'child']);
     expect(user.emailConfirmed).toBe(true);
+    expect(user.activationPending).toBeUndefined();
   });
 });
