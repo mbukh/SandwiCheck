@@ -8,6 +8,7 @@ import { readSandwichFromCache } from '@/services/api-sandwiches';
 import type { ApiResult } from '@/types/api';
 import type { User } from '@/types/domain';
 import { isSafeReturnTo } from '@/utils/auth-utils';
+import { clearPendingInvite, savePendingInvite } from '@/utils/pending-invite';
 import validateForm from '@/utils/validate-utils';
 import useToast from './use-toast.tsx';
 
@@ -143,6 +144,9 @@ const useForm = (): UseFormResult => {
 
     // Login successful - show toast and redirect
     setLoginNeedsEmailConfirmation(false);
+    if (linkConsent && parentId) {
+      clearPendingInvite();
+    }
     redirectUser(returnTo, 'Login successful!');
   };
 
@@ -162,11 +166,16 @@ const useForm = (): UseFormResult => {
       return;
     }
 
-    // `parentId` is the route param value, which now carries a parent invite token.
-    const res = await signUp({ name, email, password, role: effectiveRole, inviteToken: parentId });
+    // Signup never sends the invite token: it is redeemed at the first (consented) login instead.
+    const res = await signUp({ name, email, password, role: effectiveRole });
     if (res.error) {
       setErrors([res.error.message]);
       return;
+    }
+
+    // `parentId` carries the invite token; keep it for the login after email confirmation.
+    if (parentId) {
+      savePendingInvite(parentId, email);
     }
 
     /*

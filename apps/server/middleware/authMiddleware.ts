@@ -71,6 +71,7 @@ export const protect = asyncHandler(async (req, res, next) => {
       throw new Error('Token issued before the last password change');
     }
 
+    // Known gap: the parent is not checked against req.user.parents; see "Child sessions survive a parent unlink" in Ideas/TODO.md.
     if (parentToken && req.user.roles.includes(ROLE.child)) {
       const parentDecoded = jwt.verify(parentToken, process.env.JWT_SECRET, {
         algorithms: ['HS256'],

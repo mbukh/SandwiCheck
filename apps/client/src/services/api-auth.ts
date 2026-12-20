@@ -1,5 +1,7 @@
 import type {
   ChangePasswordDto,
+  ConfirmEmailData,
+  ConfirmEmailDto,
   CreateChildDto,
   CreateInviteData,
   ForgotPasswordDto,
@@ -27,16 +29,10 @@ const api = createFetchApi(`${import.meta.env.VITE_API_SERVER}/api/v1/auth`, {
  * Base URL: /api/v1/auth
  */
 
-/** POST /signup — register a new user (optionally under a parent invite token). */
-export const signup = async ({
-  email,
-  password,
-  name,
-  role,
-  inviteToken,
-}: SignupDto): Promise<ApiResult<SignupPendingData>> => {
+/** POST /signup — register a new user. Invites are redeemed on login only, never here. */
+export const signup = async ({ email, password, name, role }: SignupDto): Promise<ApiResult<SignupPendingData>> => {
   return await handleResponse<SignupPendingData>(async () => {
-    return api.post('/signup', { email, password, name, role, inviteToken });
+    return api.post('/signup', { email, password, name, role });
   });
 };
 
@@ -66,10 +62,10 @@ export const logout = async (): Promise<ApiResult> => {
   });
 };
 
-/** GET /confirm-email/:token — confirm a user's email address. */
-export const confirmEmail = async (token: string): Promise<ApiResult> => {
-  return await handleResponse(async () => {
-    return api.get(`/confirm-email/${token}`);
+/** POST /confirm-email/:token — confirm a user's email (after signup or an email change, also the account password). */
+export const confirmEmail = async (token: string, password?: string): Promise<ApiResult<ConfirmEmailData>> => {
+  return await handleResponse<ConfirmEmailData>(async () => {
+    return api.post(`/confirm-email/${token}`, { password } satisfies ConfirmEmailDto);
   });
 };
 

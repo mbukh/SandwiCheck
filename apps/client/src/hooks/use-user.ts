@@ -78,15 +78,9 @@ const useUser = (): UseUserResult => {
     return res;
   };
 
-  const signUp = async ({
-    email,
-    password,
-    name,
-    role,
-    inviteToken,
-  }: SignupDto): Promise<ApiResult<SignupPendingData>> => {
+  const signUp = async ({ email, password, name, role }: SignupDto): Promise<ApiResult<SignupPendingData>> => {
     setIsCurrentUserReady(false);
-    const res = await apiAuth.signup({ email, password, name, role, inviteToken });
+    const res = await apiAuth.signup({ email, password, name, role });
     logResponse('🎊 Signing up', res);
     if (!res?.success) {
       setIsCurrentUserReady(true);

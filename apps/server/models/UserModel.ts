@@ -31,6 +31,8 @@ export interface IUser {
   parents: mongoose.Types.ObjectId[];
   children: mongoose.Types.ObjectId[];
   passwordChangedAt?: Date;
+  emailOwnerUnverified?: boolean;
+  activationPending?: boolean;
   resetPasswordToken?: string;
   resetPasswordExpire?: Date;
   inviteToken?: string;
@@ -150,6 +152,13 @@ const userSchema = new Schema<IUser, UserModelType, Record<string, never>, Recor
       },
     ],
     passwordChangedAt: Date,
+    /*
+     * Set by signup and by an email change: the password predates proof of the inbox. confirmEmail
+     * re-checks it, and a reset while set drops parent links the address owner never agreed to.
+     */
+    emailOwnerUnverified: Boolean,
+    // A parent gave this child an email, but the child has not set a password yet (cleared by resetPassword).
+    activationPending: Boolean,
     resetPasswordToken: String,
     resetPasswordExpire: Date,
     inviteToken: {
@@ -189,6 +198,8 @@ const userSchema = new Schema<IUser, UserModelType, Record<string, never>, Recor
         delete ret.__t;
         delete ret.password;
         delete ret.passwordChangedAt;
+        delete ret.emailOwnerUnverified;
+        delete ret.activationPending;
         delete ret.resetPasswordToken;
         delete ret.resetPasswordExpire;
         delete ret.inviteToken;
