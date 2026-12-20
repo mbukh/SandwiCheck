@@ -29,11 +29,16 @@
 # images. Persists across rebuilds.
 # UPLOADS_DIR=/app/sandwicheck/apps/server/uploads
 
-# How many 2s health-check polls to wait after (re)starting the container.
-# HEALTH_RETRIES=30
+# How many 2s health-check polls to wait after (re)starting the container. Must exceed the image
+# healthcheck's ~100s verdict window (start-period 10s + interval 30s x retries 3), so 75 x 2s = 150s.
+# HEALTH_RETRIES=75
 
 # Set to true to rebuild + restart even when there are no new commits (debugging).
 # FORCE=false
+
+# Where the script records a commit that failed the health gate. Later runs hold that
+# commit (exit non-zero, no redeploy) until a newer commit lands or FORCE=true.
+# FAILED_SHA_FILE=/var/lib/sandwicheck-redeploy/failed-sha
 
 # ---------------------------------------------------------------------------
 # Cron alternative to the systemd timer (run every 5 minutes, log to a file):

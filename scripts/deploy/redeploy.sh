@@ -62,9 +62,17 @@ CONTAINER_PORT="${CONTAINER_PORT:-5001}"  # must equal PORT in ENV_FILE and the 
 CONTAINER_UID="${CONTAINER_UID:-1001}"
 ENV_FILE="${ENV_FILE:-$REPO_DIR/apps/server/config/.env}"
 UPLOADS_DIR="${UPLOADS_DIR:-$REPO_DIR/apps/server/uploads}"
-LOCK_FILE="${LOCK_FILE:-/tmp/sandwicheck-redeploy.lock}"
-HEALTH_RETRIES="${HEALTH_RETRIES:-30}"
+# Lock under /run (root-owned tmpfs), not world-writable /tmp, so another local user
+# can't pre-create or squat the lock path. The script already needs root (it chowns the
+# uploads bind-mount), so /run is writable here.
+LOCK_FILE="${LOCK_FILE:-/run/sandwicheck-redeploy.lock}"
+# Health polls are 2s apart, so the budget must exceed the image healthcheck's
+# verdict window (start-period 10s + interval 30s x retries 3 ~= 100s) — otherwise
+# a failing container is still 'starting' when polling stops. 75 x 2s = 150s.
+HEALTH_RETRIES="${HEALTH_RETRIES:-75}"
 FORCE="${FORCE:-false}"
+# Records a commit that failed the health gate, so later runs hold instead of retrying it.
+FAILED_SHA_FILE="${FAILED_SHA_FILE:-/var/lib/sandwicheck-redeploy/failed-sha}"
 
 # Paths whose changes require an image rebuild + container restart.
 SERVER_PATHS=(apps/server packages/shared package.json pnpm-lock.yaml pnpm-workspace.yaml "$DOCKERFILE" patches)
@@ -72,6 +80,40 @@ SERVER_PATHS=(apps/server packages/shared package.json pnpm-lock.yaml pnpm-works
 log() { printf '%s  %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$*"; }
 die() { log "ERROR: $*"; exit 1; }
 trap 'die "unexpected failure near line $LINENO"' ERR
+
+container_health() {
+  local health
+  health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$CONTAINER_NAME" 2>/dev/null)" || health=""
+  echo "${health:-unknown}"
+}
+
+run_container() { # $1 = image ref
+  docker run --detach \
+    --name "$CONTAINER_NAME" \
+    --restart unless-stopped \
+    --env-file "$ENV_FILE" \
+    --publish "${BIND_ADDR}:${HOST_PORT}:${CONTAINER_PORT}" \
+    --volume "${UPLOADS_DIR}:/app/apps/server/uploads" \
+    "$1"
+}
+
+# Poll the container HEALTHCHECK. Succeeds only on an explicit 'healthy' (or the
+# image having no HEALTHCHECK at all); still 'starting' when the budget runs out
+# is a FAILURE — the gate fails closed instead of assuming success.
+wait_healthy() {
+  local status=unknown
+  for _ in $(seq 1 "$HEALTH_RETRIES"); do
+    status="$(container_health)"
+    case "$status" in
+      healthy) return 0 ;;
+      none) log "image has no HEALTHCHECK; skipping health wait"; return 0 ;;
+      unhealthy) log "container reported unhealthy"; return 1 ;;
+    esac
+    sleep 2
+  done
+  log "health check still '$status' after $((HEALTH_RETRIES * 2))s"
+  return 1
+}
 
 # --- Single-instance lock (skip if a previous run is still going) ---
 exec 9>"$LOCK_FILE" || die "cannot open lock file: $LOCK_FILE"
@@ -102,7 +144,15 @@ running="$(docker ps --filter "name=^/${CONTAINER_NAME}$" --filter status=runnin
 need_deploy=false
 reason=""
 [ "$FORCE" = "true" ] && { need_deploy=true; reason="forced"; }
-[ -z "$running" ] && { need_deploy=true; reason="${reason:+$reason; }container not running"; }
+outage=false
+[ -z "$running" ] && { need_deploy=true; outage=true; reason="${reason:+$reason; }container not running"; }
+# A running-but-unhealthy container must trigger a redeploy too — otherwise a
+# failed deploy would satisfy the 'running' check forever and mask the outage.
+if [ -n "$running" ] && [ "$(container_health)" = "unhealthy" ]; then
+  need_deploy=true
+  outage=true
+  reason="${reason:+$reason; }container unhealthy"
+fi
 
 if [ "$local_sha" != "$remote_sha" ]; then
   log "new commits on $BRANCH: ${local_sha:0:7} -> ${remote_sha:0:7}; updating working tree"
@@ -115,9 +165,35 @@ if [ "$local_sha" != "$remote_sha" ]; then
   fi
 fi
 
+# The running image may lag HEAD even with no new commits: an earlier build failed or was
+# rolled back. Compare the image's commit (its :sha tag) with HEAD on the server paths.
+if [ -n "$running" ] && [ "$need_deploy" != "true" ]; then
+  running_tag="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+  running_tag="${running_tag##*:}"
+  if running_commit="$(git rev-parse --verify --quiet "${running_tag}^{commit}")"; then
+    if ! git diff --quiet "$running_commit" HEAD -- "${SERVER_PATHS[@]}"; then
+      need_deploy=true
+      reason="${reason:+$reason; }running image ${running_tag} is behind HEAD on server files"
+    fi
+  else
+    log "WARNING: running image tag '${running_tag}' is not a known commit; cannot tell if it is current"
+  fi
+fi
+
 if [ "$need_deploy" != "true" ]; then
   log "up to date ($(git rev-parse --short HEAD)); nothing to deploy"
   exit 0
+fi
+
+# Hold a commit that already failed the health gate while HEAD has the same server files:
+# retrying it would take the API down again on every run. A server-side change, FORCE=true,
+# or an outage lifts the hold.
+head_commit="$(git rev-parse HEAD)"
+failed_commit="$(cat "$FAILED_SHA_FILE" 2>/dev/null || true)"
+if [ "$FORCE" != "true" ] && [ "$outage" != "true" ] && [ -n "$failed_commit" ] \
+  && git rev-parse --verify --quiet "${failed_commit}^{commit}" >/dev/null \
+  && git diff --quiet "$failed_commit" HEAD -- "${SERVER_PATHS[@]}"; then
+  die "holding: server files at ${head_commit:0:7} match ${failed_commit:0:7}, which failed the health gate and was rolled back; push a server fix or rerun with FORCE=true"
 fi
 
 new_sha="$(git rev-parse --short HEAD)"
@@ -136,30 +212,47 @@ if [ "$(stat -c %u "$UPLOADS_DIR" 2>/dev/null)" != "$CONTAINER_UID" ]; then
   chown -R "$CONTAINER_UID:$CONTAINER_UID" "$UPLOADS_DIR"
 fi
 
-# --- Replace the container ---
+# --- Replace the container (remember the old image so a failed deploy can roll back) ---
+previous_image="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER_NAME" 2>/dev/null || true)"
 log "replacing container $CONTAINER_NAME"
 docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
-docker run --detach \
-  --name "$CONTAINER_NAME" \
-  --restart unless-stopped \
-  --env-file "$ENV_FILE" \
-  --publish "${BIND_ADDR}:${HOST_PORT}:${CONTAINER_PORT}" \
-  --volume "${UPLOADS_DIR}:/app/apps/server/uploads" \
-  "$IMAGE_NAME:$new_sha"
+run_container "$IMAGE_NAME:$new_sha"
 
-# --- Wait for the container HEALTHCHECK to report healthy ---
+# --- Health gate: fail closed, roll back to the previous image on failure ---
 log "waiting for health check..."
-for _ in $(seq 1 "$HEALTH_RETRIES"); do
-  status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$CONTAINER_NAME" 2>/dev/null || echo unknown)"
-  case "$status" in
-    healthy) log "container healthy"; break ;;
-    unhealthy) die "container is unhealthy — inspect: docker logs $CONTAINER_NAME" ;;
-    none) log "image has no HEALTHCHECK; skipping health wait"; break ;;
-  esac
-  sleep 2
-done
+if ! wait_healthy; then
+  # Best effort: a failed write must not stop the rollback below.
+  { mkdir -p "$(dirname "$FAILED_SHA_FILE")" && printf '%s\n' "$head_commit" > "$FAILED_SHA_FILE"; } 2>/dev/null \
+    || log "WARNING: could not record the failed commit in $FAILED_SHA_FILE; the next run will retry it"
+  log "deploy of $IMAGE_NAME:$new_sha failed the health gate — recent container logs:"
+  docker logs --tail 50 "$CONTAINER_NAME" 2>&1 | sed 's/^/    /' || true
+  if [ -n "$previous_image" ]; then
+    log "rolling back to $previous_image"
+    docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+    run_container "$previous_image"
+    if wait_healthy; then
+      die "deploy of $new_sha failed; rolled back to $previous_image (old version still serving)"
+    fi
+    die "deploy of $new_sha failed AND rollback to $previous_image is not healthy — manual intervention required"
+  fi
+  die "deploy of $new_sha failed and there is no previous container image to roll back to"
+fi
+log "container healthy"
+rm -f "$FAILED_SHA_FILE" 2>/dev/null || log "WARNING: could not clear $FAILED_SHA_FILE"
 
-# --- Tidy dangling images to keep disk usage in check ---
+# --- Tidy images: drop dangling layers, then bound the :sha tag history. ---
 docker image prune --force >/dev/null 2>&1 || true
+# Keep 'latest' + the 2 newest :sha tags (rollback needs at least one previous build) and
+# remove older sha-tagged images, which would otherwise accumulate forever, one per deploy.
+mapfile -t old_sha_tags < <(
+  docker images "$IMAGE_NAME" --format '{{.CreatedAt}}\t{{.Tag}}' \
+    | awk -F'\t' '$2 != "latest" { print }' \
+    | sort -r \
+    | awk -F'\t' 'NR > 2 { print $2 }'
+)
+for tag in "${old_sha_tags[@]}"; do
+  log "removing old image $IMAGE_NAME:$tag"
+  docker rmi "$IMAGE_NAME:$tag" >/dev/null 2>&1 || true
+done
 
 log "deploy complete: $IMAGE_NAME:$new_sha listening on ${BIND_ADDR}:${HOST_PORT}"
