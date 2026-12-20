@@ -71,6 +71,8 @@ LOCK_FILE="${LOCK_FILE:-/run/sandwicheck-redeploy.lock}"
 # a failing container is still 'starting' when polling stops. 75 x 2s = 150s.
 HEALTH_RETRIES="${HEALTH_RETRIES:-75}"
 FORCE="${FORCE:-false}"
+# Records a commit that failed the health gate, so later runs hold instead of retrying it.
+FAILED_SHA_FILE="${FAILED_SHA_FILE:-/var/lib/sandwicheck-redeploy/failed-sha}"
 
 # Paths whose changes require an image rebuild + container restart.
 SERVER_PATHS=(apps/server packages/shared package.json pnpm-lock.yaml pnpm-workspace.yaml "$DOCKERFILE" patches)
@@ -142,11 +144,13 @@ running="$(docker ps --filter "name=^/${CONTAINER_NAME}$" --filter status=runnin
 need_deploy=false
 reason=""
 [ "$FORCE" = "true" ] && { need_deploy=true; reason="forced"; }
-[ -z "$running" ] && { need_deploy=true; reason="${reason:+$reason; }container not running"; }
+outage=false
+[ -z "$running" ] && { need_deploy=true; outage=true; reason="${reason:+$reason; }container not running"; }
 # A running-but-unhealthy container must trigger a redeploy too — otherwise a
 # failed deploy would satisfy the 'running' check forever and mask the outage.
 if [ -n "$running" ] && [ "$(container_health)" = "unhealthy" ]; then
   need_deploy=true
+  outage=true
   reason="${reason:+$reason; }container unhealthy"
 fi
 
@@ -161,9 +165,35 @@ if [ "$local_sha" != "$remote_sha" ]; then
   fi
 fi
 
+# The running image may lag HEAD even with no new commits: an earlier build failed or was
+# rolled back. Compare the image's commit (its :sha tag) with HEAD on the server paths.
+if [ -n "$running" ] && [ "$need_deploy" != "true" ]; then
+  running_tag="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+  running_tag="${running_tag##*:}"
+  if running_commit="$(git rev-parse --verify --quiet "${running_tag}^{commit}")"; then
+    if ! git diff --quiet "$running_commit" HEAD -- "${SERVER_PATHS[@]}"; then
+      need_deploy=true
+      reason="${reason:+$reason; }running image ${running_tag} is behind HEAD on server files"
+    fi
+  else
+    log "WARNING: running image tag '${running_tag}' is not a known commit; cannot tell if it is current"
+  fi
+fi
+
 if [ "$need_deploy" != "true" ]; then
   log "up to date ($(git rev-parse --short HEAD)); nothing to deploy"
   exit 0
+fi
+
+# Hold a commit that already failed the health gate while HEAD has the same server files:
+# retrying it would take the API down again on every run. A server-side change, FORCE=true,
+# or an outage lifts the hold.
+head_commit="$(git rev-parse HEAD)"
+failed_commit="$(cat "$FAILED_SHA_FILE" 2>/dev/null || true)"
+if [ "$FORCE" != "true" ] && [ "$outage" != "true" ] && [ -n "$failed_commit" ] \
+  && git rev-parse --verify --quiet "${failed_commit}^{commit}" >/dev/null \
+  && git diff --quiet "$failed_commit" HEAD -- "${SERVER_PATHS[@]}"; then
+  die "holding: server files at ${head_commit:0:7} match ${failed_commit:0:7}, which failed the health gate and was rolled back; push a server fix or rerun with FORCE=true"
 fi
 
 new_sha="$(git rev-parse --short HEAD)"
@@ -191,6 +221,9 @@ run_container "$IMAGE_NAME:$new_sha"
 # --- Health gate: fail closed, roll back to the previous image on failure ---
 log "waiting for health check..."
 if ! wait_healthy; then
+  # Best effort: a failed write must not stop the rollback below.
+  { mkdir -p "$(dirname "$FAILED_SHA_FILE")" && printf '%s\n' "$head_commit" > "$FAILED_SHA_FILE"; } 2>/dev/null \
+    || log "WARNING: could not record the failed commit in $FAILED_SHA_FILE; the next run will retry it"
   log "deploy of $IMAGE_NAME:$new_sha failed the health gate — recent container logs:"
   docker logs --tail 50 "$CONTAINER_NAME" 2>&1 | sed 's/^/    /' || true
   if [ -n "$previous_image" ]; then
@@ -205,6 +238,7 @@ if ! wait_healthy; then
   die "deploy of $new_sha failed and there is no previous container image to roll back to"
 fi
 log "container healthy"
+rm -f "$FAILED_SHA_FILE" 2>/dev/null || log "WARNING: could not clear $FAILED_SHA_FILE"
 
 # --- Tidy images: drop dangling layers, then bound the :sha tag history. ---
 docker image prune --force >/dev/null 2>&1 || true

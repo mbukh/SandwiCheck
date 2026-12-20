@@ -36,6 +36,10 @@
 # Set to true to rebuild + restart even when there are no new commits (debugging).
 # FORCE=false
 
+# Where the script records a commit that failed the health gate. Later runs hold that
+# commit (exit non-zero, no redeploy) until a newer commit lands or FORCE=true.
+# FAILED_SHA_FILE=/var/lib/sandwicheck-redeploy/failed-sha
+
 # ---------------------------------------------------------------------------
 # Cron alternative to the systemd timer (run every 5 minutes, log to a file):
 #   crontab -e
