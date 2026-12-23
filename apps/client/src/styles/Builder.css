@@ -317,6 +317,7 @@
   transition:
     transform var(--duration) var(--ease-spring),
     opacity 200ms ease,
+    bottom 200ms ease,
     visibility 0s var(--hide-delay, 0s);
   z-index: 30;
 }
@@ -376,9 +377,30 @@ div > .builder-choices {
   width: 2.5rem;
 }
 
-.builder-tray {
-  --tile: var(--card-bg-3);
+.builder .builder-editor .builder-search-toggle {
+  box-shadow: none;
+  height: 2.75rem;
+  /* Bigger than the line it sits in, for a finger. */
+  margin: -0.625rem -0.75rem -0.625rem 0;
+  width: 2.75rem;
+}
 
+.builder .builder-search {
+  flex: none;
+  height: 2.5rem;
+  min-height: 0;
+  padding-inline: 0.75rem;
+}
+
+.builder-no-match {
+  font-size: 0.875rem;
+  grid-column: 1 / -1;
+  margin: auto;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.builder-tray {
   display: flex;
   flex: 1;
   gap: 0.5rem;
@@ -391,20 +413,10 @@ div > .builder-choices {
   scrollbar-width: none;
 }
 
-.builder-tray[data-type='protein'] {
-  --tile: var(--card-bg-1);
-}
-
-.builder-tray[data-type='cheese'] {
-  --tile: var(--card-bg-2);
-}
-
-.builder-tray[data-type='condiments'] {
-  --tile: var(--card-bg-4);
-}
-
 /* Small copies of the gallery cards. The picked one is marked like the active card there. */
 .builder-option {
+  --tile: var(--card-bg-3);
+
   cursor: pointer;
   display: flex;
   flex: none;
@@ -415,6 +427,18 @@ div > .builder-choices {
   text-align: center;
   transition: scale 200ms var(--ease-spring);
   width: 6rem;
+}
+
+.builder-option[data-type='protein'] {
+  --tile: var(--card-bg-1);
+}
+
+.builder-option[data-type='cheese'] {
+  --tile: var(--card-bg-2);
+}
+
+.builder-option[data-type='condiments'] {
+  --tile: var(--card-bg-4);
 }
 
 .builder-option img {
@@ -457,6 +481,10 @@ div > .builder-choices {
     --panel-height: 12.5rem;
   }
 
+  .builder[data-bread='true']:has(.builder-search) {
+    --panel-height: 15.625rem;
+  }
+
   .builder:has(.builder-note) {
     --panel-height: 20.75rem;
   }
@@ -469,8 +497,11 @@ div > .builder-choices {
     --exit: translateY(100%);
 
     border-radius: var(--radius) var(--radius) 0 0;
-    /* Reaches below the screen, so the bounce never shows a gap. */
-    bottom: -2rem;
+    /*
+     * Reaches below the screen, so the bounce never shows a gap. Sits on top of the keyboard, but its
+     * head never leaves a small screen.
+     */
+    bottom: calc(clamp(0px, var(--keyboard, 0px), 100dvh - var(--panel-height)) - 2rem);
     height: calc(var(--panel-height) + 2rem);
     inset-inline: 0;
     padding: 0.75rem 1.25rem 2.75rem;

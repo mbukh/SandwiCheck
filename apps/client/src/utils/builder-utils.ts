@@ -79,6 +79,18 @@ export const getPickerOptions = ({
   };
 };
 
+const normalizeText = (text: string): string => text.normalize('NFD').replaceAll(/\p{M}/gu, '').toLowerCase();
+
+/** Ingredients that contain every word of the query: found by name first, then with the help of their category. */
+export const searchIngredients = (ingredients: Ingredient[], query: string): Ingredient[] => {
+  const words = normalizeText(query).split(/\s+/);
+  const hasAllWords = (text: string): boolean => words.every((word) => normalizeText(text).includes(word));
+
+  const byName = ingredients.filter(({ name }) => hasAllWords(name));
+  const byCategory = ingredients.filter(({ name, type }) => !hasAllWords(name) && hasAllWords(`${name} ${type}`));
+  return [...byName, ...byCategory];
+};
+
 interface LayerOptionsArgs {
   catalog: Catalog;
   layers: SandwichLayer[];

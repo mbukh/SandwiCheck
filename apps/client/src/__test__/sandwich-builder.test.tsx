@@ -364,4 +364,112 @@ describe('SandwichBuilder', () => {
 
     expect(screen.getByRole('button', { name: /^Edit Beef/ })).toHaveFocus();
   });
+
+  describe('ingredient search', () => {
+    const openSearch = (): void => click('Search ingredients');
+    const search = (text: string): void => {
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: text } });
+    };
+    const getFound = (): string[] =>
+      within(screen.getByRole('radiogroup', { name: 'Ingredient' }))
+        .queryAllByRole('radio')
+        .map((radio) => radio.parentElement?.textContent ?? '');
+
+    it('finds fillings of every category and puts the picked one in the layer', () => {
+      renderBuilder(rye, beef);
+      click(/^Edit Beef/);
+      openSearch();
+      expect(screen.getByRole('searchbox')).toHaveFocus();
+      expect(getFound()).toEqual(['Beef', 'Tofu']);
+
+      search(' CHED');
+      expect(getFound()).toEqual(['Cheddar']);
+      choose('Cheddar');
+      click('Done');
+
+      expect(getLayers()).toEqual(['Rye', 'Cheddar']);
+    });
+
+    it('shows the category of the picked ingredient once it is closed', () => {
+      renderBuilder(rye, beef);
+      click(/^Edit Beef/);
+      openSearch();
+      search('olives');
+      choose('Olives');
+      click('Close search');
+
+      expect(screen.getByRole('radio', { name: 'toppings' })).toBeChecked();
+      expect(getFound()).toEqual(['Pickles', 'Olives']);
+    });
+
+    it('picks the first match on Enter, and nothing without a match', () => {
+      renderBuilder(rye, beef);
+      click(/^Edit Beef/);
+      openSearch();
+
+      fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' });
+      search('pizza');
+      fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' });
+      expect(screen.getByRole('status')).toHaveTextContent('Nothing found for “pizza”');
+      expect(screen.getByRole('heading', { name: 'Beef' })).toBeInTheDocument();
+
+      search('must');
+      fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' });
+      expect(screen.getByRole('radio', { name: 'Mustard' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Mustard' })).toHaveFocus();
+    });
+
+    it('offers only breads for the bread, and only fillings for the rest', () => {
+      renderBuilder(rye, beef);
+      click(/^Edit Rye/);
+      openSearch();
+      search('e');
+      expect(getFound()).toEqual(['Rye', 'Wrap']);
+      click('Cancel');
+
+      click(/^Edit Beef/);
+      openSearch();
+      search('rye');
+      expect(getFound()).toEqual([]);
+    });
+
+    it('leaves out what a kosher user cannot add to this sandwich', () => {
+      mocks.user.dietaryPreferences = [DIETARY_PREFERENCE.kosher];
+      renderBuilder(rye, beef, pickles);
+      click(/^Edit Pickles/);
+      openSearch();
+      search('cheddar');
+
+      expect(getFound()).toEqual([]);
+      expect(screen.getByText(/meat and dairy don’t mix/i)).toBeInTheDocument();
+    });
+
+    it('closes on the first Escape and drops the edit on the second', () => {
+      renderBuilder(rye, beef);
+      click(/^Edit Beef/);
+      choose('Tofu');
+      openSearch();
+
+      fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' });
+      expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Search ingredients' })).toHaveFocus();
+      expect(screen.getByRole('heading', { name: 'Tofu' })).toBeInTheDocument();
+
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(isEditing()).toBe(false);
+      expect(getLayers()).toEqual(['Rye', 'Beef']);
+    });
+
+    it('is closed again the next time the layer is opened', () => {
+      renderBuilder(rye, beef);
+      click(/^Edit Beef/);
+      openSearch();
+      search('tofu');
+      click('Cancel');
+      click(/^Edit Beef/);
+
+      expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+      expect(getFound()).toEqual(['Beef', 'Tofu']);
+    });
+  });
 });
