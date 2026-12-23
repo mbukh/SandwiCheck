@@ -90,8 +90,8 @@ export interface UpdateUserDto {
   /** Validated at runtime to be a known role. */
   role?: string;
   dietaryPreferences?: DietaryPreference[];
-  /** Only a parent may set it for a child, who then cannot change their own diet. */
-  isDietLocked?: boolean;
+  /** Only a parent may set it. Without it a child who has a parent cannot change their own diet. */
+  canChangeDiet?: boolean;
   removeProfilePicture?: boolean;
   unlinkParentId?: string;
   unlinkChildId?: string;

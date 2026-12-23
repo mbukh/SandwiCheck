@@ -218,7 +218,7 @@ describe('updateUser diet of a child', () => {
     parents: object[];
     name: string;
     dietaryPreferences: string[];
-    isDietLocked?: boolean;
+    canChangeDiet?: boolean;
     save: () => Promise<unknown>;
   }
 
@@ -247,8 +247,8 @@ describe('updateUser diet of a child', () => {
   const asParent = { user: { _id: parentId } };
   const asParentLoggedInAsKid = { ...asKid, parentUser: { _id: parentId } };
 
-  it('may be changed by the child unless a parent locked it', async () => {
-    const kid = makeKid({});
+  it('may be changed by the child once a parent allowed it', async () => {
+    const kid = makeKid({ canChangeDiet: true });
 
     expect(await update(asKid, { dietaryPreferences: [] })).toBeUndefined();
     expect(kid.dietaryPreferences).toEqual([]);
@@ -256,10 +256,11 @@ describe('updateUser diet of a child', () => {
   });
 
   it.each([
-    ['the child', asKid],
-    ['a parent logged in as the child', asParentLoggedInAsKid],
-  ])('is refused to %s once locked, with nothing saved', async (_who, request) => {
-    const kid = makeKid({ isDietLocked: true });
+    ['the child by default', asKid, {}],
+    ['the child when a parent said no', asKid, { canChangeDiet: false }],
+    ['a parent logged in as the child', asParentLoggedInAsKid, {}],
+  ])('is refused to %s, with nothing saved', async (_who, request, fields) => {
+    const kid = makeKid(fields);
 
     expect(await update(request, { name: 'New name', dietaryPreferences: [] })).toBe(403);
     expect(kid.dietaryPreferences).toEqual(['kosher']);
@@ -267,32 +268,32 @@ describe('updateUser diet of a child', () => {
     expect(kid.save).not.toHaveBeenCalled();
   });
 
-  it('leaves the rest of the profile to the child when locked', async () => {
-    const kid = makeKid({ isDietLocked: true });
+  it('leaves the rest of the profile to the child', async () => {
+    const kid = makeKid({});
 
     expect(await update(asKid, { name: 'New name' })).toBeUndefined();
     expect(kid.name).toBe('New name');
   });
 
-  it('is changed, locked and unlocked by a parent', async () => {
+  it('is changed, opened to the child and closed again by a parent', async () => {
     const kid = makeKid({});
 
-    expect(await update(asParent, { dietaryPreferences: ['vegan'], isDietLocked: true })).toBeUndefined();
-    expect(kid).toMatchObject({ dietaryPreferences: ['vegan'], isDietLocked: true });
+    expect(await update(asParent, { dietaryPreferences: ['vegan'], canChangeDiet: true })).toBeUndefined();
+    expect(kid).toMatchObject({ dietaryPreferences: ['vegan'], canChangeDiet: true });
 
-    expect(await update(asParent, { dietaryPreferences: ['halal'], isDietLocked: false })).toBeUndefined();
-    expect(kid).toMatchObject({ dietaryPreferences: ['halal'], isDietLocked: false });
+    expect(await update(asParent, { dietaryPreferences: ['halal'], canChangeDiet: false })).toBeUndefined();
+    expect(kid).toMatchObject({ dietaryPreferences: ['halal'], canChangeDiet: false });
   });
 
-  it('cannot be unlocked by the child', async () => {
-    const kid = makeKid({ isDietLocked: true });
+  it('cannot be opened by the child', async () => {
+    const kid = makeKid({});
 
-    expect(await update(asKid, { isDietLocked: false })).toBe(403);
-    expect(kid.isDietLocked).toBe(true);
+    expect(await update(asKid, { canChangeDiet: true })).toBe(403);
+    expect(kid.canChangeDiet).toBeUndefined();
   });
 
-  it('is free again when no parent is left', async () => {
-    const kid = makeKid({ isDietLocked: true, parents: [] });
+  it('is up to a child without a parent', async () => {
+    const kid = makeKid({ parents: [] });
 
     expect(await update(asKid, { dietaryPreferences: ['vegan'] })).toBeUndefined();
     expect(kid.dietaryPreferences).toEqual(['vegan']);

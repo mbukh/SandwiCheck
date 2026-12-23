@@ -56,13 +56,13 @@ const UserCard = ({ index, child, onLogin, onChangeEmail, onResendInvite }: User
             </span>
           )}
           <p className="text-shadow-5 font-bold">
-            {child.isDietLocked && (
+            {!child.canChangeDiet && (
               <span className="mr-1 inline-block align-text-bottom">
                 <Icon name="lock" />
               </span>
             )}
             {formatDiets(getDiets(child.dietaryPreferences)) || 'No diet set'}
-            {child.isDietLocked && <span className="sr-only">(only you can change it)</span>}
+            {!child.canChangeDiet && <span className="sr-only">(only you can change it)</span>}
           </p>
         </div>
 

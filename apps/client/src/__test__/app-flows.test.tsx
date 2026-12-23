@@ -364,10 +364,10 @@ describe('diet settings', () => {
 
     expect(await screen.findByText('Vegetarian, Kosher')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(saved).toEqual([{ dietaryPreferences: ['vegetarian', 'kosher'], isDietLocked: false }]);
+    expect(saved).toEqual([{ dietaryPreferences: ['vegetarian', 'kosher'], canChangeDiet: false }]);
   });
 
-  it('let a parent keep the diet of a child to themselves, and give it back', async () => {
+  it('belong to the parent until they let the child change them, and can be taken back', async () => {
     logInAs(parent);
     const saved = listenToSaves('/users/c1');
     await openPage('/family');
@@ -380,17 +380,18 @@ describe('diet settings', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     };
 
-    await toggle();
-    expect(screen.getByText('(only you can change it)')).toBeInTheDocument();
+    expect(await screen.findByText('(only you can change it)')).toBeInTheDocument();
     await toggle();
     expect(screen.queryByText('(only you can change it)')).not.toBeInTheDocument();
+    await toggle();
+    expect(screen.getByText('(only you can change it)')).toBeInTheDocument();
     expect(saved).toEqual([
-      { dietaryPreferences: [], isDietLocked: true },
-      { dietaryPreferences: [], isDietLocked: false },
+      { dietaryPreferences: [], canChangeDiet: true },
+      { dietaryPreferences: [], canChangeDiet: false },
     ]);
   });
 
-  it('say so when the server did not store the lock', async () => {
+  it('say so when the server did not store the permission', async () => {
     logInAs(parent);
     answers['/users/c1'] = () => json(200, { success: true, data: { dietaryPreferences: ['vegan'] } });
     await openPage('/family');
@@ -399,13 +400,13 @@ describe('diet settings', () => {
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Jamie can change it too' }));
     save(dialog);
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Jamie can still change it');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Jamie still cannot change it');
     expect(screen.queryByText('Diet saved.')).not.toBeInTheDocument();
-    expect(screen.queryByText('(only you can change it)')).not.toBeInTheDocument();
+    expect(screen.getByText('(only you can change it)')).toBeInTheDocument();
   });
 
-  it.each(['/menu', '/latest'])('are out of reach on %s for a child whose parent decides', async (path) => {
-    logInAs({ ...parent, dietaryPreferences: ['kosher'], isDietLocked: true, parents: [{ id: 'p1' }] });
+  it.each(['/menu', '/latest'])('are out of reach on %s for a child nobody allowed to change them', async (path) => {
+    logInAs({ ...parent, dietaryPreferences: ['kosher'], parents: [{ id: 'p1' }] });
     answers['/users/u1'] = () => json(200, { success: true, data: { sandwiches: [sandwich] } });
     await openPage(path);
 
@@ -414,8 +415,11 @@ describe('diet settings', () => {
     expect(screen.queryByRole('button', { name: 'Change diet' })).not.toBeInTheDocument();
   });
 
-  it('come back to a child who has no parent any more', async () => {
-    logInAs({ ...parent, dietaryPreferences: ['kosher'], isDietLocked: true, parents: [] });
+  it.each([
+    ['whose parent allowed it', { canChangeDiet: true, parents: [{ id: 'p1' }] }],
+    ['who has no parent any more', { canChangeDiet: false, parents: [] }],
+  ])('are open to a child %s', async (_who, child) => {
+    logInAs({ ...parent, dietaryPreferences: ['kosher'], ...child });
     await openPage('/latest');
 
     expect(await screen.findByRole('button', { name: 'Change diet' })).toBeInTheDocument();

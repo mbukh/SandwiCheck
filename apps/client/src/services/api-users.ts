@@ -43,7 +43,7 @@ export const updateUserById = async (
     email,
     role,
     dietaryPreferences,
-    isDietLocked,
+    canChangeDiet,
     unlinkParentId,
     unlinkChildId,
     removeProfilePicture,
@@ -57,7 +57,7 @@ export const updateUserById = async (
       email,
       role,
       dietaryPreferences,
-      isDietLocked,
+      canChangeDiet,
       unlinkParentId,
       unlinkChildId,
       removeProfilePicture,
@@ -79,7 +79,7 @@ export const updateUserById = async (
       formData.append('dietaryPreferences', preference);
     }
   }
-  if (isDietLocked !== undefined) formData.append('isDietLocked', String(isDietLocked));
+  if (canChangeDiet !== undefined) formData.append('canChangeDiet', String(canChangeDiet));
   if (unlinkParentId) formData.append('unlinkParentId', unlinkParentId);
   if (unlinkChildId) formData.append('unlinkChildId', unlinkChildId);
   if (removeProfilePicture) formData.append('removeProfilePicture', String(removeProfilePicture));

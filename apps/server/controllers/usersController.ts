@@ -60,7 +60,7 @@ export const getUser = asyncHandler(async (req, res, next) => {
  * @access  Private +Parents
  */
 export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>(async (req, res, next) => {
-  const { name, email, role, dietaryPreferences, isDietLocked, removeProfilePicture, unlinkParentId, unlinkChildId } =
+  const { name, email, role, dietaryPreferences, canChangeDiet, removeProfilePicture, unlinkParentId, unlinkChildId } =
     req.body;
   const imageBuffer = req.file && req.file.buffer;
 
@@ -72,13 +72,13 @@ export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>
 
   /*
    * Parents decide whether a child may change their diet. A parent logged in as the child counts as
-   * the child: that is how children without an email use the app. A lock without parents has no effect.
+   * the child: that is how children without an email use the app. Without a parent everyone may.
    */
-  if ((dietaryPreferences || isDietLocked !== undefined) && req.user!._id.equals(user._id)) {
-    if (isDietLocked !== undefined) {
+  if ((dietaryPreferences || canChangeDiet !== undefined) && req.user!._id.equals(user._id)) {
+    if (canChangeDiet !== undefined) {
       return next(createHttpError.Forbidden('Only a parent can decide who changes the diet'));
     }
-    if (user.isDietLocked && user.parents.length > 0) {
+    if (!user.canChangeDiet && user.parents.length > 0) {
       return next(createHttpError.Forbidden('Only a parent can change this diet'));
     }
   }
@@ -204,8 +204,8 @@ export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>
     user.dietaryPreferences = dietaryPreferences;
   }
 
-  if (isDietLocked !== undefined) {
-    user.isDietLocked = isDietLocked;
+  if (canChangeDiet !== undefined) {
+    user.canChangeDiet = canChangeDiet;
   }
 
   if (unlinkParentId) {

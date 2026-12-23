@@ -28,15 +28,15 @@ const DietButton = ({ user }: DietButtonProps): React.JSX.Element => {
     const others = (user.dietaryPreferences ?? []).filter((value) => !(DIETS as readonly string[]).includes(value));
     const dietaryPreferences: DietaryPreference[] = [...chosen, ...others];
 
-    const isDietLocked = isOwn ? undefined : !values.has('canChange');
+    const canChangeDiet = isOwn ? undefined : values.has('canChange');
 
-    const res = await apiUsers.updateUserById(user.id ?? '', { dietaryPreferences, isDietLocked });
+    const res = await apiUsers.updateUserById(user.id ?? '', { dietaryPreferences, canChangeDiet });
     logResponse('🥗 Change diet', res);
     if (!res.success || !res.data) {
       return res.error?.message || 'Unable to save the diet. Please try again.';
     }
     // Show what the server stored, not what was asked for.
-    const saved = { dietaryPreferences: res.data.dietaryPreferences, isDietLocked: res.data.isDietLocked };
+    const saved = { dietaryPreferences: res.data.dietaryPreferences, canChangeDiet: res.data.canChangeDiet };
     setCurrentUser((previous) =>
       previous.id === user.id
         ? { ...previous, ...saved }
@@ -45,16 +45,16 @@ const DietButton = ({ user }: DietButtonProps): React.JSX.Element => {
             children: previous.children?.map((child) => (child.id === user.id ? { ...child, ...saved } : child)),
           },
     );
-    // An API that does not know the lock yet saves the rest and says nothing about it.
-    if (isDietLocked && !saved.isDietLocked) {
-      return `The diet is saved, but ${user.name} can still change it. Please try again later.`;
+    // An API that does not know this choice yet saves the rest and says nothing about it.
+    if (canChangeDiet && !saved.canChangeDiet) {
+      return `The diet is saved, but ${user.name} still cannot change it. Please try again later.`;
     }
     showToast('Diet saved.');
     return null;
   };
 
   // The server refuses such a change too.
-  if (isOwn && user.isDietLocked && user.parents?.length) {
+  if (isOwn && !user.canChangeDiet && user.parents?.length) {
     return <p className="text-shadow-10 text-sm">A parent sets your diet.</p>;
   }
 
@@ -84,7 +84,7 @@ const DietButton = ({ user }: DietButtonProps): React.JSX.Element => {
               </fieldset>
               {!isOwn && (
                 <label className="flex min-h-11 cursor-pointer items-center gap-2 text-left text-sm font-bold wrap-anywhere">
-                  <input type="checkbox" name="canChange" defaultChecked={!user.isDietLocked} disabled={isSending} />
+                  <input type="checkbox" name="canChange" defaultChecked={user.canChangeDiet} disabled={isSending} />
                   {user.name} can change it too
                 </label>
               )}
