@@ -1,10 +1,12 @@
-import { type FormEvent, useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { Outlet, useLocation, useMatchRoute, useNavigate } from '@tanstack/react-router';
 import { MAX_USER_NAME_LENGTH } from '@sandwicheck/shared';
+import CardGrid from '@/components/CardGrid';
+import FieldDialog from '@/components/FieldDialog';
+import Icon from '@/components/Icon';
 import Loading from '@/components/Loading';
-import Modal from '@/components/Modal/Modal';
+import Page from '@/components/Page';
 import Panel from '@/components/Panel';
-import TextField from '@/components/TextField';
 import UserCard from '@/components/UserCard';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
@@ -12,13 +14,15 @@ import { useToast } from '@/context/ToastContext';
 import useSwitchToParent from '@/hooks/use-switch-to-parent';
 import * as apiAuth from '@/services/api-auth';
 import * as apiUsers from '@/services/api-users';
-import type { ApiResult } from '@/types/api';
 import type { User } from '@/types/domain';
 import { logResponse } from '@/utils/log';
 import { buildWhatsAppShareUrl, copyToClipboard } from '@/utils/share-utils';
+import validateForm from '@/utils/validate-utils';
+
+const PAGE_TITLE = 'My family';
 
 const Family = (): React.JSX.Element | null => {
-  const { currentUser, parentUser, actingAsChild, isCurrentUserReady, createChild, loginChild, refreshSession } =
+  const { currentUser, actingAsChild, isCurrentUserReady, createChild, loginChild, refreshSession } =
     useAuthGlobalContext();
   const navigate = useNavigate();
   const matchRoute = useMatchRoute();
@@ -27,12 +31,6 @@ const Family = (): React.JSX.Element | null => {
   const { isSwitching, returnToParent } = useSwitchToParent();
 
   const [isAddChildOpen, setIsAddChildOpen] = useState(false);
-  const [newChildName, setNewChildName] = useState('');
-  const [isCreatingChild, setIsCreatingChild] = useState(false);
-  const [createError, setCreateError] = useState('');
-  const [convertChildId, setConvertChildId] = useState<string | null>(null);
-  const [loginChildId, setLoginChildId] = useState<string | null>(null);
-  const [resendChildId, setResendChildId] = useState<string | null>(null);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [isGeneratingInvite, setIsGeneratingInvite] = useState(false);
 
@@ -46,275 +44,191 @@ const Family = (): React.JSX.Element | null => {
     }
   }, [isCurrentUserReady, currentUser.id]);
 
-  // Close the add-child modal when entering child-acting mode (the modal is parent-session only).
-  const [wasActingAsChild, setWasActingAsChild] = useState(actingAsChild);
-  if (actingAsChild !== wasActingAsChild) {
-    setWasActingAsChild(actingAsChild);
-    if (actingAsChild) {
-      setIsAddChildOpen(false);
-    }
-  }
-
-  const isParentSession = Boolean(currentUser.roles?.includes('parent')) && !actingAsChild;
-  const activeChildId = actingAsChild ? currentUser.id : null;
-  const children = (isParentSession ? currentUser.children : parentUser?.children) || [];
-
   /*
    * Mint a FRESH single-use invite link, replacing any previously generated one.
    * Each link onboards exactly one child and is consumed on first redemption, so we
    * deliberately do NOT reuse a token across children — generating again rotates the
    * server-side token. Copy/Send act on the link shown after generating.
    */
-  const handleGenerateInvite = async (): Promise<void> => {
+  const generateInvite = async (): Promise<void> => {
     setIsGeneratingInvite(true);
     const res = await apiAuth.createInvite();
     setIsGeneratingInvite(false);
-    if (!res?.success || !res.data?.token) {
-      showToast(res?.error?.message || 'Unable to generate an invite link right now.');
+    if (!res.success || !res.data?.token) {
+      showToast(res.error?.message || 'Unable to generate an invite link right now.');
       return;
     }
     setInviteUrl(`${globalThis.location.origin}${ROUTE_PATHS.SIGNUP_PARENT.replace('$parentId', res.data.token)}`);
   };
 
-  const handleCopyInvite = async (): Promise<void> => {
-    if (!inviteUrl) return;
-    const isCopied = await copyToClipboard(inviteUrl);
+  const copyInvite = async (url: string): Promise<void> => {
+    const isCopied = await copyToClipboard(url);
     showToast(isCopied ? 'Invite link copied to clipboard!' : 'Failed to copy link. Please copy manually.');
   };
 
-  const handleSendInvite = (): void => {
-    if (!inviteUrl) return;
-    globalThis.open(
-      buildWhatsAppShareUrl('Hey kids, join me at SandwiCheck and be a part of my sandwich squad!', inviteUrl),
-      '_blank',
-      'noopener,noreferrer',
-    );
-  };
-
-  const handleCreateChild = async (event: FormEvent): Promise<void> => {
-    event.preventDefault();
-    if (isCreatingChild) return;
-
-    const trimmedName = newChildName.trim();
-    if (trimmedName.length < 3) {
-      setCreateError('The name needs at least 3 characters');
-      return;
+  const addChild = async (name: string): Promise<string | null> => {
+    if (name.length < 3) {
+      return 'The name needs at least 3 characters';
     }
-
-    setCreateError('');
-    setIsCreatingChild(true);
-
-    const res = await createChild({ name: trimmedName });
+    const res = await createChild({ name });
     logResponse('🧒 Create tethered child', res);
-
-    if (!res?.success) {
-      setCreateError(res?.error?.message || 'Unable to create child. Please try again.');
-      setIsCreatingChild(false);
-      return;
+    if (!res.success) {
+      return res.error?.message || 'Unable to create child. Please try again.';
     }
-
-    showToast(`Child "${res?.data?.name || trimmedName}" created successfully.`);
-    setNewChildName('');
-    setIsAddChildOpen(false);
-    setIsCreatingChild(false);
+    showToast(`Child "${res.data?.name || name}" created successfully.`);
+    return null;
   };
 
-  const handleLoginChild = async (child: User): Promise<ApiResult<User>> => {
-    setLoginChildId(child.id);
+  const logInAsChild = async (child: User): Promise<void> => {
     const res = await loginChild({ childId: child.id });
     logResponse('👶 Login as child (impersonation)', res);
-
-    if (!res?.success) {
-      showToast(res?.error?.message || 'Unable to login as child. Please try again.');
-      setLoginChildId(null);
-      return res;
+    if (!res.success) {
+      showToast(res.error?.message || 'Unable to login as child. Please try again.');
+      return;
     }
-
     showToast(`Managing ${child.name}'s menu.`);
-    setLoginChildId(null);
     navigate({ to: ROUTE_PATHS.MENU });
-    return res;
   };
 
-  const handleConvertChild = async (childId: string, email: string): Promise<ApiResult<User>> => {
-    setConvertChildId(childId);
-    const res = await apiUsers.updateUserById(childId, { email });
-    logResponse('✉️ Convert tethered child', res);
-
-    if (!res?.success) {
-      showToast(res?.error?.message || 'Unable to send invitation. Please try again.');
-      setConvertChildId(null);
-      return res;
+  const changeEmail = async (child: User, email: string): Promise<string | null> => {
+    const [emailError] = validateForm({ email });
+    if (emailError) {
+      return emailError;
     }
-
+    const res = await apiUsers.updateUserById(child.id, { email });
+    logResponse('✉️ Convert tethered child', res);
+    if (!res.success) {
+      return res.error?.message || 'Unable to send invitation. Please try again.';
+    }
     await refreshSession();
     showToast(`Invitation sent to ${email}. Ask them to confirm their email and set a password.`);
-    setConvertChildId(null);
-    return res;
+    return null;
   };
 
-  const handleResendInvite = async (child: User): Promise<ApiResult> => {
-    if (!child.email) {
-      showToast('Add an email address first to send an invitation.');
-      return { success: false };
-    }
-
-    setResendChildId(child.id);
-    const res = await apiAuth.resendConfirmation(child.email);
+  const resendInvite = async (email = ''): Promise<void> => {
+    const res = await apiAuth.resendConfirmation(email);
     logResponse('📨 Resend child confirmation', res);
-
-    if (!res?.success) {
-      showToast(res?.error?.message || 'Unable to resend confirmation email right now.');
-      setResendChildId(null);
-      return res;
-    }
-
-    showToast(`Confirmation email resent to ${child.email}.`);
-    setResendChildId(null);
-    return res;
+    showToast(
+      res.success
+        ? `Confirmation email resent to ${email}.`
+        : res.error?.message || 'Unable to resend confirmation email right now.',
+    );
   };
 
   if (!isCurrentUserReady) return <Loading />;
-  if (isCurrentUserReady && !currentUser.id) return null;
+  if (!currentUser.id) return null;
 
   // If viewing a specific child's menu under /family/$childId, render nested route only
-  const isOnChildRoute = Boolean(matchRoute({ to: ROUTE_PATHS.FAMILY_CHILD }));
-  if (isOnChildRoute) {
+  if (matchRoute({ to: ROUTE_PATHS.FAMILY_CHILD })) {
     return <Outlet />;
   }
 
-  // If acting as child, show restricted view
   if (actingAsChild) {
     return (
-      <div className="sandwich-gallery px-5 pt-4 pb-12 md:px-12 md:pt-6 md:pb-16 lg:pb-20 xl:px-20">
-        <h1 className="text-shadow-10 text-center text-lg uppercase">My family</h1>
-        <div className="text-shadow-5 animate-fade-in mt-8 mb-6 flex flex-col items-center gap-4">
-          <p className="max-w-md text-center text-base md:text-lg">
-            You are managing <strong>{currentUser.name}</strong>&apos;s account.
+      <Page title={PAGE_TITLE}>
+        <Panel>
+          <p>
+            You are managing <strong>{currentUser.name}</strong>&apos;s account. Return to your own account to manage
+            the family.
           </p>
-          <p className="max-w-md text-center text-xs text-magenta/80 md:text-sm">
-            Family management is restricted. Return to your parent account to manage family members.
-          </p>
-          <button type="button" onClick={returnToParent} disabled={isSwitching} className="button">
-            {isSwitching ? 'Switching...' : 'Return to Parent Account'}
+          <button type="button" className="button button-primary" onClick={returnToParent} disabled={isSwitching}>
+            Return to parent
           </button>
-        </div>
-      </div>
+        </Panel>
+      </Page>
     );
   }
 
+  if (!currentUser.roles?.includes('parent')) {
+    return (
+      <Page title={PAGE_TITLE}>
+        <Panel>
+          <p>Only a parent&apos;s account can manage a family.</p>
+        </Panel>
+      </Page>
+    );
+  }
+
+  const children = currentUser.children || [];
+
   return (
-    <div className="sandwich-gallery px-5 pt-4 pb-12 md:px-12 md:pt-6 md:pb-16 lg:pb-20 xl:px-20">
-      <h1 className="text-shadow-10 text-center text-lg uppercase">My family</h1>
+    <Page title={PAGE_TITLE}>
+      <div className="mb-6 flex flex-wrap justify-center gap-2">
+        <button type="button" className="button button-primary" onClick={() => setIsAddChildOpen(true)}>
+          <Icon name="plus" />
+          Add child
+        </button>
+        <button type="button" className="button" onClick={generateInvite} disabled={isGeneratingInvite}>
+          <Icon name="link" />
+          {inviteUrl ? 'New invite link' : 'Invite link'}
+        </button>
+      </div>
 
-      {isParentSession && (
-        <div className="sandwich-gallery-title w-full px-5 py-4 md:px-12 md:py-5 xl:px-20">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="text-shadow-10 flex flex-wrap items-center gap-3">
-              <button type="button" className="button" onClick={() => setIsAddChildOpen(true)}>
-                <i className="icon icon-plus mr-2 h-4 w-4 md:h-5 md:w-5"></i>
-                Add child
+      {inviteUrl && (
+        <div className="mb-6">
+          <Panel>
+            <p>Each link invites one child. A new link replaces the previous one.</p>
+            <input
+              className="field"
+              aria-label="Invite link"
+              value={inviteUrl}
+              readOnly
+              onFocus={(event) => event.target.select()}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => copyInvite(inviteUrl)}
+                disabled={isGeneratingInvite}
+              >
+                Copy link
               </button>
-
-              <button type="button" className="button" onClick={handleGenerateInvite} disabled={isGeneratingInvite}>
-                <i className="icon icon-select-arrows mr-2 h-4 w-4 md:h-5 md:w-5"></i>
-                {inviteUrl ? 'New invite link' : 'Generate invite link'}
-              </button>
-
-              {inviteUrl && (
-                <>
-                  <button type="button" className="button" onClick={handleCopyInvite} disabled={isGeneratingInvite}>
-                    <i className="icon icon-select-arrows mr-2 h-4 w-4 md:h-5 md:w-5"></i>
-                    Copy link
-                  </button>
-                  <button type="button" className="button" onClick={handleSendInvite} disabled={isGeneratingInvite}>
-                    <span>Send link</span>
-                    <i className="icon icon-whatsapp h-5 w-5 md:h-6 md:w-6"></i>
-                  </button>
-                  <p className="w-full text-xs font-semibold opacity-80">
-                    Each link invites one child. Generating a new link replaces the previous one.
-                  </p>
-                </>
-              )}
+              <a
+                className="button"
+                href={buildWhatsAppShareUrl(
+                  'Hey kids, join me at SandwiCheck and be a part of my sandwich squad!',
+                  inviteUrl,
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                WhatsApp
+              </a>
             </div>
-          </div>
-
-          {isAddChildOpen && (
-            <Modal
-              modalId="add-child-modal"
-              label="Add a child"
-              closeLink="stay"
-              onClose={() => setIsAddChildOpen(false)}
-            >
-              <Panel title="Add a child">
-                <form className="grid gap-4" noValidate onSubmit={handleCreateChild}>
-                  <TextField
-                    label="Child name"
-                    name="name"
-                    autoCapitalize="words"
-                    autoComplete="off"
-                    value={newChildName}
-                    maxLength={MAX_USER_NAME_LENGTH}
-                    onChange={(event) => setNewChildName(event.target.value)}
-                    disabled={isCreatingChild}
-                    autoFocus
-                  />
-                  {createError && (
-                    <p role="alert" className="text-sm font-bold">
-                      {createError}
-                    </p>
-                  )}
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      className="button"
-                      onClick={() => setIsAddChildOpen(false)}
-                      disabled={isCreatingChild}
-                    >
-                      Cancel
-                    </button>
-                    <button type="submit" className="button button-primary" disabled={isCreatingChild}>
-                      {isCreatingChild ? 'Creating…' : 'Create child'}
-                    </button>
-                  </div>
-                </form>
-              </Panel>
-            </Modal>
-          )}
+          </Panel>
         </div>
       )}
 
-      <div className="text-shadow-10 -mx-2 flex size-full shrink-0 flex-wrap text-nowrap sm:-mx-3">
-        {children.length > 0 ? (
-          children.map((child, index) => (
+      {children.length > 0 ? (
+        <CardGrid>
+          {children.map((child, index) => (
             <UserCard
               key={child.id}
               index={index}
-              user={child}
-              isParentSession={isParentSession}
-              isActingAsChild={actingAsChild}
-              isActive={activeChildId === child.id}
-              onLoginChild={() => handleLoginChild(child)}
-              onConvertChild={(email: string) => handleConvertChild(child.id, email)}
-              onResendInvite={() => handleResendInvite(child)}
-              isLoginLoading={loginChildId === child.id}
-              isConvertLoading={convertChildId === child.id}
-              isResendLoading={resendChildId === child.id}
+              child={child}
+              onLogin={() => logInAsChild(child)}
+              onChangeEmail={(email) => changeEmail(child, email)}
+              onResendInvite={() => resendInvite(child.email)}
             />
-          ))
-        ) : (
-          <div className="text-shadow-5 box-shadow-10 w-full rounded-lg bg-white/80 p-6 text-center md:p-8">
-            <p className="text-sm md:text-base">
-              {isParentSession
-                ? 'Add your first child to start planning family sandwiches together.'
-                : parentUser?.name
-                  ? `${parentUser.name} has not added any tethered children yet.`
-                  : 'No family members available yet.'}
-            </p>
-          </div>
-        )}
-      </div>
-    </div>
+          ))}
+        </CardGrid>
+      ) : (
+        <Panel>
+          <p>Add your first child to start planning family sandwiches together.</p>
+        </Panel>
+      )}
+
+      {isAddChildOpen && (
+        <FieldDialog
+          title="Add a child"
+          field={{ label: 'Child name', autoCapitalize: 'words', autoComplete: 'off', maxLength: MAX_USER_NAME_LENGTH }}
+          submitLabel="Create child"
+          onSubmit={addChild}
+          onClose={() => setIsAddChildOpen(false)}
+        />
+      )}
+    </Page>
   );
 };
 

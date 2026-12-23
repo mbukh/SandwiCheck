@@ -157,12 +157,18 @@ button:disabled {
   opacity: 0.5;
 }
 
-:is(button, .button):not(:disabled):active {
+/* Pictures and icons that react like a button. */
+.press {
+  touch-action: manipulation;
+  transition: scale 200ms var(--ease-spring);
+}
+
+:is(button, .button, .press):not(:disabled):active {
   scale: 0.95;
 }
 
 @media (hover: hover) {
-  :is(button, .button):not(:disabled, .btn-wrapper, .nav-link, :active):hover {
+  :is(button:not(.btn-wrapper, .nav-link), .button, .press):not(:disabled, :active):hover {
     scale: 1.03;
   }
 }
@@ -267,11 +273,6 @@ input[type='checkbox'] {
 
   .text-shadow-10 {
     text-shadow: 0 0 10px rgba(0, 0, 0, 0.25);
-  }
-
-  /* Box shadows */
-  .box-shadow-5 {
-    box-shadow: 0 0 5px 0 rgba(0, 0, 0, 0.25);
   }
 
   .box-shadow-10 {
@@ -419,7 +420,7 @@ input[type='checkbox'] {
   background: var(--card-bg-4);
 }
 
-.sandwich-gallery .card-orb {
+.card-grid .card-orb {
   background: url('../assets/images/orb.png') no-repeat center / contain;
   max-width: 250px;
 }
@@ -428,13 +429,33 @@ input[type='checkbox'] {
   background: url('../assets/images/orb@2x.png') no-repeat center / contain;
 }
 
-.sandwich-gallery .sandwich-card {
+.card-grid .sandwich-card {
   animation: scale 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) backwards;
+  min-width: 0;
 }
 
-.sandwich-card.active-card .card-wrapper {
-  border: 3px solid var(--color-magenta);
-  box-shadow: 0 0 15px rgba(230, 18, 125, 0.5);
+/* Likes, the like button in the middle of the card, and the link to share it. */
+.card-footer {
+  align-items: center;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  margin-inline: -0.5rem;
+}
+
+.card-footer > :last-child {
+  justify-self: end;
+}
+
+.card-footer .press {
+  display: grid;
+  height: 2.75rem;
+  place-items: center;
+  width: 2.5rem;
+}
+
+/* Room for the labels on a narrow card. */
+.card-actions .button {
+  padding-inline: 0.5rem;
 }
 
 /* *** Dialogs *** */
@@ -508,14 +529,6 @@ input[type='checkbox'] {
   }
 }
 
-.card-dialog .card-footer :is(button, a) {
-  transition: scale 200ms var(--ease-spring);
-}
-
-.card-dialog .card-footer :is(button, a):active {
-  scale: 0.95;
-}
-
 /* *** Footer *** */
 
 .footer {
@@ -546,33 +559,28 @@ input[type='checkbox'] {
   }
 }
 
-/****** ICONS *******/
+/* *** Icons *** */
 
 .icon {
-  display: inline-block;
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: contain;
+  aspect-ratio: 1;
+  background: no-repeat center / contain;
+  flex: none;
 }
+
 .icon-votes {
   background-image: url('../assets/images/icons/heart.svg');
-  width: 28px;
-  height: 28px;
-  @apply aspect-square;
+  width: 1.75rem;
 }
+
 .icon-heart {
   background-image: url('../assets/images/icons/like.svg');
-  width: 40px;
-  height: 40px;
-  @apply aspect-square;
+  width: 2.5rem;
 }
+
 .icon-whatsapp {
   background-image: url('../assets/images/icons/whatsapp.svg');
-  width: 35px;
-  height: 35px;
-  @apply aspect-square;
+  width: 2.25rem;
 }
-/****** ICONS *******/
 
 /* ======== ERROR 404 ======== */
 

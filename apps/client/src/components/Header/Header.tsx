@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from '@tanstack/react-router';
+import { Link, useLocation, useParams } from '@tanstack/react-router';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import useReturnTo from '@/hooks/use-return-to';
@@ -13,6 +13,7 @@ const Header = (): React.JSX.Element => {
   const { returnToSearch } = useReturnTo();
   const parameters = useParams({ strict: false });
   const sandwichId = parameters.sandwichId;
+  const isBestGallery = useLocation({ select: ({ pathname }) => pathname === ROUTE_PATHS.BEST });
 
   const toggleMobileMenuHandler = (): void => {
     setIsMobileMenuOpen((state) => !state);
@@ -31,6 +32,7 @@ const Header = (): React.JSX.Element => {
         toggleMobileMenuHandler={toggleMobileMenuHandler}
         onLogout={logOut}
         user={user}
+        isBestGallery={isBestGallery}
       />
 
       <div className="navbar">
@@ -48,7 +50,11 @@ const Header = (): React.JSX.Element => {
               >
                 Build a sandwich
               </Link>
-              <Link to={ROUTE_PATHS.LATEST} className="nav-link mr-6 xl:mr-10" activeProps={{ className: 'active' }}>
+              <Link
+                to={ROUTE_PATHS.LATEST}
+                className={`nav-link mr-6 xl:mr-10 ${isBestGallery ? 'active' : ''}`}
+                activeProps={{ className: 'active' }}
+              >
                 Gallery
               </Link>
             </div>

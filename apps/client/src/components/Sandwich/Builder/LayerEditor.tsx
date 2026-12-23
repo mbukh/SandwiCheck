@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { isBreadType, PORTION } from '@sandwicheck/shared';
+import Icon from '@/components/Icon';
 import { DEFAULT_PORTION } from '@/constants/ingredients-constants';
 import { useSandwichContext } from '@/context/SandwichContext';
 import type { SandwichLayer } from '@/types/domain';
 import { FILLING_TYPES, getPickerOptions, type PickerOptions } from '@/utils/builder-utils';
 import { generateIngredientImageSrc } from '@/utils/ingredients-utils';
-import BuilderIcon from './BuilderIcon';
 
 const PORTIONS = [PORTION.half, PORTION.full, PORTION.double];
 
@@ -148,7 +148,7 @@ const LayerEditorForm = ({ layer, index }: OpenLayer): React.JSX.Element => {
             disabled={index === layers.length - 1}
             onClick={() => moveActiveLayer(1)}
           >
-            <BuilderIcon name="up" />
+            <Icon name="up" />
           </button>
           <button
             type="button"
@@ -157,11 +157,11 @@ const LayerEditorForm = ({ layer, index }: OpenLayer): React.JSX.Element => {
             disabled={index <= 1}
             onClick={() => moveActiveLayer(-1)}
           >
-            <BuilderIcon name="down" />
+            <Icon name="down" />
           </button>
           {!isNewLayer && (
             <button type="button" className="builder-icon-button" aria-label="Remove layer" onClick={removeActiveLayer}>
-              <BuilderIcon name="trash" />
+              <Icon name="trash" />
             </button>
           )}
         </div>
@@ -172,7 +172,7 @@ const LayerEditorForm = ({ layer, index }: OpenLayer): React.JSX.Element => {
           {isAskingToKeep ? 'Discard' : 'Cancel'}
         </button>
         <button type="button" className="button-primary" onClick={confirmEdit}>
-          <BuilderIcon name="check" />
+          <Icon name="check" />
           {doneLabel}
         </button>
       </div>

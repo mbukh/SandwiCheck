@@ -257,8 +257,8 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
         <Modal key={modalKey} modalId="sandwich-save" label="Save your sandwich" closeLink="stay" onClose={onClose}>
           <div className="builder-ui card-dialog mx-auto text-white">
             <div className="sandwich-card">
-              <div className="card-wrapper card-bg-1 box-shadow-10 p-4">
-                <div className="card-header text-center">
+              <div className="card-bg-1 box-shadow-10 p-4">
+                <div className="text-center">
                   <input
                     ref={sandwichNameInputRef}
                     type="text"

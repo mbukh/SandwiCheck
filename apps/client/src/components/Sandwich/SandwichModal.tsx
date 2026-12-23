@@ -78,7 +78,12 @@ const SandwichModal = ({ closeLink, cardIndex = 0 }: SandwichModalProps): React.
   const isModalLoading = !loadError && (!sandwich || !areIngredientsReady);
 
   return (
-    <Modal modalId="sandwich" label="Sandwich" isModalLoading={isModalLoading} closeLink={closeLink}>
+    <Modal
+      modalId="sandwich"
+      label={sandwich?.name || 'Sandwich'}
+      isModalLoading={isModalLoading}
+      closeLink={closeLink}
+    >
       {loadError?.status === 404 ? (
         <Panel icon="warning" title="Sandwich not found">
           <p>This sandwich doesn&apos;t exist or was removed.</p>

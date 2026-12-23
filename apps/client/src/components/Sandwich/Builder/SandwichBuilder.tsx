@@ -2,10 +2,11 @@ import '@/styles/Builder.css';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { isBreadType, MAX_INGREDIENTS_COUNT } from '@sandwicheck/shared';
+import Icon from '@/components/Icon';
 import Loading from '@/components/Loading';
 import { useSandwichContext } from '@/context/SandwichContext';
+import usePageTitle from '@/hooks/use-page-title';
 import { canAddLayer } from '@/utils/builder-utils';
-import BuilderIcon from './BuilderIcon';
 import LayerEditor from './LayerEditor';
 import LayerStage from './LayerStage';
 import SandwichSaveModal from './SandwichSaveModal';
@@ -14,6 +15,7 @@ const canAnimateSave = (): boolean =>
   'startViewTransition' in document && !globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const SandwichBuilder = (): React.JSX.Element => {
+  usePageTitle('Create a sandwich');
   const [savePhase, setSavePhase] = useState<'idle' | 'combining' | 'open'>('idle');
   const builderRef = useRef<HTMLDivElement>(null);
   const {
@@ -94,15 +96,15 @@ const SandwichBuilder = (): React.JSX.Element => {
 
           <div className="builder-toolbar" role="toolbar" aria-label="Sandwich actions">
             <button type="button" onClick={randomizeSandwich} disabled={isBusy}>
-              <BuilderIcon name="shuffle" />
+              <Icon name="shuffle" />
               Random
             </button>
             <button type="button" onClick={undo} disabled={isBusy || !canUndo}>
-              <BuilderIcon name="undo" />
+              <Icon name="undo" />
               Undo
             </button>
             <button type="button" onClick={clearSandwich} disabled={isBusy}>
-              <BuilderIcon name="reset" />
+              <Icon name="reset" />
               Reset
             </button>
             <button
@@ -111,13 +113,13 @@ const SandwichBuilder = (): React.JSX.Element => {
               onClick={() => void openSaveModal()}
               disabled={isBusy || !isSandwichReady}
             >
-              <BuilderIcon name="save" />
+              <Icon name="save" />
               Save
             </button>
           </div>
 
           <button type="button" className="builder-add" onClick={addLayer} disabled={isBusy || !canAddLayer(layers)}>
-            <BuilderIcon name="plus" />
+            <Icon name="plus" />
             {layers.length < MAX_INGREDIENTS_COUNT ? 'Add layer' : 'Sandwich is full'}
             <span aria-label={`${layers.length} of ${MAX_INGREDIENTS_COUNT} layers`}>
               {layers.length}/{MAX_INGREDIENTS_COUNT}

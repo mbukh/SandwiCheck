@@ -4,16 +4,19 @@ import Loading from '@/components/Loading';
 import Portal from '@/components/Portal/Portal';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useModalContext } from '@/context/ModalContext';
+import usePageTitle from '@/hooks/use-page-title';
 
 interface ModalProps {
   children?: ReactNode;
   /** Only one modal is open at a time: opening another id hides this one. */
   modalId: string;
-  /** Name of the dialog for screen readers. */
+  /** Name of the dialog for screen readers and the browser tab. */
   label: string;
   isModalLoading?: boolean;
   /** Page to open on close, or 'stay' when the dialog is not a page of its own. */
   closeLink?: string;
+  /** Keeps the dialog open while it waits for an answer. */
+  isBusy?: boolean;
   onClose?: () => void;
 }
 
@@ -23,6 +26,7 @@ const Modal = ({
   label,
   isModalLoading = false,
   closeLink = ROUTE_PATHS.LATEST,
+  isBusy = false,
   onClose,
 }: ModalProps): ReactNode => {
   const [isOpen, setIsOpen] = useState(true);
@@ -31,6 +35,7 @@ const Modal = ({
   const isBackdropPressedRef = useRef(false);
   const navigate = useNavigate();
   const { registerModal, unregisterModal } = useModalContext();
+  usePageTitle(isOpen ? label : null, 'dialog');
 
   const hide = (): void => {
     setIsOpen(false);
@@ -38,6 +43,9 @@ const Modal = ({
   };
 
   const close = (): void => {
+    if (isBusy) {
+      return;
+    }
     if (closeLink !== 'stay') {
       navigate({ to: closeLink, replace: true });
     }
@@ -106,7 +114,7 @@ const Modal = ({
           }
         }}
       >
-        <button type="button" className="modal__close" aria-label="Close" onClick={close} />
+        <button type="button" className="modal__close" aria-label="Close" onClick={close} disabled={isBusy} />
 
         {/* The key plays the opening animation again when the content arrives. */}
         <div key={String(isModalLoading)} className="modal__box">

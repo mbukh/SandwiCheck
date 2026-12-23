@@ -5,6 +5,7 @@ import Loading from '@/components/Loading';
 import Panel, { type PanelIcon } from '@/components/Panel';
 import TextField from '@/components/TextField';
 import { ROUTE_PATHS } from '@/constants/route-paths';
+import usePageTitle from '@/hooks/use-page-title';
 import * as apiAuth from '@/services/api-auth';
 import type { ApiResult } from '@/types/api';
 import { pendingInviteTokenFor, readPendingInvite } from '@/utils/pending-invite';
@@ -40,6 +41,7 @@ const FAILURES: Record<string, Failure> = {
 const UNKNOWN_FAILURE: Failure = { icon: 'warning', title: 'Confirmation failed' };
 
 function ConfirmEmail(): React.JSX.Element {
+  usePageTitle('Confirm your email');
   const { token } = Route.useParams();
   const [loading, setLoading] = useState(true);
   const [success, setSuccess] = useState(false);

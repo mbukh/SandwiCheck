@@ -9,28 +9,21 @@ interface SandwichImageProps {
   isModal: boolean;
 }
 
-const SandwichImage = ({ sandwich, galleryPath, isModal }: SandwichImageProps): React.JSX.Element | null => {
+const SandwichImage = ({ sandwich, galleryPath, isModal }: SandwichImageProps): React.JSX.Element => {
   const navigate = useNavigate();
 
-  const path = `${import.meta.env.VITE_API_SERVER}/${SANDWICH_IMAGES_PATH}`;
-
-  // Safety check: don't render if image is missing
-  if (!sandwich?.image) {
-    return null;
-  }
-
-  const theSandwichImage = (
-    <div className="relative aspect-square">
-      <div className="sandwich-images">
-        <img
-          src={path + sandwich.image}
-          className="absolute inset-0 size-full object-contain drag-none select-none"
-          alt={sandwich.name}
-          loading="lazy"
-        />
-      </div>
-    </div>
+  const image = sandwich.image && (
+    <img
+      src={`${import.meta.env.VITE_API_SERVER}/${SANDWICH_IMAGES_PATH}${sandwich.image}`}
+      className="size-full object-contain drag-none"
+      alt={sandwich.name}
+      loading="lazy"
+    />
   );
+
+  if (isModal) {
+    return <div className="aspect-square">{image}</div>;
+  }
 
   const handleClick = (e: React.MouseEvent): void => {
     // Preserve native link behavior for middle-click, ctrl/cmd-click, and right-click
@@ -39,7 +32,7 @@ const SandwichImage = ({ sandwich, galleryPath, isModal }: SandwichImageProps): 
     }
 
     // Prevent default navigation when clicking from gallery
-    if (!isModal && galleryPath) {
+    if (galleryPath) {
       e.preventDefault();
       // Navigate to gallery route with sandwichId query param
       navigate({
@@ -49,11 +42,15 @@ const SandwichImage = ({ sandwich, galleryPath, isModal }: SandwichImageProps): 
     }
   };
 
-  return isModal ? (
-    theSandwichImage
-  ) : (
-    <Link to={ROUTE_PATHS.SANDWICH} params={{ sandwichId: sandwich.id }} onClick={handleClick}>
-      {theSandwichImage}
+  return (
+    <Link
+      to={ROUTE_PATHS.SANDWICH}
+      params={{ sandwichId: sandwich.id }}
+      onClick={handleClick}
+      className="press block aspect-square rounded-full"
+      aria-label={`Open ${sandwich.name || 'sandwich'}`}
+    >
+      {image}
     </Link>
   );
 };
