@@ -390,7 +390,7 @@ describe('diet settings', () => {
     ]);
   });
 
-  it('do not show a lock that the server did not store', async () => {
+  it('say so when the server did not store the lock', async () => {
     logInAs(parent);
     answers['/users/c1'] = () => json(200, { success: true, data: { dietaryPreferences: ['vegan'] } });
     await openPage('/family');
@@ -399,8 +399,8 @@ describe('diet settings', () => {
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Jamie can change it too' }));
     save(dialog);
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByText('Vegan')).toBeInTheDocument();
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Jamie can still change it');
+    expect(screen.queryByText('Diet saved.')).not.toBeInTheDocument();
     expect(screen.queryByText('(only you can change it)')).not.toBeInTheDocument();
   });
 

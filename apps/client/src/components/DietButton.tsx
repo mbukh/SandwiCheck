@@ -28,10 +28,9 @@ const DietButton = ({ user }: DietButtonProps): React.JSX.Element => {
     const others = (user.dietaryPreferences ?? []).filter((value) => !(DIETS as readonly string[]).includes(value));
     const dietaryPreferences: DietaryPreference[] = [...chosen, ...others];
 
-    const res = await apiUsers.updateUserById(user.id ?? '', {
-      dietaryPreferences,
-      isDietLocked: isOwn ? undefined : !values.has('canChange'),
-    });
+    const isDietLocked = isOwn ? undefined : !values.has('canChange');
+
+    const res = await apiUsers.updateUserById(user.id ?? '', { dietaryPreferences, isDietLocked });
     logResponse('🥗 Change diet', res);
     if (!res.success || !res.data) {
       return res.error?.message || 'Unable to save the diet. Please try again.';
@@ -46,6 +45,10 @@ const DietButton = ({ user }: DietButtonProps): React.JSX.Element => {
             children: previous.children?.map((child) => (child.id === user.id ? { ...child, ...saved } : child)),
           },
     );
+    // An API that does not know the lock yet saves the rest and says nothing about it.
+    if (isDietLocked && !saved.isDietLocked) {
+      return `The diet is saved, but ${user.name} can still change it. Please try again later.`;
+    }
     showToast('Diet saved.');
     return null;
   };
