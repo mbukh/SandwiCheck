@@ -252,6 +252,22 @@ describe('gallery', () => {
     await waitFor(() => expect(document.title).toBe('Latest sandwiches | SandwiCheck'));
   });
 
+  it('stays where it was scrolled to while a sandwich opens and closes', async () => {
+    await openPage('/latest');
+    const link = await screen.findByRole('link', { name: 'Open Turkey club' });
+    vi.mocked(globalThis.scrollTo).mockClear();
+    fireEvent.click(link);
+    await waitFor(() => expect(currentUrl()).toBe('/latest?sandwichId=s1'));
+    expect(await screen.findByRole('dialog', { name: 'Turkey club' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(currentUrl()).toBe('/latest'));
+    expect(globalThis.scrollTo).not.toHaveBeenCalled();
+
+    // Another page starts at its top.
+    fireEvent.click(screen.getByRole('link', { name: 'Best' }));
+    await waitFor(() => expect(globalThis.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 })));
+  });
+
   it('does not call itself empty before the sandwiches arrive', async () => {
     let answer!: (value: Response) => void;
     answers['/sandwiches'] = () => new Promise<Response>((resolve) => (answer = resolve));

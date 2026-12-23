@@ -47,7 +47,7 @@ const Modal = ({
       return;
     }
     if (closeLink !== 'stay') {
-      navigate({ to: closeLink, replace: true });
+      navigate({ to: closeLink, replace: true, resetScroll: false });
     }
     hide();
   };
