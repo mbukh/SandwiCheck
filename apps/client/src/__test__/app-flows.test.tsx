@@ -89,6 +89,21 @@ describe('links between the auth pages', () => {
   });
 });
 
+describe('a dialog that replaces another one', () => {
+  it('starts at its top', async () => {
+    await openPage('/login?returnTo=%2Fbest');
+    const login = await screen.findByRole('dialog', { name: 'Log in' });
+    login.scrollTop = 150;
+    fireEvent.scroll(login);
+
+    fireEvent.click(within(login).getByRole('link', { name: 'Sign up' }));
+
+    const signup = await screen.findByRole('dialog', { name: 'Sign up' });
+    await waitFor(() => expect(currentUrl()).toBe('/signup?returnTo=/best'));
+    expect(signup.scrollTop).toBe(0);
+  });
+});
+
 describe('private pages', () => {
   it('send a guest from the family page to login and back', async () => {
     await openPage('/family');
