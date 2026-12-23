@@ -10,13 +10,13 @@ const ICON_PATHS = {
 export type PanelIcon = keyof typeof ICON_PATHS;
 
 interface PanelProps {
-  title: string;
+  title?: string;
   /** Marks a message about how something ended. */
   icon?: PanelIcon;
   children?: ReactNode;
 }
 
-/** White panel with a title: a form or a message. */
+/** White panel: a form or a message. */
 const Panel = ({ title, icon, children }: PanelProps): React.JSX.Element => (
   <div className="panel mx-auto flex w-full max-w-md flex-col gap-4 text-center text-balance">
     {icon && (
@@ -33,7 +33,7 @@ const Panel = ({ title, icon, children }: PanelProps): React.JSX.Element => (
         <path d={ICON_PATHS[icon]} />
       </svg>
     )}
-    <h1 className="text-xl leading-tight font-bold uppercase sm:text-2xl">{title}</h1>
+    {title && <h1 className="text-xl leading-tight font-bold uppercase sm:text-2xl">{title}</h1>}
     {children}
   </div>
 );

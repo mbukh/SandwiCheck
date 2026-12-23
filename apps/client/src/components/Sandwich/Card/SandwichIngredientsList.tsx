@@ -16,40 +16,34 @@ const SandwichIngredientsList = ({
   const hydratedSandwich = hydrateSandwichIngredientsData(sandwich, ingredientsRawList);
 
   return (
-    <div className="thumb__ingredients text-shadow-5 flex text-left md:flex-col md:justify-center">
+    <div className="text-shadow-5 w-full space-y-6 text-left text-sm sm:text-base">
       <div>
-        <h5 className="mb-4 ml-4 text-sm uppercase sm:text-base">Ingredients:</h5>
-        <ul className="ml-6 list-disc space-y-3 text-sm sm:text-base">
+        <h3 className="font-bold uppercase">Ingredients</h3>
+        <ul className="divide-y divide-white/25">
           {hydratedSandwich.ingredients.map((ingredient, index) => (
             // The same ingredient can be used in more than one layer.
-            <li key={index}>
-              {capitalizeFirst(ingredient.type)}: {ingredient.name}
-              {ingredient.portion && (
-                <>
-                  <br />
-                  <span className="text-sm">({ingredient.portion} portion)</span>
-                </>
-              )}
+            <li key={index} className="flex items-baseline justify-between gap-4 py-2">
+              <span className="font-bold">{ingredient.name}</span>
+              <span className="text-right text-sm">
+                {capitalizeFirst(ingredient.type)}
+                {ingredient.portion && `, ${ingredient.portion} portion`}
+              </span>
             </li>
           ))}
         </ul>
-        {!hideComment && sandwich.comment && (
-          <div className="my-5">
-            <h5 className="mb-4 ml-4 text-sm uppercase sm:text-base">Comment:</h5>
-            <div className="ml-1 whitespace-pre-line">{sandwich.comment}</div>
-          </div>
-        )}
-        {sandwich.dietaryPreferences && sandwich.dietaryPreferences.length > 0 && (
-          <div className="my-5">
-            <h5 className="mb-4 ml-4 text-sm uppercase sm:text-base">Dietary preferences:</h5>
-            <ul className="ml-6 list-disc space-y-3 text-sm sm:text-base">
-              {sandwich.dietaryPreferences.map((value) => (
-                <li key={value}>{capitalizeFirst(value)}</li>
-              ))}
-            </ul>
-          </div>
-        )}
       </div>
+      {!hideComment && sandwich.comment && (
+        <div>
+          <h3 className="mb-2 font-bold uppercase">Comment</h3>
+          <p className="wrap-anywhere whitespace-pre-line">{sandwich.comment}</p>
+        </div>
+      )}
+      {sandwich.dietaryPreferences && sandwich.dietaryPreferences.length > 0 && (
+        <div>
+          <h3 className="mb-2 font-bold uppercase">Dietary preferences</h3>
+          <p>{sandwich.dietaryPreferences.map((value) => capitalizeFirst(value)).join(', ')}</p>
+        </div>
+      )}
     </div>
   );
 };

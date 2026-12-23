@@ -9,6 +9,7 @@ interface MobileMenuProps {
   toggleMobileMenuHandler: () => void;
   onLogout: () => void;
   user: CurrentUser;
+  isBestGallery: boolean;
 }
 
 const MobileMenu = ({
@@ -16,6 +17,7 @@ const MobileMenu = ({
   toggleMobileMenuHandler,
   onLogout,
   user,
+  isBestGallery,
 }: MobileMenuProps): React.JSX.Element => {
   const { returnToSearch } = useReturnTo();
 
@@ -29,7 +31,11 @@ const MobileMenu = ({
         <Link to={ROUTE_PATHS.CREATE} className="nav-link" activeProps={{ className: 'active' }}>
           Build a sandwich
         </Link>
-        <Link to={ROUTE_PATHS.LATEST} className="nav-link" activeProps={{ className: 'active' }}>
+        <Link
+          to={ROUTE_PATHS.LATEST}
+          className={`nav-link ${isBestGallery ? 'active' : ''}`}
+          activeProps={{ className: 'active' }}
+        >
           Gallery
         </Link>
         {user.id ? (

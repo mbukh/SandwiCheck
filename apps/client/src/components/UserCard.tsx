@@ -1,246 +1,90 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
+import FieldDialog from '@/components/FieldDialog';
 import { ROUTE_PATHS } from '@/constants/route-paths';
-import type { ApiResult } from '@/types/api';
 import type { User } from '@/types/domain';
-import validateForm from '@/utils/validate-utils';
-
-type BadgeVariant = 'warning' | 'success' | 'info';
-
-const BADGE_STYLES: Record<BadgeVariant, string> = {
-  warning: 'bg-yellow-300 text-black',
-  success: 'bg-green-500 text-white',
-  info: 'bg-magenta text-white',
-};
-
-interface Badge {
-  label: string;
-  variant: BadgeVariant;
-}
 
 interface UserCardProps {
   index: number;
-  user: User;
-  isParentSession: boolean;
-  isActingAsChild: boolean;
-  isActive: boolean;
-  onLoginChild: () => void;
-  onConvertChild?: (email: string) => Promise<ApiResult>;
-  onResendInvite?: () => void;
-  isLoginLoading: boolean;
-  isConvertLoading: boolean;
-  isResendLoading: boolean;
+  child: User;
+  onLogin: () => Promise<void>;
+  /** Returns what went wrong, or null when it is done. */
+  onChangeEmail: (email: string) => Promise<string | null>;
+  onResendInvite: () => Promise<void>;
 }
 
-const UserCard = ({
-  index,
-  user,
-  isParentSession,
-  isActingAsChild,
-  isActive,
-  onLoginChild,
-  onConvertChild,
-  onResendInvite,
-  isLoginLoading,
-  isConvertLoading,
-  isResendLoading,
-}: UserCardProps): React.JSX.Element => {
-  const bgIndex = (index % 4) + 1;
-  const [isEmailFormOpen, setIsEmailFormOpen] = useState(false);
-  const [emailValue, setEmailValue] = useState(user.email || '');
-  const [formError, setFormError] = useState('');
-  const [isSubmittingEmail, setIsSubmittingEmail] = useState(false);
+const UserCard = ({ index, child, onLogin, onChangeEmail, onResendInvite }: UserCardProps): React.JSX.Element => {
+  const [isEmailOpen, setIsEmailOpen] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
 
-  const isTetheredChild = !user.email || user.isTetheredChild;
-  const isEmailConfirmed = Boolean(user.email && user.emailConfirmed);
-  const isPendingConfirmation = Boolean(user.email && !user.emailConfirmed);
-
-  const badgeList = useMemo(() => {
-    const badges: Badge[] = [];
-    if (isTetheredChild) {
-      badges.push({ label: 'Tethered', variant: 'warning' });
-    }
-    if (isPendingConfirmation) {
-      badges.push({ label: 'Pending', variant: 'warning' });
-    }
-    if (isEmailConfirmed) {
-      badges.push({ label: 'Independent', variant: 'success' });
-    }
-    if (isActive) {
-      badges.push({ label: 'Current', variant: 'info' });
-    }
-    return badges;
-  }, [isActive, isEmailConfirmed, isPendingConfirmation, isTetheredChild]);
-
-  const canLoginAsChild = isParentSession && !isActive;
-  const canManageEmail = (isParentSession || (isActingAsChild && isActive)) && Boolean(onConvertChild);
-  const canResendInvite = Boolean(onResendInvite) && Boolean(user.email) && !user.emailConfirmed;
-
-  // Reset the email form state when the user's email changes (during render, not in an effect).
-  const [previousEmail, setPreviousEmail] = useState(user.email);
-  if (previousEmail !== user.email) {
-    setPreviousEmail(user.email);
-    setEmailValue(user.email || '');
-    setFormError('');
-    setIsEmailFormOpen(false);
-  }
-
-  const handleSubmitEmail = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
-    if (!onConvertChild || isSubmittingEmail || isConvertLoading) return;
-
-    const trimmedEmail = emailValue.trim();
-    const [emailError] = validateForm({ email: trimmedEmail });
-    if (emailError) {
-      setFormError(emailError);
-      return;
-    }
-
-    setFormError('');
-    setIsSubmittingEmail(true);
-    const res = await onConvertChild(trimmedEmail);
-    if (res?.success) {
-      setIsEmailFormOpen(false);
-    } else {
-      setFormError(res?.error?.message || 'Failed to send invite.');
-    }
-    setIsSubmittingEmail(false);
+  const run = async (action: () => Promise<void>): Promise<void> => {
+    setIsBusy(true);
+    await action();
+    setIsBusy(false);
   };
 
+  const menuLink = { to: ROUTE_PATHS.FAMILY_CHILD, params: { childId: child.id } } as const;
+
   return (
-    <div
-      className={`sandwich-card thumb xxl:w-1/5 flex w-1/2 sm:w-1/2 lg:w-1/3 xl:w-1/4 ${isActive ? 'active-card' : ''}`}
-    >
-      <div
-        className={`card-wrapper card-bg-${bgIndex} thumb__wrapper box-shadow-10 relative m-2 flex flex-1 flex-col justify-between overflow-hidden p-2 sm:m-3 sm:p-4`}
-      >
-        {/* Header */}
-        <div className="card-header z-0 text-center">
-          <div className="mb-1 flex flex-wrap justify-center gap-1">
-            {badgeList.map((badge) => (
-              <span
-                key={badge.label}
-                className={`box-shadow-5 inline-block rounded-full px-1.5 py-0.5 text-xxs font-bold tracking-wide uppercase ${BADGE_STYLES[badge.variant]}`}
-              >
-                {badge.label}
-              </span>
-            ))}
-          </div>
-          <h3 className="card-title thumb__title text-shadow-5 truncate px-1 text-base font-bold uppercase sm:text-lg lg:text-xl">
-            <Link to={ROUTE_PATHS.FAMILY_CHILD} params={{ childId: user.id }} className="hover:underline">
-              {user.name}
-            </Link>
-          </h3>
-        </div>
+    <div className="sandwich-card flex">
+      <div className={`card-bg-${(index % 4) + 1} box-shadow-10 flex w-full flex-col gap-3 p-2 text-center sm:p-4`}>
+        <h2 className="text-shadow-5 text-sm font-bold wrap-anywhere uppercase sm:text-base xl:text-lg">
+          {child.name}
+        </h2>
 
-        {/* Middle - Child Avatar */}
-        <div className="card-middle relative z-0 my-auto">
-          <div className="card-orb relative mx-auto flex aspect-square w-full items-center justify-center">
-            <span className="text-6xl font-bold text-white drop-shadow-md select-none md:text-7xl">
-              {user.name ? user.name.charAt(0).toUpperCase() : '?'}
-            </span>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="card-footer z-0 mt-auto flex flex-col items-center gap-2">
-          <div className="text-shadow-5 flex min-h-[2.5em] flex-col justify-center px-2 text-center text-xs">
-            {user.email ? (
-              <>
-                <p className="mx-auto mb-0.5 max-w-[150px] truncate font-semibold" title={user.email}>
-                  {user.email}
-                </p>
-                <p className="text-xxs font-medium uppercase opacity-75">
-                  {user.emailConfirmed ? (
-                    <span className="text-green-700">✓ Confirmed</span>
-                  ) : (
-                    <span className="text-yellow-700">⏳ Pending</span>
-                  )}
-                </p>
-              </>
-            ) : (
-              <p className="text-xxs italic opacity-75">Tethered Account Only</p>
-            )}
-          </div>
-
-          <div className="flex w-full flex-wrap justify-center gap-1">
-            <Link to={ROUTE_PATHS.FAMILY_CHILD} params={{ childId: user.id }} className="button">
-              View Menu
-            </Link>
-
-            {canLoginAsChild && (
-              <button type="button" onClick={onLoginChild} disabled={isLoginLoading} className="button">
-                {isLoginLoading ? '...' : 'Login as Child'}
-              </button>
-            )}
-          </div>
-
-          <div className="mt-1 flex w-full flex-wrap justify-center gap-1">
-            {canManageEmail && (
-              <button type="button" onClick={() => setIsEmailFormOpen(true)} className="button">
-                {user.email ? 'Change Email' : 'Assign Email'}
-              </button>
-            )}
-
-            {canResendInvite && (
-              <button type="button" onClick={onResendInvite} disabled={isResendLoading} className="button">
-                {isResendLoading ? '...' : 'Resend Invite'}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Email Form Overlay */}
-        {isEmailFormOpen && (
-          <div
-            className={`box-shadow-10 absolute inset-0 z-10 flex flex-col items-center justify-center rounded-lg p-4 text-center card-bg-${bgIndex}`}
-            style={{ backgroundColor: `var(--card-bg-${bgIndex})` }}
+        <div className="card-orb mx-auto w-full">
+          <Link
+            {...menuLink}
+            aria-label={`${child.name}'s menu`}
+            className="press text-shadow-5 grid aspect-square place-items-center rounded-full text-6xl font-bold select-none md:text-7xl"
           >
-            <h4 className="text-shadow-10 mb-3 text-sm font-bold text-white uppercase md:text-base">
-              {user.email ? 'Change Email Address' : 'Assign Email Address'}
-            </h4>
-            <p className="mb-3 text-xs text-magenta/70">
-              {user.email
-                ? 'Update the email address for this child account.'
-                : 'Add an email to allow this child to log in independently.'}
-            </p>
-            <form onSubmit={handleSubmitEmail} className="w-full max-w-xs">
-              <input
-                type="email"
-                value={emailValue}
-                onChange={(e) => setEmailValue(e.target.value)}
-                placeholder="child@example.com"
-                className="field"
-                autoFocus
-                disabled={isSubmittingEmail || isConvertLoading}
-              />
-              {formError && (
-                <p className="text-shadow-5 mb-2 rounded bg-red-50 p-2 text-xs font-bold text-red-600">{formError}</p>
-              )}
-              <div className="mt-3 flex justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsEmailFormOpen(false);
-                    setFormError('');
-                  }}
-                  className="button"
-                  disabled={isSubmittingEmail || isConvertLoading}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingEmail || isConvertLoading}
-                  className="button button-primary"
-                >
-                  {isSubmittingEmail || isConvertLoading ? 'Sending...' : user.email ? 'Update' : 'Send Invite'}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
+            {child.name?.charAt(0).toUpperCase()}
+          </Link>
+        </div>
+
+        <div className="flex min-h-11 flex-col items-center gap-1 text-xs sm:text-sm">
+          <p className="text-shadow-5 max-w-full truncate" title={child.email}>
+            {child.email || 'No email yet'}
+          </p>
+          {child.email && (
+            <span className="rounded-full bg-white px-2 py-0.5 text-xxs font-bold text-magenta uppercase">
+              {child.emailConfirmed ? 'Confirmed' : 'Not confirmed yet'}
+            </span>
+          )}
+        </div>
+
+        <div className="card-actions mt-auto grid gap-2">
+          <Link {...menuLink} className="button">
+            View menu
+          </Link>
+          <button type="button" className="button" disabled={isBusy} onClick={() => run(onLogin)}>
+            Log in as child
+          </button>
+          <button type="button" className="button" onClick={() => setIsEmailOpen(true)}>
+            {child.email ? 'Change email' : 'Add email'}
+          </button>
+          {child.email && !child.emailConfirmed && (
+            <button type="button" className="button" disabled={isBusy} onClick={() => run(onResendInvite)}>
+              Resend invite
+            </button>
+          )}
+        </div>
       </div>
+
+      {isEmailOpen && (
+        <FieldDialog
+          title={child.email ? 'Change email' : 'Add an email'}
+          hint={
+            child.email
+              ? `We'll send a new confirmation link for ${child.name}'s account.`
+              : `With an email, ${child.name} can log in without you.`
+          }
+          field={{ label: 'E-mail address', type: 'email', inputMode: 'email', defaultValue: child.email }}
+          submitLabel="Send invite"
+          onSubmit={onChangeEmail}
+          onClose={() => setIsEmailOpen(false)}
+        />
+      )}
     </div>
   );
 };

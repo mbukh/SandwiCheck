@@ -1,7 +1,7 @@
 import { PORTION } from '@sandwicheck/shared';
+import Icon from '@/components/Icon';
 import type { SandwichLayer } from '@/types/domain';
 import { isPinnedLayer } from '@/utils/builder-utils';
-import BuilderIcon from './BuilderIcon';
 
 const PORTION_BADGE: Record<string, string> = { [PORTION.half]: '½', [PORTION.double]: '×2' };
 
@@ -49,7 +49,7 @@ const LayerTag = ({ layer, placeLabel, onOpen, onMove, gripHandlers }: LayerTagP
           onKeyDown={handleGripKeyDown}
           {...gripHandlers}
         >
-          <BuilderIcon name="grip" />
+          <Icon name="grip" />
         </button>
       )}
     </>

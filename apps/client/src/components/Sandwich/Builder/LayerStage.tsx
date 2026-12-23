@@ -1,9 +1,9 @@
+import Icon from '@/components/Icon';
 import { useSandwichContext } from '@/context/SandwichContext';
 import usePointerDrag from '@/hooks/use-pointer-drag';
 import type { Ingredient, SandwichLayer } from '@/types/domain';
 import { getLayerOptions, moveLayer } from '@/utils/builder-utils';
 import { generateIngredientImageSrc } from '@/utils/ingredients-utils';
-import BuilderIcon from './BuilderIcon';
 import LayerTag from './LayerTag';
 
 /** Distance between two closed layers, in pixels: a comfortable touch target. */
@@ -167,10 +167,10 @@ const LayerStage = ({ view }: LayerStageProps): React.JSX.Element => {
         <div className="builder-carousel" aria-hidden="true">
           <div className="builder-swipe" {...getSwipeHandlers('swipe')} />
           <button type="button" tabIndex={-1} disabled={!previous} onClick={() => previous && pickIngredient(previous)}>
-            <BuilderIcon name="previous" />
+            <Icon name="previous" />
           </button>
           <button type="button" tabIndex={-1} disabled={!next} onClick={() => next && pickIngredient(next)}>
-            <BuilderIcon name="next" />
+            <Icon name="next" />
           </button>
         </div>
       )}

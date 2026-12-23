@@ -98,7 +98,7 @@ describe('private pages', () => {
     await openPage('/family/zzz');
 
     await waitFor(() => expect(currentUrl()).toBe('/family'));
-    expect(await screen.findByRole('link', { name: 'Jamie' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: "Jamie's menu" })).toBeInTheDocument();
   });
 });
 
@@ -161,7 +161,93 @@ describe('dialogs', () => {
   });
 });
 
+describe('family', () => {
+  it('show the invite link once it is created', async () => {
+    logInAs(parent);
+    answers['/auth/create-invite'] = () => json(200, { success: true, data: { token: 'abc' } });
+    await openPage('/family');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite link' }));
+
+    expect(await screen.findByLabelText('Invite link')).toHaveValue(`${globalThis.location.origin}/signup/parent/abc`);
+  });
+
+  it('keep the email dialog open until the email is accepted', async () => {
+    logInAs(parent);
+    answers['/users/c1'] = () => json(400, { success: false, error: { status: 400, message: 'Not possible' } });
+    await openPage('/family');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add email' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add an email' }));
+    const send = (email: string): void => {
+      fireEvent.change(dialog.getByLabelText('E-mail address'), { target: { value: email } });
+      fireEvent.click(dialog.getByRole('button', { name: 'Send invite' }));
+    };
+
+    send('nope');
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Email is invalid');
+
+    send('jamie@example.com');
+    await waitFor(() => expect(dialog.getByRole('alert')).toHaveTextContent('Not possible'));
+
+    answers['/users/c1'] = () => json(200, { success: true, data: { id: 'c1' } });
+    send('jamie@example.com');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('keep the email dialog open while the email is on its way', async () => {
+    logInAs(parent);
+    let answer!: (value: Response) => void;
+    answers['/users/c1'] = () => new Promise<Response>((resolve) => (answer = resolve));
+    await openPage('/family');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add email' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add an email' }));
+    fireEvent.change(dialog.getByLabelText('E-mail address'), { target: { value: 'jamie@example.com' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Send invite' }));
+    await waitFor(() => expect(answer).toBeDefined());
+
+    expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await act(async () => answer(json(500, { success: false, error: { status: 500, message: 'Not sent' } })));
+
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Not sent');
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('is only managed by a parent', async () => {
+    logInAs({ ...parent, roles: ['user', 'child'], children: [] });
+
+    await openPage('/family');
+
+    expect(await screen.findByText(/Only a parent/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add child' })).not.toBeInTheDocument();
+  });
+});
+
 describe('gallery', () => {
+  it('opens from the home address and leads to the best sandwiches', async () => {
+    await openPage('/');
+    await waitFor(() => expect(currentUrl()).toBe('/latest'));
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Best' }));
+
+    expect(await screen.findByRole('heading', { name: 'Best sandwiches' })).toBeInTheDocument();
+    expect(currentUrl()).toBe('/best');
+    expect(document.title).toBe('Best sandwiches | SandwiCheck');
+    for (const link of screen.getAllByRole('link', { name: 'Gallery' })) {
+      expect(link).toHaveClass('active');
+    }
+  });
+
+  it('names the tab after the open sandwich, and after the page once it is closed', async () => {
+    await openPage('/latest?sandwichId=s1');
+    await waitFor(() => expect(document.title).toBe('Turkey club | SandwiCheck'));
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+
+    await waitFor(() => expect(document.title).toBe('Latest sandwiches | SandwiCheck'));
+  });
+
   it('does not call itself empty before the sandwiches arrive', async () => {
     let answer!: (value: Response) => void;
     answers['/sandwiches'] = () => new Promise<Response>((resolve) => (answer = resolve));

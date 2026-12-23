@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import SandwichImage from '@/components/Sandwich/SandwichImage';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
@@ -39,11 +39,7 @@ const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCa
     setVotesCount(sandwich.votesCount);
   }
 
-  const bgIndex = (index % 4) + 1;
-
-  const copyThisSandwichHandler = (e: React.MouseEvent): void => {
-    e.preventDefault();
-
+  const copyThisSandwichHandler = (): void => {
     /*
      * Copying overwrites the builder draft in the cache. If a non-empty in-progress draft exists,
      * confirm first so the user doesn't silently lose their own sandwich.
@@ -62,9 +58,7 @@ const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCa
     navigate({ to: ROUTE_PATHS.CREATE });
   };
 
-  const voteForSandwichHandler = async (event: React.MouseEvent): Promise<void> => {
-    event.preventDefault();
-
+  const voteForSandwichHandler = async (): Promise<void> => {
     if (isProcessingVote || isVotedByUser) {
       return;
     }
@@ -97,96 +91,77 @@ const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCa
   };
 
   return (
-    <div
-      className={`sandwich-card ${isVotedByUser ? 'voted' : ''} ${
-        isModal ? 'card-dialog mx-auto' : 'thumb xxl:w-1/5 flex w-1/2 sm:w-1/2 lg:w-1/3 xl:w-1/4'
-      }`}
-    >
+    <div className={`sandwich-card ${isModal ? 'card-dialog mx-auto' : 'flex'}`}>
       <div
-        className={`card-wrapper card-bg-${bgIndex} ${
-          isModal
-            ? 'box-shadow-10 flex flex-col justify-between p-4'
-            : 'thumb__wrapper box-shadow-10 m-2 flex flex-1 flex-col justify-between p-2 sm:m-3 sm:p-4'
-        }`}
+        className={`card-bg-${(index % 4) + 1} box-shadow-10 flex w-full flex-col justify-between ${isModal ? 'p-4' : 'p-2 sm:p-4'}`}
       >
-        <div className="card-header text-center">
-          <h3
-            className={`card-title ${
-              isModal
-                ? 'text-shadow-5 text-lg font-bold uppercase'
-                : 'thumb__title text-shadow-5 text-sm font-bold uppercase sm:text-base xl:text-lg'
-            }`}
+        <div className="text-shadow-5 text-center">
+          <h2
+            className={`font-bold wrap-anywhere uppercase ${isModal ? 'text-lg' : 'text-sm sm:text-base xl:text-lg'}`}
           >
             {sandwich.name || 'Sandwich eater'}
-          </h3>
-          <h5
-            className={`card-name ${
-              isModal ? 'text-shadow-5 pt-1 text-sm sm:text-base' : 'thumb__name text-shadow-5 text-xs sm:text-sm'
-            }`}
-          >
+          </h2>
+          <p className={isModal ? 'pt-1 text-sm sm:text-base' : 'text-xs sm:text-sm'}>
             by <span className="capitalize">{sandwich.authorName}</span>
-          </h5>
+          </p>
         </div>
-        <div className="card-middle">
-          <div className="card-orb mx-auto mt-auto w-full">
-            <SandwichImage sandwich={sandwich} galleryPath={galleryPath} isModal={isModal} />
-          </div>
+
+        <div className="card-orb mx-auto w-full">
+          <SandwichImage sandwich={sandwich} galleryPath={galleryPath} isModal={isModal} />
         </div>
-        <div className="card-footer relative flex items-center justify-between">
-          <div className="card-footer-start flex w-1/3 items-center justify-start">
+
+        <div className="card-footer text-xs sm:text-sm">
+          <span className="text-shadow-5 flex items-center">
             <i
-              className={`icon icon-votes h-7 w-auto sm:h-8 ${isProcessingVote ? 'animate-bounce' : ''}`}
-              title="Favorites counter"
-            ></i>
-            <span className="votesCount text-shadow-5 text-xs sm:text-sm">{votesCount}</span>
+              className={`icon icon-votes ${isProcessingVote ? 'animate-bounce' : ''}`}
+              role="img"
+              aria-label="Likes"
+              title="Likes"
+            />
+            {votesCount}
+          </span>
+
+          <div className="grid *:col-start-1 *:row-start-1">
+            {!isVotedByUser && (
+              <button
+                type="button"
+                className={`btn-wrapper press ${isProcessingVote ? 'fadeout' : ''}`}
+                onClick={voteForSandwichHandler}
+                disabled={isProcessingVote}
+                aria-label="Add to favorites"
+                title="Add to favorites"
+              >
+                <i className="icon icon-heart" />
+              </button>
+            )}
+            {(isVotedByUser || isProcessingVote) && (
+              <button
+                type="button"
+                className="btn-wrapper press fade-in"
+                onClick={copyThisSandwichHandler}
+                aria-label="Copy this sandwich"
+                title="Copy this sandwich"
+              >
+                <svg className="size-6" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true">
+                  <path d="M 15 7.5 C 15 11.642 11.642 15 7.5 15 C 3.358 15 0 11.642 0 7.5 C 0 3.358 3.358 0 7.5 0 C 11.642 0 15 3.358 15 7.5 Z M 8.001 11.5 L 8.001 7.999 L 11.5 7.999 L 11.5 7 L 8.001 7 L 8.001 3.499 L 7 3.499 L 7 7 L 3.501 7 L 3.501 7.999 L 7 7.999 L 7 11.5 L 8.001 11.5 Z" />
+                </svg>
+              </button>
+            )}
           </div>
-          <div className="card-footer-mid w-1/3 text-center">
-            <div className={`thumb__vote-btn relative mx-auto h-10 w-auto leading-none ${isModal ? 'md:h-16' : ''} `}>
-              {!isVotedByUser && (
-                <button
-                  className={`btn-wrapper ${isProcessingVote ? 'fadeout' : ''}`}
-                  onClick={voteForSandwichHandler}
-                  disabled={isProcessingVote}
-                >
-                  <i className="icon icon-heart absolute inset-0 m-auto" title="Add to favorites"></i>
-                </button>
-              )}
-              {(isVotedByUser || isProcessingVote) && (
-                <Link
-                  to={ROUTE_PATHS.CREATE}
-                  onClick={copyThisSandwichHandler}
-                  className="fade-in absolute inset-0 grid h-full w-full place-items-center"
-                  title="Copy this sandwich"
-                >
-                  <svg
-                    version="1.1"
-                    width={isModal ? '35' : '24'}
-                    height={isModal ? '35' : '24'}
-                    viewBox="0 0 15 15"
-                    xmlns="http://www.w3.org/2000/svg"
-                  >
-                    <path
-                      d="M 15 7.5 C 15 11.642 11.642 15 7.5 15 C 3.358 15 0 11.642 0 7.5 C 0 3.358 3.358 0 7.5 0 C 11.642 0 15 3.358 15 7.5 Z M 8.001 11.5 L 8.001 7.999 L 11.5 7.999 L 11.5 7 L 8.001 7 L 8.001 3.499 L 7 3.499 L 7 7 L 3.501 7 L 3.501 7.999 L 7 7.999 L 7 11.5 L 8.001 11.5 Z"
-                      fill="#FFF"
-                    ></path>
-                  </svg>
-                </Link>
-              )}
-            </div>
-          </div>
-          <div className="card-footer-end flex w-1/3 justify-end">
-            <a
-              href={buildWhatsAppShareUrl(
-                'This sandwich from SandwiCheck looks yummy!',
-                `${globalThis.location.origin}${ROUTE_PATHS.SANDWICH.replace('$sandwichId', sandwich.id)}`,
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ml-1 inline-block md:ml-2"
-            >
-              <i className="icon icon-whatsapp h-8 w-auto sm:h-10 md:h-12" title="Share via Whatsapp"></i>
-            </a>
-          </div>
+
+          <a
+            href={buildWhatsAppShareUrl(
+              'This sandwich from SandwiCheck looks yummy!',
+              `${globalThis.location.origin}${ROUTE_PATHS.SANDWICH.replace('$sandwichId', sandwich.id)}`,
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="press"
+            aria-label="Share via WhatsApp"
+            title="Share via WhatsApp"
+          >
+            <i className="icon icon-whatsapp" />
+          </a>
         </div>
       </div>
 

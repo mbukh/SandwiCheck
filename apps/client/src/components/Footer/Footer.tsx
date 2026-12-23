@@ -4,7 +4,7 @@ const Footer = (): React.JSX.Element => {
   return (
     <footer className="footer fixed bottom-0 z-10 w-full bg-cyan2-500 text-white">
       <div className="flex h-full items-center px-5 md:px-12 xl:px-20">
-        <nav className="footer__nav">
+        <nav>
           <ul className="text-shadow-3 flex text-center text-xxs uppercase md:text-xs">
             <li className="mr-4 md:mr-8">
               <a className="hover:opacity-80" href="https://mbukh.dev" target="_blank" rel="noopener noreferrer">
@@ -23,7 +23,7 @@ const Footer = (): React.JSX.Element => {
           rel="noopener noreferrer"
         >
           <img
-            className="footer__logo absolute right-0 bottom-0 mr-5 mb-4 block md:mr-12 md:mb-5 md:w-16 xl:mr-20"
+            className="absolute right-0 bottom-0 mr-5 mb-4 block md:mr-12 md:mb-5 md:w-16 xl:mr-20"
             src={github}
             alt="Github logo"
             width="50"

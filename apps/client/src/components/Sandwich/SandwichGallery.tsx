@@ -1,21 +1,30 @@
-import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useMatchRoute, useNavigate, useSearch } from '@tanstack/react-router';
+import CardGrid from '@/components/CardGrid';
+import Icon from '@/components/Icon';
 import Loading from '@/components/Loading';
+import Page from '@/components/Page';
+import Panel from '@/components/Panel';
 import SandwichCard from '@/components/Sandwich/Card/SandwichCard';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useIngredientsGlobalContext } from '@/context/IngredientsGlobalContext';
 import useGallery from '@/hooks/use-gallery';
-import { capitalizeFirst } from '@/utils/utils';
 import EmptyGallery from './EmptyGallery';
 import SandwichModal from './SandwichModal';
 
+const GALLERIES = {
+  latest: { title: 'Latest sandwiches', path: ROUTE_PATHS.LATEST },
+  best: { title: 'Best sandwiches', path: ROUTE_PATHS.BEST },
+  personal: { title: 'My sandwich menu', path: ROUTE_PATHS.MENU },
+} as const;
+
 interface SandwichGalleryProps {
-  children?: ReactNode;
-  galleryType?: string;
+  /** Not used on a child's page: the address says whose menu it is. */
+  galleryType?: keyof typeof GALLERIES;
 }
 
-const SandwichGallery = ({ children, galleryType = '' }: SandwichGalleryProps): React.JSX.Element | null => {
+const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): React.JSX.Element | null => {
   const { currentUser, isCurrentUserReady } = useAuthGlobalContext();
   const { areIngredientsReady } = useIngredientsGlobalContext();
   const {
@@ -120,93 +129,69 @@ const SandwichGallery = ({ children, galleryType = '' }: SandwichGalleryProps): 
   }, [currentUser, galleryType, isCurrentUserReady, setGallerySandwiches]);
 
   const child = childId ? currentUserChildren?.find((candidate) => candidate.id === childId) : undefined;
-  const childGalleryTitle = child?.name ? child.name + "'s sandwich menu" : '';
-
-  const galleryTypeTitle = galleryType === 'latest' ? capitalizeFirst(galleryType) + ' sandwiches' : '';
-
-  const userGalleryTitle = galleryType === 'personal' ? 'My sandwich menu' : '';
-
-  // Determine current gallery path for modal closeLink and passing to cards
-  const getGalleryPath = (): string => {
-    if (childId) {
-      return ROUTE_PATHS.FAMILY_CHILD.replace('$childId', childId);
-    } else
-      switch (galleryType) {
-        case 'personal': {
-          return ROUTE_PATHS.MENU;
-        }
-        case 'best': {
-          return ROUTE_PATHS.BEST;
-        }
-        case 'latest': {
-          return ROUTE_PATHS.LATEST;
-        }
-        // No default
-      }
-    return ROUTE_PATHS.LATEST; // default
-  };
-
-  const galleryPath = getGalleryPath();
+  const { title, path } = child
+    ? { title: `${child.name}'s sandwich menu`, path: ROUTE_PATHS.FAMILY_CHILD.replace('$childId', child.id) }
+    : GALLERIES[galleryType];
 
   if (!areIngredientsReady || !isCurrentUserReady) {
     return <Loading />;
   }
 
-  // For personal menu, require authentication
-  if (galleryType === 'personal' && !currentUser?.id) {
+  if ((galleryType === 'personal' && !currentUser?.id) || (childId && !child)) {
     // Don't render anything - the useLayoutEffect will handle the redirect
     return null;
   }
 
   return (
-    <>
-      <div className="sandwich-gallery px-5 pt-4 pb-12 md:px-12 md:pt-6 md:pb-16 lg:pb-20 xl:px-20">
-        <h1 className="text-shadow-10 pb-2 text-center text-lg uppercase md:pb-3">
-          {childId && (
-            <Link to={ROUTE_PATHS.FAMILY} className="button mr-4">
-              Back
-            </Link>
-          )}
-          {childGalleryTitle || galleryTypeTitle || userGalleryTitle}
-        </h1>
-        {childId && <div className="mx-auto mt-2 mb-4 h-px w-24 bg-magenta/30"></div>}
-        <div className="-mx-2 flex size-full flex-wrap sm:-mx-3">
-          {gallerySandwiches.length > 0 ? (
-            gallerySandwiches.map((sandwich, index) => (
-              <SandwichCard
-                key={sandwich.id}
-                index={index}
-                sandwich={sandwich}
-                galleryPath={galleryPath}
-                isModal={false}
-              />
-            ))
-          ) : isGalleryLoading ? (
-            <Loading />
-          ) : galleryError ? (
-            <div className="mx-auto flex flex-col items-center justify-center py-8 text-center">
-              <p className="my-4">{galleryError}</p>
-              <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="button button-primary">
-                Try again
-              </button>
-            </div>
-          ) : (
-            <EmptyGallery galleryType={galleryType} childId={childId || undefined} />
-          )}
+    <Page title={title}>
+      {childId && (
+        <div className="mb-4 text-center">
+          <Link to={ROUTE_PATHS.FAMILY} className="button">
+            <Icon name="previous" />
+            My family
+          </Link>
         </div>
-      </div>
+      )}
+      {!childId && galleryType !== 'personal' && (
+        <nav aria-label="Order" className="text-shadow-10 -mt-4 flex justify-center gap-8 text-sm font-bold uppercase">
+          <Link to={ROUTE_PATHS.LATEST} className="nav-link">
+            Latest
+          </Link>
+          <Link to={ROUTE_PATHS.BEST} className="nav-link">
+            Best
+          </Link>
+        </nav>
+      )}
 
-      {children}
+      {gallerySandwiches.length > 0 ? (
+        <CardGrid>
+          {gallerySandwiches.map((sandwich, index) => (
+            <SandwichCard key={sandwich.id} index={index} sandwich={sandwich} galleryPath={path} isModal={false} />
+          ))}
+        </CardGrid>
+      ) : isGalleryLoading ? (
+        <Loading />
+      ) : galleryError ? (
+        <Panel>
+          <p>{galleryError}</p>
+          <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="button button-primary">
+            Try again
+          </button>
+        </Panel>
+      ) : (
+        <EmptyGallery isOwnMenu={galleryType === 'personal' && !childId} />
+      )}
+
       {sandwichIdFromQuery && (
         <SandwichModal
-          closeLink={galleryPath}
+          closeLink={path}
           cardIndex={Math.max(
             0,
             gallerySandwiches.findIndex(({ id }) => id === sandwichIdFromQuery),
           )}
         />
       )}
-    </>
+    </Page>
   );
 };
 

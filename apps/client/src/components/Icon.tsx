@@ -9,15 +9,16 @@ const ICON_PATHS = {
   next: 'M9 5l7 7-7 7',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   plus: 'M12 5v14M5 12h14',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3.6-3.6a4 4 0 0 0-5.7-5.7L12.5 6M14 10a4 4 0 0 0-5.7 0l-3.6 3.6a4 4 0 0 0 5.7 5.7l1.1-1.3',
   check: 'M5 13l4.5 4.5L19 7',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
 } as const;
 
-interface BuilderIconProps {
+interface IconProps {
   name: keyof typeof ICON_PATHS;
 }
 
-const BuilderIcon = ({ name }: BuilderIconProps): React.JSX.Element => (
+const Icon = ({ name }: IconProps): React.JSX.Element => (
   <svg
     className="size-5 flex-none"
     viewBox="0 0 24 24"
@@ -32,4 +33,4 @@ const BuilderIcon = ({ name }: BuilderIconProps): React.JSX.Element => (
   </svg>
 );
 
-export default BuilderIcon;
+export default Icon;
