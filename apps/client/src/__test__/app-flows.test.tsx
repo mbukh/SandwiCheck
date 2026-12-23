@@ -89,6 +89,21 @@ describe('links between the auth pages', () => {
   });
 });
 
+describe('a dialog that replaces another one', () => {
+  it('starts at its top', async () => {
+    await openPage('/login?returnTo=%2Fbest');
+    const login = await screen.findByRole('dialog', { name: 'Log in' });
+    login.scrollTop = 150;
+    fireEvent.scroll(login);
+
+    fireEvent.click(within(login).getByRole('link', { name: 'Sign up' }));
+
+    const signup = await screen.findByRole('dialog', { name: 'Sign up' });
+    await waitFor(() => expect(currentUrl()).toBe('/signup?returnTo=/best'));
+    expect(signup.scrollTop).toBe(0);
+  });
+});
+
 describe('private pages', () => {
   it('send a guest from the family page to login and back', async () => {
     await openPage('/family');
@@ -250,6 +265,22 @@ describe('gallery', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' });
 
     await waitFor(() => expect(document.title).toBe('Latest sandwiches | SandwiCheck'));
+  });
+
+  it('stays where it was scrolled to while a sandwich opens and closes', async () => {
+    await openPage('/latest');
+    const link = await screen.findByRole('link', { name: 'Open Turkey club' });
+    vi.mocked(globalThis.scrollTo).mockClear();
+    fireEvent.click(link);
+    await waitFor(() => expect(currentUrl()).toBe('/latest?sandwichId=s1'));
+    expect(await screen.findByRole('dialog', { name: 'Turkey club' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(currentUrl()).toBe('/latest'));
+    expect(globalThis.scrollTo).not.toHaveBeenCalled();
+
+    // Another page starts at its top.
+    fireEvent.click(screen.getByRole('link', { name: 'Best' }));
+    await waitFor(() => expect(globalThis.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 })));
   });
 
   it('does not call itself empty before the sandwiches arrive', async () => {

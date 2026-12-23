@@ -66,31 +66,31 @@
   --line: inset 0 0 0 2px rgb(230 18 125 / 25%);
 }
 
-html,
-body {
-  height: 100dvh;
-  overflow-x: hidden;
-}
-
 html {
+  /* Shows behind the scrollbar, where the picture does not reach. */
+  background: #f9be01;
   font-family:
     LidlFontPro,
     Trebuchet MS,
     Arial,
     sans-serif;
   scrollbar-color: rgb(255 255 255 / 60%) transparent;
-}
-
-/* The page scrolls inside the body. */
-body {
-  color: var(--color-white);
-  line-height: 1.5;
-  padding-bottom: var(--footerHeight);
   scrollbar-gutter: stable;
 }
 
-body:has(.modal, .mobile-menu.open) {
+html:has(.modal, .mobile-menu.open) {
+  /* As dark as the page behind the dialog. */
+  background: #4b3900;
   overflow: hidden;
+}
+
+/* Only the document scrolls: Safari sends keys and the wheel over fixed elements there, not to the body. */
+body {
+  color: var(--color-white);
+  line-height: 1.5;
+  min-height: 100dvh;
+  overflow-x: clip;
+  padding-bottom: var(--footerHeight);
 }
 
 body:before {
