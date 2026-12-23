@@ -5,6 +5,7 @@ import FieldDialog from '@/components/FieldDialog';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import type { User } from '@/types/domain';
 import { formatDiets, getDiets } from '@/utils/diet-utils';
+import { getInitials } from '@/utils/utils';
 
 interface UserCardProps {
   index: number;
@@ -40,7 +41,7 @@ const UserCard = ({ index, child, onLogin, onChangeEmail, onResendInvite }: User
             aria-label={`${child.name}'s menu`}
             className="press text-shadow-5 grid aspect-square place-items-center rounded-full text-6xl font-bold select-none md:text-7xl"
           >
-            {child.name?.charAt(0).toUpperCase()}
+            {getInitials(child.name)}
           </Link>
         </div>
 
