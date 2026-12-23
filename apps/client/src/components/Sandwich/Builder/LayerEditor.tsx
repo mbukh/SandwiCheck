@@ -2,10 +2,12 @@ import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, use
 import { isBreadType, PORTION } from '@sandwicheck/shared';
 import Icon from '@/components/Icon';
 import { DEFAULT_PORTION } from '@/constants/ingredients-constants';
+import { useIngredientsGlobalContext } from '@/context/IngredientsGlobalContext';
 import { useSandwichContext } from '@/context/SandwichContext';
 import useKeyboardInset from '@/hooks/use-keyboard-inset';
 import type { SandwichLayer } from '@/types/domain';
 import { FILLING_TYPES, getPickerOptions, type PickerOptions, searchIngredients } from '@/utils/builder-utils';
+import { doesFitDiets, formatDiets } from '@/utils/diet-utils';
 import { generateIngredientImageSrc } from '@/utils/ingredients-utils';
 
 const PORTIONS = [PORTION.half, PORTION.full, PORTION.double];
@@ -66,6 +68,7 @@ const LayerEditorForm = ({ layer, index }: OpenLayer): React.JSX.Element => {
     confirmEdit,
     cancelEdit,
   } = useSandwichContext();
+  const { ingredientsRawList, diets } = useIngredientsGlobalContext();
   const optionName = useId();
   const trayRef = useRef<HTMLDivElement>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
@@ -88,6 +91,28 @@ const LayerEditorForm = ({ layer, index }: OpenLayer): React.JSX.Element => {
         query,
       )
     : getOptions(layer.type).options;
+
+  const getNote = (): string | null => {
+    if (isKosherLimited) {
+      return 'Meat and dairy don’t mix: some options are hidden.';
+    }
+    if (!doesFitDiets(layer, diets)) {
+      return `${layer.name} doesn’t fit your diet.`;
+    }
+    return diets.length > 0 ? `Only options for your diet: ${formatDiets(diets)}.` : null;
+  };
+  const note = getNote();
+
+  const getSearchResult = (text: string): string => {
+    if (options.length > 0) {
+      return `${options.length} found`;
+    }
+    const [outsideDiet] = searchIngredients(
+      ingredientsRawList.filter((item) => isBreadType(item.type) === isBread && !doesFitDiets(item, diets)),
+      text,
+    );
+    return outsideDiet ? `${outsideDiet.name} doesn’t fit your diet` : `Nothing found for “${text.trim()}”`;
+  };
 
   const search = (text: string): void => {
     setQuery(text);
@@ -208,13 +233,11 @@ const LayerEditorForm = ({ layer, index }: OpenLayer): React.JSX.Element => {
         ))}
         {isSearching && (
           <p role="status" className={options.length > 0 ? 'sr-only' : 'builder-no-match'}>
-            {options.length > 0 ? `${options.length} found` : `Nothing found for “${query.trim()}”`}
+            {getSearchResult(query)}
           </p>
         )}
       </div>
-      {isKosherLimited && (
-        <p className="builder-note text-center text-xs">Meat and dairy don’t mix: some options are hidden.</p>
-      )}
+      {note && <p className="builder-note truncate text-center text-xs">{note}</p>}
 
       {!isBread && (
         <div className="flex gap-2">

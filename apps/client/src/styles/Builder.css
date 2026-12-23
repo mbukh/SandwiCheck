@@ -473,20 +473,21 @@ div > .builder-choices {
 /* Phones: the panel is a sheet at the bottom. */
 @media (max-width: 639px) {
   .builder {
-    --panel-height: 19rem;
+    --controls-height: 19rem;
+    --panel-height: calc(var(--controls-height) + var(--note-height, 0rem));
     --panel-width: 0rem;
   }
 
   .builder[data-bread='true'] {
-    --panel-height: 12.5rem;
+    --controls-height: 12.5rem;
   }
 
   .builder[data-bread='true']:has(.builder-search) {
-    --panel-height: 15.625rem;
+    --controls-height: 15.625rem;
   }
 
   .builder:has(.builder-note) {
-    --panel-height: 20.75rem;
+    --note-height: 1.75rem;
   }
 
   .builder[data-editing='true'] {

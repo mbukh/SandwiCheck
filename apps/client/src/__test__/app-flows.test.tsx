@@ -19,7 +19,7 @@ const parent = {
 };
 
 /** API answers by path; a test replaces the ones it cares about. */
-let answers: Record<string, () => unknown>;
+let answers: Record<string, (url: URL) => unknown>;
 
 const json = (status: number, body: object): Response =>
   Response.json(body, { status, headers: { 'content-type': 'application/json' } });
@@ -53,9 +53,10 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
-      const path = new URL(url, 'http://api.test').pathname.replace(/\/$/, '');
+      const address = new URL(url, 'http://api.test');
+      const path = address.pathname.replace(/\/$/, '');
       const answer = Object.entries(answers).find(([key]) => path.endsWith(key))?.[1];
-      return answer ? answer() : json(404, { success: false, error: { status: 404, message: 'Not found' } });
+      return answer ? answer(address) : json(404, { success: false, error: { status: 404, message: 'Not found' } });
     }),
   );
   vi.stubGlobal('scrollTo', vi.fn());
@@ -259,6 +260,64 @@ describe('gallery', () => {
     await waitFor(() => expect(answer).toBeDefined());
     await act(async () => answer(json(200, { success: true, data: [] })));
     expect(await screen.findByText('This menu is empty.')).toBeInTheDocument();
+  });
+});
+
+describe('gallery of a user with a diet', () => {
+  const veganSandwich = { ...sandwich, id: 's2', name: 'Garden wrap', dietaryPreferences: ['vegetarian', 'vegan'] };
+  /** Diets of each request for sandwiches, in order. */
+  let asked: string[];
+
+  beforeEach(() => {
+    asked = [];
+    answers['/sandwiches'] = (url) => {
+      const diets = url.searchParams.get('dietaryPreferences') ?? '';
+      asked.push(diets);
+      return json(200, { success: true, data: diets ? [veganSandwich] : [sandwich, veganSandwich] });
+    };
+    logInAs({ ...parent, dietaryPreferences: ['vegan', 'vegetarian', 'fish'] });
+  });
+
+  it('shows what fits the diet, says so, and shows the rest on demand', async () => {
+    await openPage('/latest');
+    expect(await screen.findByText('For your diet: Vegan')).toBeInTheDocument();
+    expect(await screen.findByText('Garden wrap')).toBeInTheDocument();
+    expect(screen.queryByText('Turkey club')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(await screen.findByText('Turkey club')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Only my diet' }));
+    await waitFor(() => expect(screen.queryByText('Turkey club')).not.toBeInTheDocument());
+    expect(asked).toEqual(['vegetarian,vegan', '', 'vegetarian,vegan']);
+  });
+
+  it('never leaves other sandwiches under the name of the diet', async () => {
+    await openPage('/latest');
+    fireEvent.click(await screen.findByRole('button', { name: 'Show all' }));
+    expect(await screen.findByText('Turkey club')).toBeInTheDocument();
+
+    answers['/sandwiches'] = () => json(500, { success: false, error: { status: 500, message: 'Not loaded' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Only my diet' }));
+
+    expect(await screen.findByText('Not loaded')).toBeInTheDocument();
+    expect(screen.queryByText('Turkey club')).not.toBeInTheDocument();
+  });
+
+  it('says that nothing fits the diet instead of calling the gallery empty', async () => {
+    answers['/sandwiches'] = () => json(200, { success: true, data: [] });
+    await openPage('/best');
+
+    expect(await screen.findByText('No sandwich here fits your diet yet.')).toBeInTheDocument();
+    expect(screen.queryByText('This menu is empty.')).not.toBeInTheDocument();
+  });
+
+  it('leaves the own menu whole', async () => {
+    answers['/users/u1'] = () => json(200, { success: true, data: { ...parent, sandwiches: [sandwich] } });
+    await openPage('/menu');
+
+    expect(await screen.findByText('Turkey club')).toBeInTheDocument();
+    expect(screen.queryByText(/For your diet/)).not.toBeInTheDocument();
   });
 });
 

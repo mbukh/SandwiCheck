@@ -15,6 +15,7 @@ import type { Ingredient } from '@/types/domain';
 const mocks = vi.hoisted(() => ({
   user: { firstName: 'Dana', dietaryPreferences: [] as string[] },
   catalog: {},
+  outsideDiet: [] as object[],
   forceFetchIngredients: vi.fn(),
   setCurrentUser: vi.fn(),
 }));
@@ -30,6 +31,8 @@ vi.mock('@/context/AuthGlobalContext', () => ({
 vi.mock('@/context/IngredientsGlobalContext', () => ({
   useIngredientsGlobalContext: () => ({
     ingredients: mocks.catalog,
+    ingredientsRawList: [...Object.values(mocks.catalog).flat(), ...mocks.outsideDiet],
+    diets: mocks.user.dietaryPreferences,
     areIngredientsReady: true,
     forceFetchIngredients: mocks.forceFetchIngredients,
   }),
@@ -95,10 +98,12 @@ const getCachedLayers = (): string[] | undefined => readSandwichFromCache()?.ing
 describe('SandwichBuilder', () => {
   beforeEach(() => {
     mocks.user.dietaryPreferences = [];
+    mocks.outsideDiet = [];
   });
 
   afterEach(() => {
     localStorage.clear();
+    vi.restoreAllMocks();
   });
 
   it('starts an empty sandwich with bread only, which cannot be saved yet', () => {
@@ -344,6 +349,34 @@ describe('SandwichBuilder', () => {
     expect(screen.getByText(/meat and dairy don’t mix/i)).toBeInTheDocument();
   });
 
+  it('says that the options follow the diet, and which layer does not', () => {
+    const { vegan } = DIETARY_PREFERENCE;
+    mocks.user.dietaryPreferences = [vegan];
+    renderBuilder(rye, beef, ingredient('Tomatoes', TYPE.toppings, [vegan]));
+
+    click(/^Edit Tomatoes/);
+    expect(screen.getByText('Only options for your diet: Vegan.')).toBeInTheDocument();
+
+    click(/^Edit Beef/);
+    expect(screen.getByText('Beef doesn’t fit your diet.')).toBeInTheDocument();
+    click('Done');
+    expect(getLayers()).toEqual(['Rye', 'Beef', 'Tomatoes']);
+  });
+
+  it('never makes a random sandwich of bread only', () => {
+    const { protein, cheese } = mocks.catalog as Record<string, Ingredient[]>;
+    // What a vegan is offered: no protein and no cheese.
+    Object.assign(mocks.catalog, { protein: [], cheese: [] });
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    renderBuilder(rye);
+
+    click('Random');
+    const layers = getLayers();
+    Object.assign(mocks.catalog, { protein, cheese });
+
+    expect(layers).toEqual(['Wrap', 'Mustard']);
+  });
+
   it('opens the save dialog, but not while a layer is open', () => {
     renderBuilder(rye, beef);
 
@@ -442,6 +475,19 @@ describe('SandwichBuilder', () => {
 
       expect(getFound()).toEqual([]);
       expect(screen.getByText(/meat and dairy don’t mix/i)).toBeInTheDocument();
+    });
+
+    it('says when the diet is why an ingredient is missing', () => {
+      mocks.user.dietaryPreferences = [DIETARY_PREFERENCE.halal];
+      mocks.outsideDiet = [ingredient('Bacon', TYPE.protein)];
+      renderBuilder(rye, tofu);
+      click(/^Edit Tofu/);
+      openSearch();
+
+      search('baco');
+      expect(screen.getByRole('status')).toHaveTextContent('Bacon doesn’t fit your diet');
+      search('pizza');
+      expect(screen.getByRole('status')).toHaveTextContent('Nothing found for “pizza”');
     });
 
     it('closes on the first Escape and drops the edit on the second', () => {

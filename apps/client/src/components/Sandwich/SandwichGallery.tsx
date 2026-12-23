@@ -10,6 +10,7 @@ import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useIngredientsGlobalContext } from '@/context/IngredientsGlobalContext';
 import useGallery from '@/hooks/use-gallery';
+import { formatDiets } from '@/utils/diet-utils';
 import EmptyGallery from './EmptyGallery';
 import SandwichModal from './SandwichModal';
 
@@ -26,7 +27,7 @@ interface SandwichGalleryProps {
 
 const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): React.JSX.Element | null => {
   const { currentUser, isCurrentUserReady } = useAuthGlobalContext();
-  const { areIngredientsReady } = useIngredientsGlobalContext();
+  const { areIngredientsReady, diets } = useIngredientsGlobalContext();
   const {
     gallerySandwiches,
     setGallerySandwiches,
@@ -37,6 +38,7 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
   } = useGallery();
   // Bumping this re-runs the data-fetching effect (the Retry button after a load failure).
   const [reloadKey, setReloadKey] = useState(0);
+  const [isDietIgnored, setIsDietIgnored] = useState(false);
   const matchRoute = useMatchRoute();
   const familyRouteMatch = matchRoute({ to: ROUTE_PATHS.FAMILY_CHILD });
   const childId = familyRouteMatch && familyRouteMatch.childId;
@@ -68,11 +70,17 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
    * object: refreshSession hands back a new object identity on every call, which otherwise refetched
    * the gallery on every auth tick.
    */
-  const {
-    id: currentUserId,
-    children: currentUserChildren,
-    dietaryPreferences: currentUserDietaryPreferences,
-  } = currentUser;
+  const { id: currentUserId, children: currentUserChildren } = currentUser;
+
+  // A menu that belongs to someone shows everything in it.
+  const isPublicGallery = !childId && galleryType !== 'personal';
+  const isFilteredByDiet = isPublicGallery && diets.length > 0 && !isDietIgnored;
+  const shownDiets = isFilteredByDiet ? diets.join(',') : '';
+
+  // Sandwiches picked for other diets must not stay while the new ones load, or fail to.
+  useEffect(() => {
+    setGallerySandwiches([]);
+  }, [shownDiets, setGallerySandwiches]);
 
   // Data fetching - use useEffect for async operations
   useEffect(() => {
@@ -90,7 +98,7 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
       return;
     }
 
-    const dietaryPreferences = currentUserDietaryPreferences || [];
+    const dietaryPreferences = isDietIgnored ? [] : diets;
 
     void (async () => {
       if (childId) {
@@ -113,11 +121,12 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
     childId,
     currentUserId,
     currentUserChildren,
-    currentUserDietaryPreferences,
+    diets,
     fetchSandwiches,
     fetchUserSandwiches,
     galleryType,
     isCurrentUserReady,
+    isDietIgnored,
     reloadKey,
   ]);
 
@@ -152,7 +161,7 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
           </Link>
         </div>
       )}
-      {!childId && galleryType !== 'personal' && (
+      {isPublicGallery && (
         <nav aria-label="Order" className="text-shadow-10 -mt-4 flex justify-center gap-8 text-sm font-bold uppercase">
           <Link to={ROUTE_PATHS.LATEST} className="nav-link">
             Latest
@@ -161,6 +170,16 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
             Best
           </Link>
         </nav>
+      )}
+      {isPublicGallery && diets.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+          <p className="text-shadow-10 text-sm font-bold">
+            {isFilteredByDiet ? `For your diet: ${formatDiets(diets)}` : 'For every diet'}
+          </p>
+          <button type="button" className="button" onClick={() => setIsDietIgnored(isFilteredByDiet)}>
+            {isFilteredByDiet ? 'Show all' : 'Only my diet'}
+          </button>
+        </div>
       )}
 
       {gallerySandwiches.length > 0 ? (
@@ -179,7 +198,7 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
           </button>
         </Panel>
       ) : (
-        <EmptyGallery isOwnMenu={galleryType === 'personal' && !childId} />
+        <EmptyGallery isOwnMenu={galleryType === 'personal' && !childId} isFilteredByDiet={isFilteredByDiet} />
       )}
 
       {sandwichIdFromQuery && (
