@@ -19,7 +19,7 @@ const SandwichIngredientsList = ({
     <div className="thumb__ingredients text-shadow-5 flex text-left md:flex-col md:justify-center">
       <div>
         <h5 className="mb-4 ml-4 text-sm uppercase sm:text-base">Ingredients:</h5>
-        <ul className="text-sm sm:text-base">
+        <ul className="ml-6 list-disc space-y-3 text-sm sm:text-base">
           {hydratedSandwich.ingredients.map((ingredient, index) => (
             // The same ingredient can be used in more than one layer.
             <li key={index}>
@@ -42,7 +42,7 @@ const SandwichIngredientsList = ({
         {sandwich.dietaryPreferences && sandwich.dietaryPreferences.length > 0 && (
           <div className="my-5">
             <h5 className="mb-4 ml-4 text-sm uppercase sm:text-base">Dietary preferences:</h5>
-            <ul className="text-sm sm:text-base">
+            <ul className="ml-6 list-disc space-y-3 text-sm sm:text-base">
               {sandwich.dietaryPreferences.map((value) => (
                 <li key={value}>{capitalizeFirst(value)}</li>
               ))}

@@ -19,7 +19,12 @@ const Header = (): React.JSX.Element => {
   };
 
   return (
-    <header className={sandwichId ? 'hidden' : ''}>
+    <header
+      className={sandwichId ? 'hidden' : ''}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') setIsMobileMenuOpen(false);
+      }}
+    >
       <ActingBanner />
       <MobileMenu
         isMobileMenuOpen={isMobileMenuOpen}
@@ -30,31 +35,37 @@ const Header = (): React.JSX.Element => {
 
       <div className="navbar">
         <nav className="nav-container flex items-center justify-between px-5 md:px-12 xl:px-20">
-          <div className="nav-start flex w-2/5 justify-start">
-            <HamburgerMenu mobileMenuToggler={toggleMobileMenuHandler} isMobileMenuOpen={isMobileMenuOpen} />
+          <div className="flex w-2/5 justify-start">
+            <div className="lg:hidden">
+              <HamburgerMenu mobileMenuToggler={toggleMobileMenuHandler} isMobileMenuOpen={isMobileMenuOpen} />
+            </div>
 
-            <div className="desktop-only text-shadow-10 uppercase lg:inline-block xl:text-lg">
-              <Link to={ROUTE_PATHS.CREATE} className="mr-6 font-bold xl:mr-10" activeProps={{ className: 'active' }}>
+            <div className="text-shadow-10 hidden uppercase lg:block xl:text-lg">
+              <Link
+                to={ROUTE_PATHS.CREATE}
+                className="nav-link mr-6 font-bold xl:mr-10"
+                activeProps={{ className: 'active' }}
+              >
                 Build a sandwich
               </Link>
-              <Link to={ROUTE_PATHS.LATEST} className="mr-6 xl:mr-10" activeProps={{ className: 'active' }}>
+              <Link to={ROUTE_PATHS.LATEST} className="nav-link mr-6 xl:mr-10" activeProps={{ className: 'active' }}>
                 Gallery
               </Link>
             </div>
           </div>
 
-          <div className="nav-center flex">
-            <Link to={ROUTE_PATHS.LATEST} className="no-hover block size-full">
+          <div className="flex">
+            <Link to={ROUTE_PATHS.LATEST}>
               <div className="logo mx-auto">
                 {user?.name ? (
-                  <div className="text-sh-5 grid place-items-center text-xs sm:text-base">
+                  <div className="text-shadow-5 grid place-items-center text-xs sm:text-base">
                     Let us
                     <br /> inspire you,
                     <br />
                     {user.firstName}
                   </div>
                 ) : (
-                  <div className="text-sh-5 grid place-items-center text-xs sm:text-base">
+                  <div className="text-shadow-5 grid place-items-center text-xs sm:text-base">
                     Let us
                     <br /> inspire
                     <br /> you
@@ -64,20 +75,24 @@ const Header = (): React.JSX.Element => {
             </Link>
           </div>
 
-          <div className="nav-end flex w-2/5 justify-end">
-            <div className="desktop-only text-shadow-10 uppercase lg:inline-block xl:text-lg">
+          <div className="flex w-2/5 justify-end">
+            <div className="text-shadow-10 hidden uppercase lg:block xl:text-lg">
               {user.id ? (
                 <>
-                  <Link to={ROUTE_PATHS.MENU} className="mr-6 font-bold" activeProps={{ className: 'active' }}>
+                  <Link to={ROUTE_PATHS.MENU} className="nav-link mr-6 font-bold" activeProps={{ className: 'active' }}>
                     My menu
                   </Link>
                   {user.roles?.includes('parent') && (
-                    <Link to={ROUTE_PATHS.FAMILY} className="ml-6 xl:mx-10" activeProps={{ className: 'active' }}>
-                      My Family
+                    <Link
+                      to={ROUTE_PATHS.FAMILY}
+                      className="nav-link ml-6 xl:mx-10"
+                      activeProps={{ className: 'active' }}
+                    >
+                      My family
                     </Link>
                   )}
 
-                  <button type="button" onClick={() => logOut()} className="ml-6 cursor-pointer uppercase xl:ml-4">
+                  <button type="button" onClick={() => logOut()} className="nav-link ml-6 xl:ml-4">
                     Log out
                   </button>
                 </>
@@ -86,7 +101,7 @@ const Header = (): React.JSX.Element => {
                   <Link
                     to={ROUTE_PATHS.LOGIN}
                     search={returnToSearch}
-                    className="mr-6"
+                    className="nav-link mr-6"
                     activeProps={{ className: 'active' }}
                   >
                     Log in
@@ -94,10 +109,10 @@ const Header = (): React.JSX.Element => {
                   <Link
                     to={ROUTE_PATHS.SIGNUP}
                     search={returnToSearch}
-                    className="font-bold"
+                    className="nav-link font-bold"
                     activeProps={{ className: 'active' }}
                   >
-                    Signup
+                    Sign up
                   </Link>
                 </>
               )}

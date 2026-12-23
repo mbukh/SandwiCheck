@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useSearch } from '@tanstack/react-router';
 import Modal from '@/components/Modal/Modal';
+import Panel from '@/components/Panel';
 import SandwichCard from '@/components/Sandwich/Card/SandwichCard';
 import { useIngredientsGlobalContext } from '@/context/IngredientsGlobalContext';
 import { fetchSandwichById } from '@/services/api-sandwiches';
@@ -78,31 +79,20 @@ const SandwichModal = ({ closeLink, cardIndex = 0 }: SandwichModalProps): React.
 
   return (
     <Modal modalId="sandwich" label="Sandwich" isModalLoading={isModalLoading} closeLink={closeLink}>
-      <div className="text-white">
-        {loadError ? (
-          <div className="mx-auto flex max-w-xs flex-col items-center py-8 text-center sm:max-w-sm md:max-w-screen-md">
-            <h2 className="text-yellow mb-3 text-xl font-bold uppercase md:text-2xl">
-              {loadError.status === 404 ? 'Sandwich not found' : 'Something went wrong'}
-            </h2>
-            <p className="mb-6 max-w-md text-base leading-relaxed font-normal text-white">
-              {loadError.status === 404
-                ? "This sandwich doesn't exist or was removed."
-                : 'We could not load this sandwich. Please try again.'}
-            </p>
-            {loadError.status !== 404 && (
-              <button
-                type="button"
-                onClick={() => setReloadKey((key) => key + 1)}
-                className="box-shadow-10 inline-flex h-8 appearance-none items-center justify-center rounded-lg bg-magenta px-5 py-2 text-sm font-bold text-white uppercase transition-opacity hover:opacity-90 focus:outline-none md:h-12 md:px-6 md:py-3 md:text-base"
-              >
-                Try again
-              </button>
-            )}
-          </div>
-        ) : sandwich ? (
-          <SandwichCard index={cardIndex} sandwich={sandwich} galleryPath="" isModal={true} />
-        ) : null}
-      </div>
+      {loadError?.status === 404 ? (
+        <Panel icon="warning" title="Sandwich not found">
+          <p>This sandwich doesn&apos;t exist or was removed.</p>
+        </Panel>
+      ) : loadError ? (
+        <Panel icon="warning" title="Something went wrong">
+          <p>We could not load this sandwich. Please try again.</p>
+          <button type="button" className="button button-primary" onClick={() => setReloadKey((key) => key + 1)}>
+            Try again
+          </button>
+        </Panel>
+      ) : sandwich ? (
+        <SandwichCard index={cardIndex} sandwich={sandwich} galleryPath="" isModal={true} />
+      ) : null}
     </Modal>
   );
 };

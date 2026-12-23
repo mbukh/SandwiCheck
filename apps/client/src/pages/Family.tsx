@@ -3,6 +3,8 @@ import { Outlet, useLocation, useMatchRoute, useNavigate } from '@tanstack/react
 import { MAX_USER_NAME_LENGTH } from '@sandwicheck/shared';
 import Loading from '@/components/Loading';
 import Modal from '@/components/Modal/Modal';
+import Panel from '@/components/Panel';
+import TextField from '@/components/TextField';
 import UserCard from '@/components/UserCard';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
@@ -193,12 +195,7 @@ const Family = (): React.JSX.Element | null => {
           <p className="max-w-md text-center text-xs text-magenta/80 md:text-sm">
             Family management is restricted. Return to your parent account to manage family members.
           </p>
-          <button
-            type="button"
-            onClick={returnToParent}
-            disabled={isSwitching}
-            className="button box-shadow-10 rounded-lg border-2 border-magenta bg-white px-6 py-3 text-sm font-bold text-magenta uppercase transition-transform hover:scale-105 md:text-base"
-          >
+          <button type="button" onClick={returnToParent} disabled={isSwitching} className="button">
             {isSwitching ? 'Switching...' : 'Return to Parent Account'}
           </button>
         </div>
@@ -214,42 +211,23 @@ const Family = (): React.JSX.Element | null => {
         <div className="sandwich-gallery-title w-full px-5 py-4 md:px-12 md:py-5 xl:px-20">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div className="text-shadow-10 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                className="box-shadow-10 xl:box-shadow-20 inline-flex appearance-none items-center justify-center rounded-lg bg-magenta px-4 py-2 text-xs font-bold text-white uppercase transition-transform duration-200 hover:scale-105 focus:outline-none md:px-5 md:py-3 md:text-sm"
-                onClick={() => setIsAddChildOpen(true)}
-              >
+              <button type="button" className="button" onClick={() => setIsAddChildOpen(true)}>
                 <i className="icon icon-plus mr-2 h-4 w-4 md:h-5 md:w-5"></i>
                 Add child
               </button>
 
-              <button
-                type="button"
-                className="box-shadow-10 xl:box-shadow-20 inline-flex appearance-none items-center justify-center rounded-lg bg-magenta px-4 py-2 text-xs font-bold text-white uppercase transition-transform duration-200 hover:scale-105 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:px-5 md:py-3 md:text-sm"
-                onClick={handleGenerateInvite}
-                disabled={isGeneratingInvite}
-              >
+              <button type="button" className="button" onClick={handleGenerateInvite} disabled={isGeneratingInvite}>
                 <i className="icon icon-select-arrows mr-2 h-4 w-4 md:h-5 md:w-5"></i>
                 {inviteUrl ? 'New invite link' : 'Generate invite link'}
               </button>
 
               {inviteUrl && (
                 <>
-                  <button
-                    type="button"
-                    className="box-shadow-10 xl:box-shadow-20 inline-flex appearance-none items-center justify-center rounded-lg bg-magenta px-4 py-2 text-xs font-bold text-white uppercase transition-transform duration-200 hover:scale-105 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:px-5 md:py-3 md:text-sm"
-                    onClick={handleCopyInvite}
-                    disabled={isGeneratingInvite}
-                  >
+                  <button type="button" className="button" onClick={handleCopyInvite} disabled={isGeneratingInvite}>
                     <i className="icon icon-select-arrows mr-2 h-4 w-4 md:h-5 md:w-5"></i>
                     Copy link
                   </button>
-                  <button
-                    type="button"
-                    className="box-shadow-10 xl:box-shadow-20 inline-flex appearance-none items-center gap-2 rounded-lg bg-magenta px-4 py-2 text-xs font-bold text-white uppercase transition-transform duration-200 hover:scale-105 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:px-5 md:py-3 md:text-sm"
-                    onClick={handleSendInvite}
-                    disabled={isGeneratingInvite}
-                  >
+                  <button type="button" className="button" onClick={handleSendInvite} disabled={isGeneratingInvite}>
                     <span>Send link</span>
                     <i className="icon icon-whatsapp h-5 w-5 md:h-6 md:w-6"></i>
                   </button>
@@ -268,50 +246,39 @@ const Family = (): React.JSX.Element | null => {
               closeLink="stay"
               onClose={() => setIsAddChildOpen(false)}
             >
-              <div className="mx-auto w-full max-w-screen-sm px-4 md:max-w-3xl">
-                <form className="box-shadow-10 rounded-lg bg-white/95 p-4 md:p-6" onSubmit={handleCreateChild}>
-                  <h2 className="mb-4 text-center text-sm font-bold text-magenta uppercase md:text-base">
-                    Add a child
-                  </h2>
-                  <div className="mb-4">
-                    <label
-                      className="mb-2 block text-xs font-bold text-magenta uppercase md:text-sm"
-                      htmlFor="child-name"
-                    >
-                      Child name
-                    </label>
-                    <input
-                      id="child-name"
-                      type="text"
-                      className="box-shadow-10 xl:box-shadow-20 w-full appearance-none rounded-lg border-none bg-white px-4 py-2 text-sm text-magenta placeholder-magenta/50 focus:outline-none md:px-6 md:py-3 md:text-base"
-                      placeholder="e.g. Jamie"
-                      value={newChildName}
-                      maxLength={MAX_USER_NAME_LENGTH}
-                      onChange={(event) => setNewChildName(event.target.value)}
-                      disabled={isCreatingChild}
-                      autoFocus
-                    />
-                  </div>
-                  {createError && <p className="mt-2 text-xs font-bold text-red-500">{createError}</p>}
-                  <div className="mt-4 flex justify-end gap-2">
+              <Panel title="Add a child">
+                <form className="grid gap-4" noValidate onSubmit={handleCreateChild}>
+                  <TextField
+                    label="Child name"
+                    name="name"
+                    autoCapitalize="words"
+                    autoComplete="off"
+                    value={newChildName}
+                    maxLength={MAX_USER_NAME_LENGTH}
+                    onChange={(event) => setNewChildName(event.target.value)}
+                    disabled={isCreatingChild}
+                    autoFocus
+                  />
+                  {createError && (
+                    <p role="alert" className="text-sm font-bold">
+                      {createError}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      className="box-shadow-10 inline-flex appearance-none items-center justify-center rounded-lg border border-magenta bg-white px-4 py-2 text-xs font-bold text-magenta uppercase focus:outline-none md:text-sm"
+                      className="button"
                       onClick={() => setIsAddChildOpen(false)}
                       disabled={isCreatingChild}
                     >
                       Cancel
                     </button>
-                    <button
-                      type="submit"
-                      className="box-shadow-10 xl:box-shadow-20 inline-flex appearance-none items-center justify-center rounded-lg bg-magenta px-6 py-2 text-xs font-bold text-white uppercase transition-transform duration-200 hover:scale-105 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:px-8 md:py-3 md:text-sm"
-                      disabled={isCreatingChild}
-                    >
+                    <button type="submit" className="button button-primary" disabled={isCreatingChild}>
                       {isCreatingChild ? 'Creating…' : 'Create child'}
                     </button>
                   </div>
                 </form>
-              </div>
+              </Panel>
             </Modal>
           )}
         </div>

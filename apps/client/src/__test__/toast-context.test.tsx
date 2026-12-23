@@ -28,7 +28,7 @@ describe('useToast', () => {
     expect(screen.getAllByText('Same message')).toHaveLength(2);
 
     // Dismiss the first toast; with collision-free keys only it is removed, the second survives.
-    const firstClose = screen.getAllByText('X')[0];
+    const firstClose = screen.getAllByRole('button', { name: 'Dismiss' })[0];
     if (!firstClose) throw new Error('expected a toast close button');
     fireEvent.click(firstClose);
     expect(screen.getAllByText('Same message')).toHaveLength(1);

@@ -107,7 +107,7 @@ const SandwichBuilder = (): React.JSX.Element => {
             </button>
             <button
               type="button"
-              className="builder-primary"
+              className="button-primary"
               onClick={() => void openSaveModal()}
               disabled={isBusy || !isSandwichReady}
             >

@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { formatDuration } from '@sandwicheck/shared';
+import FamilyConsent from '@/components/FamilyConsent';
+import Panel from '@/components/Panel';
+import ResendConfirmation from '@/components/ResendConfirmation';
+import TextField from '@/components/TextField';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useToast } from '@/context/ToastContext';
@@ -30,8 +33,7 @@ const Login = (): React.JSX.Element => {
 
   const [showResendConfirmation, setShowResendConfirmation] = useState(false);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const { resend, resending, cooldownRemainingMs, emailSentSuccessfully, maxResendsReached, reset } =
-    useResendConfirmation(showToast);
+  const confirmation = useResendConfirmation(showToast);
 
   // Redirect authenticated users away from login page
   useEffect(() => {
@@ -64,161 +66,73 @@ const Login = (): React.JSX.Element => {
     setPreviousNeedsConfirmation(loginNeedsEmailConfirmation);
     setShowResendConfirmation(loginNeedsEmailConfirmation);
     if (loginNeedsEmailConfirmation) {
-      reset();
+      confirmation.reset();
     }
   }
 
+  const submitLogin = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    setIsLoggingIn(true);
+    try {
+      await LoginHandler(event, returnTo);
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
   return (
-    <div className="login mx-auto max-w-3xl text-center text-white">
-      <h1 className="mb-3 text-2xl font-bold text-magenta uppercase md:mb-5 md:text-4xl xl:text-5xl">
-        Sandwich creativity with SandwiCheck!
-      </h1>
-      <h4 className="text-base md:text-xl xl:text-3xl">Create and share your own delicious creations!</h4>
+    <Panel title="Sandwich creativity with SandwiCheck!">
+      <p>Create and share your own delicious creations!</p>
 
-      {parentId && (
-        <>
-          <div className="py-2 text-base text-magenta md:text-xl xl:text-3xl">
-            You are about to be added as a <strong className="text-yellow">dependent in another user's account,</strong>{' '}
-            which means that your information will become visible to those who have shared this link with you.
-          </div>
-        </>
-      )}
+      <form className="grid gap-4" noValidate onSubmit={submitLogin}>
+        <TextField
+          label="E-mail address"
+          name="email"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <TextField
+          label="Password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        <Link to={ROUTE_PATHS.FORGOT_PASSWORD} search={returnToSearch} className="justify-self-end text-sm underline">
+          Forgot password?
+        </Link>
 
-      <form
-        className="needs-validation mt-15 text-left text-sm md:mt-20 md:px-5 xl:mt-24"
-        noValidate
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setIsLoggingIn(true);
-          try {
-            await LoginHandler(e, returnTo);
-          } finally {
-            setIsLoggingIn(false);
-          }
-        }}
-      >
-        <div className="mb-4 md:mb-6">
-          <label htmlFor="login-email" className="sr-only">
-            Email address
-          </label>
-          <input
-            id="login-email"
-            className="box-shadow-10 xl:box-shadow-20 w-full appearance-none rounded-lg bg-white px-4 py-2 text-base text-magenta focus:outline-none md:px-6 xl:px-8 xl:py-3 xl:text-xl"
-            name="email"
-            type="email"
-            autoComplete="email"
-            inputMode="email"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck="false"
-            placeholder="E-mail address"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            aria-required="true"
+        {parentId && <FamilyConsent checked={linkConsent} onChange={setLinkConsent} />}
+
+        {showResendConfirmation && (
+          <ResendConfirmation
+            email={email}
+            question="Need to resend the confirmation email?"
+            confirmation={confirmation}
           />
-        </div>
-
-        <div className="mb-4 md:mb-6">
-          <label htmlFor="login-password" className="sr-only">
-            Password
-          </label>
-          <input
-            id="login-password"
-            className="box-shadow-10 xl:box-shadow-20 w-full appearance-none rounded-lg bg-white px-4 py-2 text-base text-magenta focus:outline-none md:px-6 xl:px-8 xl:py-3 xl:text-xl"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck="false"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            aria-required="true"
-          />
-        </div>
-
-        <div className="mb-2 text-right md:mb-4">
-          <Link to={ROUTE_PATHS.FORGOT_PASSWORD} search={returnToSearch} className="text-sm underline md:text-base">
-            Forgot Password?
-          </Link>
-        </div>
-
-        {parentId ? (
-          <div className="custom-control custom-checkbox mb-4 md:mb-6">
-            <input
-              className="custom-control-input"
-              id="termsCheckbox"
-              type="checkbox"
-              name="tc_agreed"
-              checked={linkConsent}
-              onChange={(e) => setLinkConsent(e.target.checked)}
-              required
-            />
-            <label className="custom-control-label" htmlFor="termsCheckbox">
-              <span>
-                I agree to be added
-                <span className="text-magenta"> as a dependent</span> in another user's account.
-              </span>
-            </label>
-          </div>
-        ) : (
-          <div className="custom-control custom-checkbox mb-2 md:mb-5"></div>
         )}
 
-        {emailSentSuccessfully ? (
-          <div className="mb-4 text-center md:mb-6">
-            <p className="text-yellow text-base font-semibold md:text-xl">
-              Please check your email to confirm your account.
-            </p>
-          </div>
-        ) : showResendConfirmation && !maxResendsReached ? (
-          <div className="mb-4 text-center md:mb-6">
-            <p className="mb-2 text-base md:text-xl">Need to resend the confirmation email?</p>
-            {cooldownRemainingMs !== null && cooldownRemainingMs > 0 ? (
-              <div className="mb-2">
-                <p className="text-yellow text-base font-semibold md:text-lg">
-                  Please wait {formatDuration(cooldownRemainingMs)} before requesting another confirmation email.
-                </p>
-              </div>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => resend(email)}
-              disabled={resending || (cooldownRemainingMs !== null && cooldownRemainingMs > 0)}
-              className="box-shadow-10 bg-yellow xl:box-shadow-20 inline-flex h-8 appearance-none items-center justify-center rounded-lg px-4 py-2 text-sm font-bold text-magenta uppercase focus:outline-none disabled:opacity-50 md:h-10 md:px-6 md:text-base xl:h-12 xl:text-lg"
-            >
-              {resending ? 'Sending...' : 'Resend Confirmation Email'}
-            </button>
-          </div>
-        ) : null}
-
-        <button
-          type="submit"
-          disabled={isLoggingIn}
-          className="box-shadow-10 xl:box-shadow-20 inline-flex h-8 w-full appearance-none items-center justify-center rounded-lg bg-magenta px-5 py-2 text-sm font-bold text-white uppercase focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:h-12 md:px-6 md:py-3 md:text-base xl:h-14 xl:px-8 xl:text-xl"
-        >
-          <span>{isLoggingIn ? 'Logging in...' : 'Log in'}</span>
+        <button type="submit" className="button button-primary" disabled={isLoggingIn}>
+          {isLoggingIn ? 'Logging in...' : 'Log in'}
         </button>
       </form>
 
-      <br />
-
-      <div className="mb-4 flex w-full items-center justify-center md:mb-6">
-        Don't have an account?
+      <p className="text-sm">
+        Don&apos;t have an account?{' '}
         {parentId ? (
-          <Link className="mx-2 underline" to={ROUTE_PATHS.SIGNUP_PARENT} params={{ parentId }} search={returnToSearch}>
+          <Link className="underline" to={ROUTE_PATHS.SIGNUP_PARENT} params={{ parentId }} search={returnToSearch}>
             Sign up
           </Link>
         ) : (
-          <Link className="mx-2 underline" to={ROUTE_PATHS.SIGNUP} search={returnToSearch}>
+          <Link className="underline" to={ROUTE_PATHS.SIGNUP} search={returnToSearch}>
             Sign up
           </Link>
         )}
-      </div>
-    </div>
+      </p>
+    </Panel>
   );
 };
 
