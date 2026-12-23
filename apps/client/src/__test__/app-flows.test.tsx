@@ -104,6 +104,44 @@ describe('a dialog that replaces another one', () => {
   });
 });
 
+describe('the page behind', () => {
+  const isLocked = (): boolean => document.documentElement.classList.contains('scroll-locked');
+
+  it('scrolls again once a saved dialog closes', async () => {
+    logInAs(parent);
+    answers['/users/c1'] = () => json(200, { success: true, data: { ...parent.children[0], dietaryPreferences: [] } });
+    await openPage('/family');
+    expect(isLocked()).toBe(false);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Set diet' }));
+    expect(isLocked()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Diet saved.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(isLocked()).toBe(false);
+  });
+
+  it('stays still from the menu to a dialog, and between two dialogs', async () => {
+    await openPage('/latest');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(isLocked()).toBe(true);
+
+    const menu = document.querySelector<HTMLElement>('.mobile-menu');
+    if (!menu) throw new Error('expected the menu');
+    fireEvent.click(within(menu).getByText('Log in'));
+    const login = await screen.findByRole('dialog', { name: /log in/i });
+    expect(isLocked()).toBe(true);
+
+    fireEvent.click(within(login).getByRole('link', { name: /sign up/i }));
+    const signup = await screen.findByRole('dialog', { name: /sign up/i });
+    expect(isLocked()).toBe(true);
+
+    fireEvent.click(within(signup).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(isLocked()).toBe(false));
+  });
+});
+
 describe('private pages', () => {
   it('send a guest from the family page to login and back', async () => {
     await openPage('/family');

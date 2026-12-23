@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import useReturnTo from '@/hooks/use-return-to';
+import useScrollLock from '@/hooks/use-scroll-lock';
 import type { CurrentUser } from '@/types/domain';
 import ActingBanner from './ActingBanner';
 
@@ -20,6 +21,7 @@ const MobileMenu = ({
   isBestGallery,
 }: MobileMenuProps): React.JSX.Element => {
   const { returnToSearch } = useReturnTo();
+  useScrollLock(isMobileMenuOpen);
 
   return (
     <div
