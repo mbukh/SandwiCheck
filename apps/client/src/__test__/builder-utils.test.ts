@@ -1,6 +1,12 @@
 import { type IngredientType, MAX_INGREDIENTS_COUNT, PORTION, PRODUCT, TYPE } from '@sandwicheck/shared';
 import type { Ingredient, SandwichLayer } from '@/types/domain';
-import { getPickerOptions, moveLayer, replaceIngredient, suggestNextLayer } from '@/utils/builder-utils';
+import {
+  getPickerOptions,
+  moveLayer,
+  replaceIngredient,
+  searchIngredients,
+  suggestNextLayer,
+} from '@/utils/builder-utils';
 
 const ingredient = (
   id: string,
@@ -111,5 +117,22 @@ describe('suggestNextLayer', () => {
     const fillings = Array.from({ length: MAX_INGREDIENTS_COUNT - 1 }, (_, index) => layer(pickles, `layer-${index}`));
 
     expect(suggestNextLayer({ catalog, layers: [layer(rye), ...fillings], hasToBeKosher: false })).toBeNull();
+  });
+});
+
+describe('searchIngredients', () => {
+  const jalapenos = ingredient('Jalapeños', TYPE.toppings);
+  const feta = ingredient('Feta', TYPE.cheese);
+  const honeyMustard = ingredient('Honey Mustard', TYPE.condiments);
+  const creamCheese = ingredient('Cream Cheese', TYPE.condiments);
+  const all = [jalapenos, feta, honeyMustard, creamCheese];
+
+  it.each([
+    ['jalapeno', [jalapenos]],
+    ['MUST hon', [honeyMustard]],
+    ['cheese', [creamCheese, feta]],
+    ['honey feta', []],
+  ])('finds "%s" by name first, then by category, in any order of words', (query, expected) => {
+    expect(searchIngredients(all, query)).toEqual(expected);
   });
 });
