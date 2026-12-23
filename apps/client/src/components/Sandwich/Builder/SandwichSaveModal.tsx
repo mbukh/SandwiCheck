@@ -295,7 +295,7 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
                 </label>
                 <textarea
                   id="sandwich-comment"
-                  className="block w-full px-4 py-2 text-base"
+                  className="field"
                   name="comment"
                   placeholder={
                     isCommentExpanded ? 'Share your thoughts about this sandwich...' : 'Click to add a comment...'
@@ -348,7 +348,7 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
                   <button
                     type="button"
                     onClick={currentUser.id ? onSubmitSandwich : onGuestUserSubmit}
-                    className="builder-primary"
+                    className="button-primary"
                     disabled={sandwich.ingredients.length < 2}
                   >
                     Save sandwich

@@ -21,40 +21,38 @@ const MobileMenu = ({
 
   return (
     <div
-      className={`mobile-menu fade fixed inset-0 z-9998 flex h-full w-full justify-center ${isMobileMenuOpen ? 'open' : 'close'}`}
+      className={`mobile-menu fixed inset-0 z-40 flex justify-center ${isMobileMenuOpen ? 'open' : ''}`}
+      onClick={toggleMobileMenuHandler}
     >
       <ActingBanner className="absolute top-0 left-0" />
-      <nav
-        className="navbar flex flex-col items-center justify-center text-xl font-bold uppercase"
-        onClick={toggleMobileMenuHandler}
-      >
-        <Link to={ROUTE_PATHS.CREATE} activeProps={{ className: 'active' }}>
+      <nav className="flex flex-col items-center justify-center text-xl font-bold uppercase">
+        <Link to={ROUTE_PATHS.CREATE} className="nav-link" activeProps={{ className: 'active' }}>
           Build a sandwich
         </Link>
-        <Link to={ROUTE_PATHS.LATEST} activeProps={{ className: 'active' }}>
+        <Link to={ROUTE_PATHS.LATEST} className="nav-link" activeProps={{ className: 'active' }}>
           Gallery
         </Link>
         {user.id ? (
           <>
-            <Link to={ROUTE_PATHS.MENU} activeProps={{ className: 'active' }}>
+            <Link to={ROUTE_PATHS.MENU} className="nav-link" activeProps={{ className: 'active' }}>
               My menu
             </Link>
             {user.roles?.includes('parent') && (
-              <Link to={ROUTE_PATHS.FAMILY} activeProps={{ className: 'active' }}>
+              <Link to={ROUTE_PATHS.FAMILY} className="nav-link" activeProps={{ className: 'active' }}>
                 My family
               </Link>
             )}
-            <button type="button" onClick={() => onLogout()} className="cursor-pointer uppercase">
+            <button type="button" onClick={() => onLogout()} className="nav-link">
               Log out
             </button>
           </>
         ) : (
           <>
-            <Link to={ROUTE_PATHS.LOGIN} search={returnToSearch}>
+            <Link to={ROUTE_PATHS.LOGIN} className="nav-link" search={returnToSearch}>
               Log in
             </Link>
-            <Link to={ROUTE_PATHS.SIGNUP} search={returnToSearch}>
-              Signup
+            <Link to={ROUTE_PATHS.SIGNUP} className="nav-link" search={returnToSearch}>
+              Sign up
             </Link>
           </>
         )}

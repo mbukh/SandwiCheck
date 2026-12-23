@@ -171,7 +171,7 @@ const LayerEditorForm = ({ layer, index }: OpenLayer): React.JSX.Element => {
         <button type="button" onClick={cancelEdit}>
           {isAskingToKeep ? 'Discard' : 'Cancel'}
         </button>
-        <button type="button" className="builder-primary" onClick={confirmEdit}>
+        <button type="button" className="button-primary" onClick={confirmEdit}>
           <BuilderIcon name="check" />
           {doneLabel}
         </button>
@@ -193,7 +193,7 @@ const LayerEditor = (): React.JSX.Element | null => {
 
   return (
     shown && (
-      <section className="builder-editor" aria-label="Layer editor" inert={!activeLayer}>
+      <section className="panel builder-editor" aria-label="Layer editor" inert={!activeLayer}>
         <LayerEditorForm key={shown.layer.layerInstanceId} {...shown} />
       </section>
     )

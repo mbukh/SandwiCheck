@@ -95,7 +95,7 @@ const Modal = ({
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
-        className="tingle-modal tingle-modal--noOverlayClose tingle-modal--visible tingle-modal--overflow"
+        className="modal"
         // Only a press that starts on the backdrop closes: selecting text may end outside the field.
         onPointerDown={(event) => {
           isBackdropPressedRef.current = event.target === event.currentTarget;
@@ -106,22 +106,12 @@ const Modal = ({
           }
         }}
       >
-        <button type="button" className="tingle-modal__close -mx-2" onClick={close}>
-          <span className="tingle-modal__closeIcon">
-            <i className="icon icon-close"></i>
-          </span>
-          <span className="tingle-modal__closeLabel">Close</span>
-        </button>
+        <button type="button" className="modal__close" aria-label="Close" onClick={close} />
 
-        {isModalLoading ? (
-          <div className="flex flex-1 flex-col justify-center">
-            <Loading />
-          </div>
-        ) : (
-          <div className="tingle-modal-box w-full">
-            <div className="tingle-modal-box__content">{children}</div>
-          </div>
-        )}
+        {/* The key plays the opening animation again when the content arrives. */}
+        <div key={String(isModalLoading)} className="modal__box">
+          {isModalLoading ? <Loading /> : children}
+        </div>
       </div>
     </Portal>
   );

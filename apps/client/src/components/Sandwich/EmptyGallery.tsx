@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router';
 import { ROUTE_PATHS } from '@/constants/route-paths';
-import { BUTTON_BASE_CLASSES } from '@/constants/ui-constants';
 
 interface EmptyGalleryProps {
   galleryType: string;
@@ -12,7 +11,7 @@ const EmptyGallery = ({ galleryType, childId }: EmptyGalleryProps): React.JSX.El
     <div className="mx-auto flex flex-col justify-center">
       <div className="my-4 py-4 text-center">This menu is empty.</div>
       {galleryType === 'personal' && !childId && (
-        <Link className={`${BUTTON_BASE_CLASSES} bg-magenta text-white`} to={ROUTE_PATHS.CREATE}>
+        <Link className="button button-primary" to={ROUTE_PATHS.CREATE}>
           <svg
             className="mx-2"
             style={{ marginTop: '-3px' }}

@@ -164,21 +164,12 @@ const UserCard = ({
           </div>
 
           <div className="flex w-full flex-wrap justify-center gap-1">
-            <Link
-              to={ROUTE_PATHS.FAMILY_CHILD}
-              params={{ childId: user.id }}
-              className="button rounded bg-white px-2 py-1 text-xxs font-bold text-magenta uppercase shadow-sm transition-transform hover:scale-105 sm:text-xs"
-            >
+            <Link to={ROUTE_PATHS.FAMILY_CHILD} params={{ childId: user.id }} className="button">
               View Menu
             </Link>
 
             {canLoginAsChild && (
-              <button
-                type="button"
-                onClick={onLoginChild}
-                disabled={isLoginLoading}
-                className="button rounded bg-magenta px-2 py-1 text-xxs font-bold text-white uppercase shadow-sm transition-transform hover:scale-105 disabled:opacity-50 sm:text-xs"
-              >
+              <button type="button" onClick={onLoginChild} disabled={isLoginLoading} className="button">
                 {isLoginLoading ? '...' : 'Login as Child'}
               </button>
             )}
@@ -186,22 +177,13 @@ const UserCard = ({
 
           <div className="mt-1 flex w-full flex-wrap justify-center gap-1">
             {canManageEmail && (
-              <button
-                type="button"
-                onClick={() => setIsEmailFormOpen(true)}
-                className="button rounded border border-magenta bg-white px-2 py-1 text-xxs font-bold text-magenta uppercase shadow-sm transition-transform hover:scale-105 sm:text-xs"
-              >
+              <button type="button" onClick={() => setIsEmailFormOpen(true)} className="button">
                 {user.email ? 'Change Email' : 'Assign Email'}
               </button>
             )}
 
             {canResendInvite && (
-              <button
-                type="button"
-                onClick={onResendInvite}
-                disabled={isResendLoading}
-                className="button rounded bg-yellow-400 px-2 py-1 text-xxs font-bold text-black uppercase shadow-sm transition-transform hover:scale-105 disabled:opacity-50 sm:text-xs"
-              >
+              <button type="button" onClick={onResendInvite} disabled={isResendLoading} className="button">
                 {isResendLoading ? '...' : 'Resend Invite'}
               </button>
             )}
@@ -211,7 +193,7 @@ const UserCard = ({
         {/* Email Form Overlay */}
         {isEmailFormOpen && (
           <div
-            className={`box-shadow-10 fade-in-immediate absolute inset-0 z-10 flex flex-col items-center justify-center rounded-lg p-4 text-center card-bg-${bgIndex}`}
+            className={`box-shadow-10 absolute inset-0 z-10 flex flex-col items-center justify-center rounded-lg p-4 text-center card-bg-${bgIndex}`}
             style={{ backgroundColor: `var(--card-bg-${bgIndex})` }}
           >
             <h4 className="text-shadow-10 mb-3 text-sm font-bold text-white uppercase md:text-base">
@@ -228,7 +210,7 @@ const UserCard = ({
                 value={emailValue}
                 onChange={(e) => setEmailValue(e.target.value)}
                 placeholder="child@example.com"
-                className="box-shadow-5 mb-2 w-full rounded-lg border-2 border-magenta/30 bg-white p-2.5 text-sm text-magenta placeholder-magenta/40 focus:border-magenta focus:ring-2 focus:ring-magenta/20 focus:outline-none"
+                className="field"
                 autoFocus
                 disabled={isSubmittingEmail || isConvertLoading}
               />
@@ -242,7 +224,7 @@ const UserCard = ({
                     setIsEmailFormOpen(false);
                     setFormError('');
                   }}
-                  className="rounded-lg border-2 border-magenta px-4 py-2 text-xs font-bold text-magenta uppercase transition-colors hover:bg-magenta/5 disabled:opacity-50"
+                  className="button"
                   disabled={isSubmittingEmail || isConvertLoading}
                 >
                   Cancel
@@ -250,7 +232,7 @@ const UserCard = ({
                 <button
                   type="submit"
                   disabled={isSubmittingEmail || isConvertLoading}
-                  className="box-shadow-5 rounded-lg bg-magenta px-4 py-2 text-xs font-bold text-white uppercase transition-colors hover:bg-magenta/90 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="button button-primary"
                 >
                   {isSubmittingEmail || isConvertLoading ? 'Sending...' : user.email ? 'Update' : 'Send Invite'}
                 </button>

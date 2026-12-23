@@ -3,18 +3,18 @@ interface HamburgerMenuProps {
   isMobileMenuOpen: boolean;
 }
 
-const HamburgerMenu = ({ mobileMenuToggler, isMobileMenuOpen }: HamburgerMenuProps): React.JSX.Element => {
-  const openStatus = isMobileMenuOpen ? 'on' : 'off';
-  return (
-    <button
-      className={`hamburger btn-wrapper ${openStatus} mobile-only relative z-9999 h-8 w-10 focus:outline-none lg:hidden`}
-      onClick={mobileMenuToggler}
-    >
-      <div></div>
-      <div></div>
-      <div></div>
-    </button>
-  );
-};
+const HamburgerMenu = ({ mobileMenuToggler, isMobileMenuOpen }: HamburgerMenuProps): React.JSX.Element => (
+  <button
+    type="button"
+    className="btn-wrapper hamburger relative z-50"
+    aria-label="Menu"
+    aria-expanded={isMobileMenuOpen}
+    onClick={mobileMenuToggler}
+  >
+    <span />
+    <span />
+    <span />
+  </button>
+);
 
 export default HamburgerMenu;

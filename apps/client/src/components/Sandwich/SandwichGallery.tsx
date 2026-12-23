@@ -3,7 +3,6 @@ import { Link, useMatchRoute, useNavigate, useSearch } from '@tanstack/react-rou
 import Loading from '@/components/Loading';
 import SandwichCard from '@/components/Sandwich/Card/SandwichCard';
 import { ROUTE_PATHS } from '@/constants/route-paths';
-import { BUTTON_BASE_CLASSES } from '@/constants/ui-constants';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useIngredientsGlobalContext } from '@/context/IngredientsGlobalContext';
 import useGallery from '@/hooks/use-gallery';
@@ -164,10 +163,7 @@ const SandwichGallery = ({ children, galleryType = '' }: SandwichGalleryProps): 
       <div className="sandwich-gallery px-5 pt-4 pb-12 md:px-12 md:pt-6 md:pb-16 lg:pb-20 xl:px-20">
         <h1 className="text-shadow-10 pb-2 text-center text-lg uppercase md:pb-3">
           {childId && (
-            <Link
-              to={ROUTE_PATHS.FAMILY}
-              className="button mr-4 inline-block min-w-fit bg-magenta p-2 text-xs text-white md:my-4 md:text-sm"
-            >
+            <Link to={ROUTE_PATHS.FAMILY} className="button mr-4">
               Back
             </Link>
           )}
@@ -190,11 +186,7 @@ const SandwichGallery = ({ children, galleryType = '' }: SandwichGalleryProps): 
           ) : galleryError ? (
             <div className="mx-auto flex flex-col items-center justify-center py-8 text-center">
               <p className="my-4">{galleryError}</p>
-              <button
-                type="button"
-                onClick={() => setReloadKey((key) => key + 1)}
-                className={`${BUTTON_BASE_CLASSES} bg-magenta text-white`}
-              >
+              <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="button button-primary">
                 Try again
               </button>
             </div>

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const sandwich = { id: 's1', name: 'Turkey club', authorName: 'Moe', votesCount: 0, ingredients: [], image: 'a.png' };
 const rye = {
@@ -69,7 +69,7 @@ describe('links between the auth pages', () => {
   it('keep the page to return to', async () => {
     await openPage('/signup?returnTo=%2Fmenu');
 
-    fireEvent.click(await screen.findByRole('link', { name: 'Log In' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Log in' }));
 
     expect(await screen.findByLabelText('Password')).toBeInTheDocument();
     expect(currentUrl()).toBe('/login?returnTo=/menu');
