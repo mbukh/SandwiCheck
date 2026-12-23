@@ -78,7 +78,7 @@ html {
   scrollbar-gutter: stable;
 }
 
-html:has(.modal, .mobile-menu.open) {
+html.scroll-locked {
   /* As dark as the page behind the dialog. */
   background: #4b3900;
   overflow: hidden;

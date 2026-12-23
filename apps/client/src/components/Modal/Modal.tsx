@@ -5,6 +5,7 @@ import Portal from '@/components/Portal/Portal';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useModalContext } from '@/context/ModalContext';
 import usePageTitle from '@/hooks/use-page-title';
+import useScrollLock from '@/hooks/use-scroll-lock';
 
 interface ModalProps {
   children?: ReactNode;
@@ -36,6 +37,7 @@ const Modal = ({
   const navigate = useNavigate();
   const { registerModal, unregisterModal } = useModalContext();
   usePageTitle(isOpen ? label : null, 'dialog');
+  useScrollLock(isOpen);
 
   const hide = (): void => {
     setIsOpen(false);
