@@ -365,6 +365,22 @@ describe('diet of a guest', () => {
     expect(await screen.findByText('For your diet: Vegan')).toBeInTheDocument();
   });
 
+  it('filters the gallery again when it changes after "Show all"', async () => {
+    localStorage.setItem('guestDiets', '["halal"]');
+    const asked: string[] = [];
+    answers['/sandwiches'] = (url) => {
+      asked.push(url.searchParams.get('dietaryPreferences') ?? '');
+      return json(200, { success: true, data: [sandwich] });
+    };
+    await openPage('/latest');
+    fireEvent.click(await screen.findByRole('button', { name: 'Show all' }));
+    expect(await screen.findByText('For every diet')).toBeInTheDocument();
+
+    await chooseVegan('Change diet');
+    expect(await screen.findByText('For your diet: Vegan, Halal')).toBeInTheDocument();
+    await waitFor(() => expect(asked).toEqual(['halal', '', 'vegan,halal']));
+  });
+
   it('is set in the builder, which then offers only what fits', async () => {
     answers['/ingredients'] = () => json(200, { success: true, data: [rye, wholewheat] });
     // The first bread is random: take the last one, which fits.
