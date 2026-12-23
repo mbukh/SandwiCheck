@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { filterIngredientsByDietaryPreferences, getAllIngredients } from '@/services/api-ingredients';
 import type { Ingredient } from '@/types/domain';
+import { type Diet, getDiets } from '@/utils/diet-utils';
 import { groupIngredientsByTypes } from '@/utils/ingredients-utils';
 import { log } from '@/utils/log';
 import { useAuthGlobalContext } from './AuthGlobalContext.tsx';
@@ -8,6 +9,8 @@ import { useAuthGlobalContext } from './AuthGlobalContext.tsx';
 interface IngredientsGlobalContextValue {
   ingredients: Record<string, Ingredient[]>;
   ingredientsRawList: Ingredient[];
+  /** Diets of the current user, which `ingredients` already follow. */
+  diets: Diet[];
   areIngredientsReady: boolean;
   /** True when the ingredient load failed; the app shows a retry banner instead of an eternal loader. */
   ingredientsLoadFailed: boolean;
@@ -74,14 +77,10 @@ const IngredientsGlobalContextProvider = ({ children }: { children: ReactNode })
    * sandwiches; the raw list stays full for display/hydration.
    */
   const { dietaryPreferences } = currentUser;
+  const diets = useMemo(() => getDiets(dietaryPreferences), [dietaryPreferences]);
   const ingredients = useMemo(
-    () =>
-      groupIngredientsByTypes(
-        dietaryPreferences?.length
-          ? filterIngredientsByDietaryPreferences(ingredientsRawList, dietaryPreferences)
-          : ingredientsRawList,
-      ),
-    [ingredientsRawList, dietaryPreferences],
+    () => groupIngredientsByTypes(filterIngredientsByDietaryPreferences(ingredientsRawList, diets)),
+    [ingredientsRawList, diets],
   );
 
   return (
@@ -89,6 +88,7 @@ const IngredientsGlobalContextProvider = ({ children }: { children: ReactNode })
       value={{
         ingredients,
         ingredientsRawList,
+        diets,
         areIngredientsReady,
         ingredientsLoadFailed,
         forceFetchIngredients,

@@ -342,6 +342,14 @@ const SandwichContextProvider = ({ children }: { children: ReactNode }): ReactNo
       }
     }
 
+    // A diet may leave whole categories empty, and the others are left to chance: never offer bare bread.
+    if (randomIngredients.length === 1) {
+      const filling = getRandomItem(otherTypes.flatMap((type) => ingredients[type] ?? []));
+      if (filling) {
+        randomIngredients.push({ ...filling, portion: getRandomPortion() });
+      }
+    }
+
     // Clear and set the random sandwich
     sandwichDispatch({
       type: SANDWICH_ACTION.UPDATE_SANDWICH,

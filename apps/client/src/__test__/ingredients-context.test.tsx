@@ -47,4 +47,18 @@ describe('ingredients for the builder', () => {
     expect(screen.getByText('known: Turkey, Tofu')).toBeInTheDocument();
     expect(getAllIngredientsMock).toHaveBeenCalledTimes(1);
   });
+
+  it('are not narrowed by meat, dairy or fish, which are not diets', async () => {
+    auth.currentUser = { id: 'u1', dietaryPreferences: ['halal', 'meat'] };
+    getAllIngredientsMock.mockResolvedValue({
+      data: [
+        { id: 'i1', name: 'Turkey', type: 'protein', dietaryPreferences: ['halal', 'meat'] },
+        { id: 'i2', name: 'Egg Salad', type: 'protein', dietaryPreferences: ['halal'] },
+        { id: 'i3', name: 'Bacon', type: 'protein', dietaryPreferences: ['meat'] },
+      ],
+    });
+    render(app());
+
+    expect(await screen.findByText('offered: Turkey, Egg Salad')).toBeInTheDocument();
+  });
 });

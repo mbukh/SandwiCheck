@@ -3,7 +3,8 @@ import App from '@/App';
 import type * as ApiSandwichesModule from '@/services/api-sandwiches';
 import { fakeLocalStorage } from './localStorageMock';
 
-vi.mock('../services/api-ingredients', () => ({
+vi.mock('../services/api-ingredients', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   getAllIngredients: vi.fn().mockResolvedValue({ data: [] }),
 }));
 
