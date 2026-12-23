@@ -19,7 +19,7 @@ const parent = {
 };
 
 /** API answers by path; a test replaces the ones it cares about. */
-let answers: Record<string, (url: URL) => unknown>;
+let answers: Record<string, (url: URL, body: unknown) => unknown>;
 
 const json = (status: number, body: object): Response =>
   Response.json(body, { status, headers: { 'content-type': 'application/json' } });
@@ -52,11 +52,14 @@ beforeEach(() => {
   };
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
       const address = new URL(url, 'http://api.test');
       const path = address.pathname.replace(/\/$/, '');
       const answer = Object.entries(answers).find(([key]) => path.endsWith(key))?.[1];
-      return answer ? answer(address) : json(404, { success: false, error: { status: 404, message: 'Not found' } });
+      const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+      return answer
+        ? answer(address, body)
+        : json(404, { success: false, error: { status: 404, message: 'Not found' } });
     }),
   );
   vi.stubGlobal('scrollTo', vi.fn());
@@ -312,12 +315,86 @@ describe('gallery of a user with a diet', () => {
     expect(screen.queryByText('This menu is empty.')).not.toBeInTheDocument();
   });
 
+  it('follows a change of the diet at once', async () => {
+    answers['/users/u1'] = () => json(200, { success: true, data: {} });
+    await openPage('/latest');
+    fireEvent.click(await screen.findByRole('button', { name: 'Change diet' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'My diet' }));
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Halal' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('For your diet: Vegan, Halal')).toBeInTheDocument();
+    await waitFor(() => expect(asked).toEqual(['vegetarian,vegan', 'vegetarian,vegan,halal']));
+  });
+
   it('leaves the own menu whole', async () => {
     answers['/users/u1'] = () => json(200, { success: true, data: { ...parent, sandwiches: [sandwich] } });
     await openPage('/menu');
 
     expect(await screen.findByText('Turkey club')).toBeInTheDocument();
     expect(screen.queryByText(/For your diet/)).not.toBeInTheDocument();
+  });
+});
+
+describe('diet settings', () => {
+  /** Bodies of the profile updates, by the end of their path. */
+  const listenToSaves = (path: string): unknown[] => {
+    const saved: unknown[] = [];
+    answers[path] = (_url, body) => {
+      saved.push(body);
+      return json(200, { success: true, data: {} });
+    };
+    return saved;
+  };
+  const save = (dialog: HTMLElement): void => {
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  };
+
+  it('set the diet of a child on their card', async () => {
+    logInAs(parent);
+    const saved = listenToSaves('/users/c1');
+    await openPage('/family');
+    expect(await screen.findByText('No diet set')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set diet' }));
+    const dialog = await screen.findByRole('dialog', { name: "Jamie's diet" });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Kosher' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Vegetarian' }));
+    save(dialog);
+
+    expect(await screen.findByText('Vegetarian, Kosher')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(saved).toEqual([{ dietaryPreferences: ['vegetarian', 'kosher'] }]);
+  });
+
+  it('clear the own diet from the menu, and keep the preferences that are not diets', async () => {
+    logInAs({ ...parent, dietaryPreferences: ['halal', 'meat'] });
+    const saved = listenToSaves('/users/u1');
+    await openPage('/menu');
+
+    expect(await screen.findByText('My diet: Halal')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Change diet' }));
+    const dialog = await screen.findByRole('dialog', { name: 'My diet' });
+    expect(within(dialog).getByRole('checkbox', { name: 'Halal' })).toBeChecked();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Halal' }));
+    save(dialog);
+
+    expect(await screen.findByText('My diet: not set')).toBeInTheDocument();
+    expect(saved).toContainEqual({ dietaryPreferences: ['meat'] });
+  });
+
+  it('keep the dialog and the choice when saving fails', async () => {
+    logInAs(parent);
+    answers['/users/c1'] = () => json(500, { success: false, error: { status: 500, message: 'Not saved' } });
+    await openPage('/family');
+    fireEvent.click(await screen.findByRole('button', { name: 'Set diet' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Vegan' }));
+    save(dialog);
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not saved');
+    expect(within(dialog).getByRole('checkbox', { name: 'Vegan' })).toBeChecked();
+    expect(screen.getByText('No diet set')).toBeInTheDocument();
   });
 });
 

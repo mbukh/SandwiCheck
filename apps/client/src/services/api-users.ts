@@ -49,6 +49,12 @@ export const updateUserById = async (
     file,
   }: UpdateUserParams,
 ): Promise<ApiResult<User>> => {
+  // JSON can also say "no preferences at all", which a form has no way to send.
+  if (!file?.imageBuffer) {
+    const changes = { name, email, role, dietaryPreferences, unlinkParentId, unlinkChildId, removeProfilePicture };
+    return await handleResponse<User>(async () => api.put(`/${userId}`, changes));
+  }
+
   const formData = new FormData();
 
   if (name) formData.append('name', name);
@@ -67,7 +73,7 @@ export const updateUserById = async (
   if (unlinkChildId) formData.append('unlinkChildId', unlinkChildId);
   if (removeProfilePicture) formData.append('removeProfilePicture', String(removeProfilePicture));
   // Field name must match upload.single('profilePicture') on the server, or the file is dropped.
-  if (file && file.imageBuffer) formData.append('profilePicture', file.imageBuffer, 'profile-picture.png');
+  formData.append('profilePicture', file.imageBuffer, 'profile-picture.png');
 
   return await handleResponse<User>(async () => api.put(`/${userId}`, formData));
 };
