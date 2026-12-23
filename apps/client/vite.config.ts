@@ -61,9 +61,6 @@ export default defineConfig({
     alias: {
       '\\.(css|less|sass|scss)$': resolve(__dirname, '__mocks__/styleMock.ts'),
       '\\.(gif|ttf|eot|svg)$': resolve(__dirname, '__mocks__/fileMock.ts'),
-      '^swiper/react$': resolve(__dirname, '__mocks__/swiper.tsx'),
-      '^swiper/css$': resolve(__dirname, '__mocks__/styleMock.ts'),
-      '^swiper/css/(.*)$': resolve(__dirname, '__mocks__/styleMock.ts'),
     },
   },
 });

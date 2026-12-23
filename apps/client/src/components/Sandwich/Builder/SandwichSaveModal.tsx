@@ -266,87 +266,47 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
           isModalLoading={false}
           onClose={handleModalClose}
         >
-          <div className="save-modal-wrapper max-w-4xl">
-            {/* Preview Section */}
-            <div className="mx-auto mb-6 max-w-xs text-white sm:max-w-sm md:max-w-screen-md">
-              <div className="sandwich-card thumb modal__thumb voted flex flex-col justify-center md:flex-row">
-                <div className="card-wrapper card-bg-1 thumb__wrapper box-shadow-10 flex flex-shrink-0 flex-col justify-between p-2 sm:p-4 md:w-2/3">
-                  <div className="card-header text-center">
-                    <input
-                      ref={sandwichNameInputRef}
-                      type="text"
-                      name="name"
-                      placeholder={currentUser.id ? defaultName : 'Sandwich name'}
-                      maxLength={MAX_NAME_LENGTH}
-                      onChange={onChangeSandwichName}
-                      value={sandwich.name}
-                      className="thumb__title text-shadow-5 w-full bg-transparent text-center text-base font-bold text-white uppercase placeholder:text-white/70 focus:ring-2 focus:ring-white/50 focus:outline-none sm:text-lg lg:text-xl"
-                    />
-                    <h5 className="thumb__name text-shadow-5 text-sm sm:text-base lg:text-lg">
-                      by <span className="capitalize">You</span>
-                    </h5>
-                  </div>
-                  <div className="card-middle">
-                    <div className="card-orb mx-auto mt-auto w-full">
-                      <div className="relative aspect-square">
-                        <div className="sandwich-images">
-                          {sandwich.ingredients && sandwich.ingredients.length > 0
-                            ? sandwich.ingredients.map((ingredient, index) => (
-                                <img
-                                  key={ingredient.id || index}
-                                  src={generateIngredientImageSrc({
-                                    ingredient,
-                                    sandwich,
-                                  })}
-                                  className="absolute inset-0 size-full object-contain drag-none select-none"
-                                  alt={`Sandwich layer ${index + 1}: ${ingredient.name || 'ingredient'}`}
-                                  loading="lazy"
-                                  style={{
-                                    zIndex: index + 1, // Lower index (bread) has lower z-index, appears at bottom
-                                  }}
-                                />
-                              ))
-                            : null}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="card-footer relative flex items-center justify-between">
-                    {/* Empty footer to maintain spacing consistency with regular sandwich modal */}
-                  </div>
-                </div>
-
-                {/* Ingredients List */}
-                {sandwich.ingredients && sandwich.ingredients.length > 0 && (
-                  <SandwichIngredientsList
-                    sandwich={sandwich as Sandwich}
-                    ingredientsRawList={ingredientsRawList}
-                    hideComment={true}
+          <div className="builder-ui card-dialog mx-auto text-white">
+            <div className="sandwich-card">
+              <div className="card-wrapper card-bg-1 box-shadow-10 p-4">
+                <div className="card-header text-center">
+                  <input
+                    ref={sandwichNameInputRef}
+                    type="text"
+                    name="name"
+                    aria-label="Sandwich name"
+                    placeholder={currentUser.id ? defaultName : 'Sandwich name'}
+                    maxLength={MAX_NAME_LENGTH}
+                    onChange={onChangeSandwichName}
+                    value={sandwich.name}
+                    className="builder-name text-shadow-5 text-lg font-bold uppercase"
                   />
-                )}
+                  <h5 className="text-shadow-5 pt-1 text-sm sm:text-base">by You</h5>
+                </div>
+                <div className="card-orb relative mx-auto mt-2 aspect-square w-full">
+                  {sandwich.ingredients.map((ingredient, index) => (
+                    <img
+                      key={ingredient.layerInstanceId ?? index}
+                      src={generateIngredientImageSrc({ ingredient, sandwich })}
+                      className="absolute inset-0 m-auto h-auto w-full drag-none"
+                      style={{ viewTransitionName: `layer-${index}`, viewTransitionClass: 'layer' }}
+                      width={650}
+                      height={360}
+                      alt={`Sandwich layer ${index + 1}: ${ingredient.name || 'ingredient'}`}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
 
-            {/* Form Section */}
-            <div className="mx-auto max-w-md">
-              <div className="w-full">
-                <label htmlFor="sandwich-comment" className="mb-2 block text-sm font-medium text-white">
-                  <span className="flex items-center gap-2">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <path
-                        d="M21 15C21 15.5304 20.7893 16.0391 20.4142 16.4142C20.0391 16.7893 19.5304 17 19 17H7L3 21V5C3 4.46957 3.21071 3.96086 3.58579 3.58579C3.96086 3.21071 4.46957 3 5 3H19C19.5304 3 20.0391 3.21071 20.4142 3.58579C20.7893 3.96086 21 4.46957 21 5V15Z"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    Add a comment (optional)
-                  </span>
+            <div className="flex flex-col gap-4 md:justify-center">
+              <div>
+                <label htmlFor="sandwich-comment" className="mb-2 block text-sm">
+                  Add a comment (optional)
                 </label>
                 <textarea
                   id="sandwich-comment"
-                  className="box-shadow-10 xl:box-shadow-20 w-full appearance-none rounded-lg bg-white px-4 py-2 text-base text-magenta transition-all placeholder:text-gray-400 focus:ring-2 focus:ring-white/50 focus:outline-none md:px-6 xl:px-8 xl:py-3 xl:text-xl"
+                  className="block w-full px-4 py-2 text-base"
                   name="comment"
                   placeholder={
                     isCommentExpanded ? 'Share your thoughts about this sandwich...' : 'Click to add a comment...'
@@ -386,28 +346,35 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
                   </div>
                 )}
               </div>
-            </div>
 
-            {/* Action Section */}
-            <div className="mt-6 flex justify-center gap-4">
-              <button
-                className="rounded-lg bg-gray-200 px-6 py-2 font-medium text-gray-800 transition-all hover:scale-105"
-                onClick={closeActiveModal}
-              >
-                Back to Edit
-              </button>
-              {isSavingSandwich ? (
-                <div className="flex items-center px-6 py-2">
-                  <Loading />
-                </div>
-              ) : (
-                <button
-                  onClick={currentUser.id ? onSubmitSandwich : onGuestUserSubmit}
-                  className="rounded-lg bg-magenta px-6 py-2 font-medium text-white transition-all hover:scale-105 disabled:cursor-not-allowed disabled:opacity-50"
-                  disabled={sandwich.ingredients.length < 2}
-                >
-                  Save Sandwich
+              <div className="builder-actions">
+                <button type="button" onClick={closeActiveModal}>
+                  Back to edit
                 </button>
+                {isSavingSandwich ? (
+                  <div className="flex flex-1 items-center justify-center">
+                    <Loading />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={currentUser.id ? onSubmitSandwich : onGuestUserSubmit}
+                    className="builder-primary"
+                    disabled={sandwich.ingredients.length < 2}
+                  >
+                    Save sandwich
+                  </button>
+                )}
+              </div>
+
+              {sandwich.ingredients.length > 0 && (
+                <div className="md:order-first">
+                  <SandwichIngredientsList
+                    sandwich={sandwich as Sandwich}
+                    ingredientsRawList={ingredientsRawList}
+                    hideComment={true}
+                  />
+                </div>
               )}
             </div>
           </div>

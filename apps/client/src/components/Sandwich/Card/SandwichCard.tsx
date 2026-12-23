@@ -127,15 +127,13 @@ const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCa
   return (
     <div
       className={`sandwich-card ${isVotedByUser ? 'voted' : ''} ${
-        isModal
-          ? 'thumb modal__thumb flex flex-col justify-center md:flex-row'
-          : 'thumb xxl:w-1/5 flex w-1/2 sm:w-1/2 lg:w-1/3 xl:w-1/4'
+        isModal ? 'card-dialog mx-auto' : 'thumb xxl:w-1/5 flex w-1/2 sm:w-1/2 lg:w-1/3 xl:w-1/4'
       }`}
     >
       <div
         className={`card-wrapper card-bg-${bgIndex} ${
           isModal
-            ? 'thumb__wrapper box-shadow-10 flex flex-shrink-0 flex-col justify-between p-2 sm:p-4 md:w-2/3'
+            ? 'box-shadow-10 flex flex-col justify-between p-4'
             : 'thumb__wrapper box-shadow-10 m-2 flex flex-1 flex-col justify-between p-2 sm:m-3 sm:p-4'
         }`}
       >
@@ -143,7 +141,7 @@ const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCa
           <h3
             className={`card-title ${
               isModal
-                ? 'thumb__title text-shadow-5 text-base font-bold uppercase sm:text-lg lg:text-xl'
+                ? 'text-shadow-5 text-lg font-bold uppercase'
                 : 'thumb__title text-shadow-5 text-sm font-bold uppercase sm:text-base xl:text-lg'
             }`}
           >
@@ -151,9 +149,7 @@ const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCa
           </h3>
           <h5
             className={`card-name ${
-              isModal
-                ? 'thumb__name text-shadow-5 text-sm sm:text-base lg:text-lg'
-                : 'thumb__name text-shadow-5 text-xs sm:text-sm'
+              isModal ? 'text-shadow-5 pt-1 text-sm sm:text-base' : 'thumb__name text-shadow-5 text-xs sm:text-sm'
             }`}
           >
             by <span className="capitalize">{sandwich.authorName}</span>
@@ -180,7 +176,7 @@ const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCa
                   onClick={voteForSandwichHandler}
                   disabled={isProcessingVote}
                 >
-                  <i className="icon icon-heart absolute inset-0 h-full w-full" title="Add to favorites"></i>
+                  <i className="icon icon-heart absolute inset-0 m-auto" title="Add to favorites"></i>
                 </button>
               )}
               {(isVotedByUser || isProcessingVote) && (

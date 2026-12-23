@@ -1,10 +1,10 @@
 /*
- * CLIENT-ONLY ingredient UI helpers: add-layer type ordering, portion cycling,
- * image paths and cache TTL. The ingredient domain vocabulary (TYPE, PORTION,
+ * CLIENT-ONLY ingredient UI helpers: add-layer type ordering, image paths
+ * and cache TTL. The ingredient domain vocabulary (TYPE, PORTION,
  * DIETARY_PREFERENCE, isBreadType, …) lives in @sandwicheck/shared — import it
  * from there directly.
  */
-import { type IngredientCategory, type IngredientType, PORTION, type Portion, TYPE } from '@sandwicheck/shared';
+import { type IngredientCategory, type IngredientType, PORTION, TYPE } from '@sandwicheck/shared';
 
 export const INGREDIENTS_IMAGES_PATH = 'uploads/ingredients/';
 
@@ -22,16 +22,6 @@ export const getNextIngredientType = (topType: IngredientType): IngredientType =
 };
 
 export const DEFAULT_PORTION = PORTION.full;
-
-/** Portion cycle order used by the portion toggle: half → full → double → half. */
-const PORTION_CYCLE = [PORTION.half, PORTION.full, PORTION.double] as const;
-
-/** Cycle to the next portion: half→full→double→half. */
-export const getNextPortion = (currentPortion: Portion | undefined): Portion => {
-  const currentIndex = currentPortion ? PORTION_CYCLE.indexOf(currentPortion) : -1;
-  if (currentIndex === -1 || currentIndex >= PORTION_CYCLE.length - 1) return PORTION_CYCLE[0];
-  return PORTION_CYCLE[currentIndex + 1] ?? PORTION_CYCLE[0];
-};
 
 export const EXTENSION = 'png';
 

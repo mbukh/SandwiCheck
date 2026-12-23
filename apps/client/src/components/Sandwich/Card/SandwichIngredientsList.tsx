@@ -16,7 +16,7 @@ const SandwichIngredientsList = ({
   const hydratedSandwich = hydrateSandwichIngredientsData(sandwich, ingredientsRawList);
 
   return (
-    <div className="thumb__ingredients text-shadow-5 mx-auto flex pt-8 pr-4 pb-0 text-left md:flex-col md:justify-center md:py-0 md:pr-4 md:pl-8">
+    <div className="thumb__ingredients text-shadow-5 flex text-left md:flex-col md:justify-center">
       <div>
         <h5 className="mb-4 ml-4 text-sm uppercase sm:text-base">Ingredients:</h5>
         <ul className="text-sm sm:text-base">
