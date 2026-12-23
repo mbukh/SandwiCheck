@@ -2,8 +2,10 @@ import '@/styles/Builder.css';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { isBreadType, MAX_INGREDIENTS_COUNT } from '@sandwicheck/shared';
+import DietButton from '@/components/DietButton';
 import Icon from '@/components/Icon';
 import Loading from '@/components/Loading';
+import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useSandwichContext } from '@/context/SandwichContext';
 import usePageTitle from '@/hooks/use-page-title';
 import { canAddLayer } from '@/utils/builder-utils';
@@ -17,6 +19,7 @@ const canAnimateSave = (): boolean =>
 const SandwichBuilder = (): React.JSX.Element => {
   usePageTitle('Create a sandwich');
   const [savePhase, setSavePhase] = useState<'idle' | 'combining' | 'open'>('idle');
+  const { currentUser } = useAuthGlobalContext();
   const builderRef = useRef<HTMLDivElement>(null);
   const {
     layers,
@@ -118,13 +121,16 @@ const SandwichBuilder = (): React.JSX.Element => {
             </button>
           </div>
 
-          <button type="button" className="builder-add" onClick={addLayer} disabled={isBusy || !canAddLayer(layers)}>
-            <Icon name="plus" />
-            {layers.length < MAX_INGREDIENTS_COUNT ? 'Add layer' : 'Sandwich is full'}
-            <span aria-label={`${layers.length} of ${MAX_INGREDIENTS_COUNT} layers`}>
-              {layers.length}/{MAX_INGREDIENTS_COUNT}
-            </span>
-          </button>
+          <div className="builder-row">
+            <button type="button" className="builder-add" onClick={addLayer} disabled={isBusy || !canAddLayer(layers)}>
+              <Icon name="plus" />
+              {layers.length < MAX_INGREDIENTS_COUNT ? 'Add layer' : 'Sandwich is full'}
+              <span aria-label={`${layers.length} of ${MAX_INGREDIENTS_COUNT} layers`}>
+                {layers.length}/{MAX_INGREDIENTS_COUNT}
+              </span>
+            </button>
+            <DietButton user={currentUser} isInBuilder disabled={isBusy} />
+          </div>
         </div>
       </div>
 

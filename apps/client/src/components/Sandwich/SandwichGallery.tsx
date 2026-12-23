@@ -179,11 +179,11 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
           </Link>
         </nav>
       )}
-      {!childId && (!isPublicGallery || diets.length > 0) && (
+      {!childId && (!isPublicGallery || diets.length > 0 || !currentUserId) && (
         <div className="mb-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
           <p className="text-shadow-10 text-sm font-bold">{getDietText()}</p>
           <div className="flex flex-wrap items-center justify-center gap-2">
-            {isPublicGallery && (
+            {isPublicGallery && diets.length > 0 && (
               <button type="button" className="button" onClick={() => setIsDietIgnored(isFilteredByDiet)}>
                 {isFilteredByDiet ? 'Show all' : 'Only my diet'}
               </button>

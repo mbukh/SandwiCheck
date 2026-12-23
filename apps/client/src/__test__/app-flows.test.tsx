@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const sandwich = { id: 's1', name: 'Turkey club', authorName: 'Moe', votesCount: 0, ingredients: [], image: 'a.png' };
 const rye = {
@@ -336,6 +336,68 @@ describe('gallery of a user with a diet', () => {
   });
 });
 
+describe('diet of a guest', () => {
+  const wholewheat = { ...rye, id: 'i2', name: 'Wholewheat', dietaryPreferences: ['vegetarian', 'vegan'] };
+
+  const chooseVegan = async (opener: string): Promise<void> => {
+    fireEvent.click(await screen.findByRole('button', { name: opener }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'My diet' }));
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Vegan' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+  };
+
+  it('is set in the gallery, filters it, and is still there on the next visit', async () => {
+    const asked: string[] = [];
+    answers['/sandwiches'] = (url) => {
+      asked.push(url.searchParams.get('dietaryPreferences') ?? '');
+      return json(200, { success: true, data: [sandwich] });
+    };
+    await openPage('/latest');
+    expect(await screen.findByText('For every diet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Only my diet' })).not.toBeInTheDocument();
+
+    await chooseVegan('Set diet');
+    expect(await screen.findByText('For your diet: Vegan')).toBeInTheDocument();
+    await waitFor(() => expect(asked).toEqual(['', 'vegan']));
+
+    cleanup();
+    await openPage('/best');
+    expect(await screen.findByText('For your diet: Vegan')).toBeInTheDocument();
+  });
+
+  it('is set in the builder, which then offers only what fits', async () => {
+    answers['/ingredients'] = () => json(200, { success: true, data: [rye, wholewheat] });
+    // The first bread is random: take the last one, which fits.
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    await openPage('/create');
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit Wholewheat/ }));
+    expect(await screen.findByRole('radio', { name: 'Rye' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await chooseVegan('Diet');
+    expect(await screen.findByRole('button', { name: /^Diet:\s*Vegan$/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Edit Wholewheat/ }));
+    expect(await screen.findByRole('radio', { name: 'Wholewheat' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Rye' })).not.toBeInTheDocument();
+    random.mockRestore();
+  });
+
+  it('gives way to the diet of an account', async () => {
+    localStorage.setItem('guestDiets', '["vegan"]');
+    logInAs({ ...parent, dietaryPreferences: ['halal'] });
+    await openPage('/latest');
+
+    expect(await screen.findByText('For your diet: Halal')).toBeInTheDocument();
+  });
+
+  it('is ignored when what is stored is damaged', async () => {
+    localStorage.setItem('guestDiets', '{"vegan":true}');
+    await openPage('/latest');
+
+    expect(await screen.findByText('For every diet')).toBeInTheDocument();
+  });
+});
+
 describe('diet settings', () => {
   /** Bodies of the profile updates, by the end of their path. */
   const listenToSaves = (path: string): unknown[] => {
@@ -413,6 +475,14 @@ describe('diet settings', () => {
     expect(await screen.findByText('A parent sets your diet.')).toBeInTheDocument();
     expect(screen.getByText(/diet: Kosher/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Change diet' })).not.toBeInTheDocument();
+  });
+
+  it('show the diet in the builder, but locked, for a child nobody allowed to change it', async () => {
+    logInAs({ ...parent, dietaryPreferences: ['kosher'], parents: [{ id: 'p1' }] });
+    answers['/ingredients'] = () => json(200, { success: true, data: [{ ...rye, dietaryPreferences: ['kosher'] }] });
+    await openPage('/create');
+
+    expect(await screen.findByRole('button', { name: /^Diet:\s*Kosher\s*\(a parent sets it\)$/ })).toBeDisabled();
   });
 
   it.each([

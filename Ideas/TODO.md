@@ -87,3 +87,25 @@ In a gallery i want each card to show up with the exactly the same manner but wi
     address they don't own. After a flagged reset, the earlier holder's name, non-child roles and content also stay
     on the account, and until recovery an attacker-made account holds the victim's address.
     Decide whether activation should also prove inbox ownership.
+
+## Load data with TanStack Query
+
+    Every screen fetches on its own (use-gallery.ts, SandwichModal.tsx, IngredientsGlobalContext.tsx), so opening
+    Latest, then Best, then Latest again loads the same list twice, and Back cannot return to its place in the list.
+    Add TanStack Query: one query key per list, sandwich, user and the ingredients, with a sensible stale time for each.
+    Invalidate after saving, voting, changing a diet or the family, and clear everything on login, logout and
+    switching to a child. Load through the TanStack Router loaders, so the router and the cache work together.
+
+## Lighter and faster sandwiches
+
+    Gallery pictures are PNG files of 170-272 KB each, sent with `cache-control: max-age=0`: 39 of them weigh 7.7 MB.
+    - save WebP or AVIF in two or three sizes, and let the browser pick with srcset
+    - cache them for long: the name of a picture says what is in it
+    - ask for fewer sandwiches at a time than 48, and load more while scrolling
+
+## Uploads in a bucket behind a CDN
+
+    The API server stores uploads on its own disk and serves them itself (server.ts, express.static on /uploads).
+    Move them to a bucket behind a CDN: files no longer reach or leave through the API, the server keeps no state
+    besides the database, and pictures load from nearby. Needs: a domain for the pictures, moving the existing files,
+    checking type and size before accepting a file, and a backup.
