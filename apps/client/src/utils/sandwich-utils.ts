@@ -49,10 +49,6 @@ export const hydrateSandwichIngredientsData = (
   return { ...sandwich, ingredients };
 };
 
-export const isTypeInSandwich = (ingredientType: string, sandwich: SandwichLike): boolean => {
-  return sandwich.ingredients.some((ingredient) => ingredient.type === ingredientType);
-};
-
 export const doesStayKosherWithIngredient = (newIngredient: Ingredient, sandwich: SandwichLike): boolean => {
   if (sandwich.ingredients.length < 2 || !newIngredient.dietaryPreferences) {
     return true;

@@ -1,5 +1,4 @@
 import { type Dispatch, type SetStateAction, useReducer, useState } from 'react';
-import { TYPE } from '@sandwicheck/shared';
 import { EMPTY_SANDWICH } from '@/constants/sandwich-constants';
 import sandwichReducer, { type SandwichAction } from '@/reducers/sandwich-reducer';
 import { readSandwichFromCache } from '@/services/api-sandwiches';
@@ -7,8 +6,6 @@ import type { BuilderSandwich } from '@/types/domain';
 import { ensureLayerInstanceIds } from '@/utils/layer-instance-utils';
 
 interface UseSandwichResult {
-  currentType: string;
-  setCurrentType: Dispatch<SetStateAction<string>>;
   sandwich: BuilderSandwich;
   sandwichDispatch: Dispatch<SandwichAction>;
   isSavingSandwich: boolean;
@@ -30,7 +27,6 @@ const ensureSandwichLayerIds = (sandwich: BuilderSandwich | null): BuilderSandwi
 };
 
 const useSandwich = (): UseSandwichResult => {
-  const [currentType, setCurrentType] = useState<string>(TYPE.bread);
   const [isSavingSandwich, setIsSavingSandwich] = useState(false);
 
   const initializeSandwich = (): BuilderSandwich => {
@@ -49,8 +45,6 @@ const useSandwich = (): UseSandwichResult => {
   const [sandwich, sandwichDispatch] = useReducer(sandwichReducer, EMPTY_SANDWICH, initializeSandwich);
 
   return {
-    currentType,
-    setCurrentType,
     sandwich,
     sandwichDispatch,
     isSavingSandwich,

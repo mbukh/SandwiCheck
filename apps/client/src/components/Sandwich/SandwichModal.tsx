@@ -78,9 +78,9 @@ const SandwichModal = ({ closeLink = '' }: SandwichModalProps): React.JSX.Elemen
 
   return (
     <Modal modalId="sandwich" isModalLoading={isModalLoading} closeLink={closeLink}>
-      <div className="mx-auto max-w-xs text-white sm:max-w-sm md:max-w-screen-md">
+      <div className="text-white">
         {loadError ? (
-          <div className="flex flex-col items-center py-8 text-center">
+          <div className="mx-auto flex max-w-xs flex-col items-center py-8 text-center sm:max-w-sm md:max-w-screen-md">
             <h2 className="text-yellow mb-3 text-xl font-bold uppercase md:text-2xl">
               {loadError.status === 404 ? 'Sandwich not found' : 'Something went wrong'}
             </h2>

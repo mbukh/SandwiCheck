@@ -31,12 +31,3 @@ export const withLayerInstanceId = (ingredient: SandwichLayer, forceNew = false)
 /** Ensures all ingredients in an array have layer instance IDs. */
 export const ensureLayerInstanceIds = (ingredients: SandwichLayer[] = [], forceNew = false): SandwichLayer[] =>
   ingredients.map((ingredient) => withLayerInstanceId(ingredient, forceNew));
-
-/**
- * Gets the target layer ID for operations (removal, movement, etc.).
- * Prefers `layerInstanceId` over `id` for proper layer management.
- */
-export const getLayerTargetId = (ingredient: SandwichLayer | undefined): string | undefined => {
-  if (!ingredient) return undefined;
-  return ingredient.layerInstanceId ?? ingredient.id;
-};

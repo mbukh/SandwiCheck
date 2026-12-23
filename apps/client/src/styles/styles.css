@@ -12,9 +12,9 @@
   --card-bg-3: #6dcff6;
   --card-bg-4: #f9be01;
 
-  --swiper-navigation-size: 3rem;
-
   --text-xxs: 0.625rem;
+
+  --ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
 }
 
 @media (min-width: 640px) {
@@ -134,14 +134,6 @@ button,
   @apply uppercase;
   @apply font-bold;
   text-align: center;
-}
-
-.create-sandwich button:not(.btn-wrapper),
-.create-sandwich .button,
-.create-sandwich input,
-.create-sandwich textarea {
-  padding: 0.75em 1.5em;
-  margin-inline: 1rem;
 }
 
 input::-moz-placeholder,
@@ -301,31 +293,6 @@ select option[value=''] {
   cursor: pointer;
 }
 
-.create-sandwich button.ingredients-type--included {
-  color: var(--color-cyan2-500);
-  box-shadow:
-    0 0 0 2px rgba(0, 193, 213, 0.35),
-    0 0 10px 0 rgba(0, 0, 0, 0.25);
-}
-
-.create-sandwich button.ingredients-type--included:hover,
-.create-sandwich button.ingredients-type--included:focus-visible {
-  background-color: rgba(0, 193, 213, 0.122);
-}
-
-.builder__spacer-buttons .ingredients-confirm-button--active {
-  color: var(--color-magenta);
-}
-
-.builder__spacer-buttons .ingredients-confirm-button--inactive {
-  color: var(--color-cyan2-500);
-  opacity: 0.65;
-}
-
-.builder__spacer-buttons .ingredients-confirm-button--inactive:hover,
-.builder__spacer-buttons .ingredients-confirm-button--inactive:focus-visible {
-  opacity: 0.65;
-}
 .no-scroll {
   left: 0;
   overflow: hidden;
@@ -767,6 +734,44 @@ header .mobile-menu.open {
   }
 }
 
+/* A sandwich card with its details, in the save dialog and when a saved sandwich is opened. */
+.tingle-modal-box:has(.card-dialog) {
+  width: 100%;
+}
+
+.tingle-modal-box__content:has(.card-dialog) {
+  overflow: visible;
+  padding: 4.5rem 1.25rem 2rem;
+}
+
+.card-dialog {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 21rem;
+}
+
+@media (min-width: 768px) {
+  .card-dialog {
+    align-items: center;
+    gap: 2.5rem;
+    grid-template-columns: 1.2fr 1fr;
+    max-width: 50rem;
+  }
+}
+
+.card-dialog .card-footer :is(button, a) {
+  transition: scale 200ms var(--ease-spring);
+}
+
+.card-dialog .card-footer :is(button, a):active {
+  scale: 0.95;
+}
+
+.card-dialog .card-footer :is(button, a):focus-visible {
+  outline: 3px solid var(--color-cyan2-500);
+  outline-offset: 2px;
+}
+
 @-webkit-keyframes scale {
   0% {
     opacity: 0;
@@ -918,87 +923,6 @@ header .mobile-menu.open {
 @media (min-width: 1280px) {
   .footer__triangle:before {
     border-width: 0 0 130px 640px;
-  }
-}
-
-.swiper-button-next,
-.swiper-button-prev {
-  align-items: center;
-  cursor: pointer;
-  display: flex;
-  height: 44px;
-  height: var(--swiper-navigation-size);
-  justify-content: center;
-  margin-top: -22px;
-  margin-top: calc(0px - var(--swiper-navigation-size) / 2);
-  position: absolute;
-  top: 50%;
-  width: 27px;
-  width: calc(var(--swiper-navigation-size) / 44 * 27);
-  z-index: 10;
-}
-
-.swiper-button-next.swiper-button-disabled,
-.swiper-button-prev.swiper-button-disabled {
-  cursor: auto;
-  opacity: 0.35;
-  pointer-events: none;
-}
-
-.swiper-button-next:after,
-.swiper-button-prev:after {
-  font-family: swiper-icons;
-  font-size: 44px;
-  font-size: var(--swiper-navigation-size);
-  font-variant: normal;
-  letter-spacing: 0;
-  line-height: 1;
-  text-transform: none !important;
-  text-transform: none;
-}
-
-.swiper-button-prev,
-.swiper-rtl .swiper-button-next {
-  left: 10px;
-  right: auto;
-}
-
-.swiper-button-next,
-.swiper-rtl .swiper-button-prev {
-  left: auto;
-  right: 10px;
-}
-
-.swiper-button-lock {
-  display: none;
-}
-
-.builder__slider .swiper-button-prev {
-  left: 1.25rem;
-}
-
-@media (min-width: 768px) {
-  .builder__slider .swiper-button-prev {
-    left: 2rem;
-  }
-}
-
-.builder__slider .swiper-button-next {
-  right: 1.25rem;
-}
-
-.builder__spacer-buttons button > img {
-  height: 18px;
-  width: auto;
-}
-.builder__spacer-buttons button:disabled,
-.builder__spacer-buttons .button:disabled {
-  opacity: 0.2;
-}
-
-@media (min-width: 768px) {
-  .builder__slider .swiper-button-next {
-    right: 2rem;
   }
 }
 
@@ -1239,257 +1163,3 @@ header .mobile-menu.open {
 }
 
 /* ======== END ERROR 404 ======== */
-
-/* ======== SANDWICH BUILDER LAYER SYSTEM ======== */
-
-.layer-stack {
-  position: relative;
-  width: 100%;
-}
-
-.layer-item-wrapper {
-  /* Soften shadow change when edit mode toggles */
-  filter: drop-shadow(0 0 6px rgba(230, 18, 125, 0.12));
-  transition: filter 300ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.layer-item {
-  transition-property: transform, top, opacity;
-  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.layer-active {
-  filter: drop-shadow(0 0 20px rgba(230, 18, 125, 0.3));
-}
-
-.layer-image-container {
-  /* Center image takes only as much space as needed */
-  max-width: 100%;
-}
-
-.layer-slider {
-  width: 100%;
-}
-
-.layer-slider-container {
-  width: 100%;
-  min-width: 0;
-}
-
-.preview-mode {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  background: rgba(0, 0, 0, 0.8);
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.preview-sandwich-image {
-  position: relative;
-  width: 100%;
-  height: 100%;
-}
-
-@keyframes layerAlign {
-  0% {
-    transform: translateY(0);
-  }
-  100% {
-    transform: translateY(calc(50vh - 50%));
-  }
-}
-
-@keyframes layerReorder {
-  0% {
-    transform: translateY(var(--start-y, 0));
-  }
-  100% {
-    transform: translateY(var(--end-y, 0));
-  }
-}
-
-@keyframes sliderAppear {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-@keyframes sliderContentAppear {
-  0% {
-    transform: scale(0.95);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
-@keyframes previewCollapse {
-  0% {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-  50% {
-    opacity: 0.8;
-    transform: scale(1.05) translateY(-10px);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
-@keyframes layerPulse {
-  0%,
-  100% {
-    transform: scale(1);
-    filter: drop-shadow(0 0 20px rgba(230, 18, 125, 0.3));
-  }
-  50% {
-    transform: scale(1.02);
-    filter: drop-shadow(0 0 25px rgba(230, 18, 125, 0.5));
-  }
-}
-
-@keyframes imageFadeScaleOut {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.9);
-  }
-}
-
-@keyframes sliderFadeScaleIn {
-  0% {
-    opacity: 0;
-    transform: scale(0.9);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes controlsFadeScaleIn {
-  0% {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes controlsFadeScaleOut {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-}
-
-@keyframes sliderFadeScaleOut {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.9);
-  }
-}
-
-@keyframes imageFadeScaleIn {
-  0% {
-    opacity: 0;
-    transform: scale(0.9);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes layerCollapse {
-  0% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-/* Transition classes using animation constants */
-.layer-align {
-  animation: layerAlign 400ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-.layer-reorder {
-  animation: layerReorder 400ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-.slider-appear {
-  animation: sliderAppear 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-.preview-collapse {
-  animation: previewCollapse 600ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-.image-fade-scale-out {
-  animation: imageFadeScaleOut 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-.slider-fade-scale-in {
-  animation: sliderFadeScaleIn 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-.controls-fade-scale-in {
-  animation: controlsFadeScaleIn 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-.controls-fade-scale-out {
-  animation: controlsFadeScaleOut 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-.slider-fade-scale-out {
-  animation: sliderFadeScaleOut 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-.image-fade-scale-in {
-  animation: imageFadeScaleIn 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-.layer-collapse {
-  animation: layerCollapse 600ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-/* Respect user's motion preferences */
-@media (prefers-reduced-motion: reduce) {
-  .image-fade-scale-out,
-  .slider-fade-scale-in,
-  .controls-fade-scale-in,
-  .controls-fade-scale-out,
-  .slider-fade-scale-out,
-  .image-fade-scale-in,
-  .layer-collapse {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-  }
-}
-
-/* ======== END SANDWICH BUILDER LAYER SYSTEM ======== */

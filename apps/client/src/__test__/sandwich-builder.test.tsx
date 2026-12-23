@@ -1,0 +1,367 @@
+import {
+  DIETARY_PREFERENCE,
+  type IngredientType,
+  MAX_INGREDIENTS_COUNT,
+  PORTION,
+  PRODUCT,
+  TYPE,
+} from '@sandwicheck/shared';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import SandwichBuilder from '@/components/Sandwich/Builder/SandwichBuilder';
+import SandwichContextProvider from '@/context/SandwichContext';
+import { readSandwichFromCache, updateSandwichInCache } from '@/services/api-sandwiches';
+import type { Ingredient } from '@/types/domain';
+
+const mocks = vi.hoisted(() => ({
+  user: { firstName: 'Dana', dietaryPreferences: [] as string[] },
+  catalog: {},
+  forceFetchIngredients: vi.fn(),
+  setCurrentUser: vi.fn(),
+}));
+
+vi.mock('@/context/AuthGlobalContext', () => ({
+  useAuthGlobalContext: () => ({
+    currentUser: mocks.user,
+    setCurrentUser: mocks.setCurrentUser,
+    isCurrentUserReady: true,
+  }),
+}));
+
+vi.mock('@/context/IngredientsGlobalContext', () => ({
+  useIngredientsGlobalContext: () => ({
+    ingredients: mocks.catalog,
+    areIngredientsReady: true,
+    forceFetchIngredients: mocks.forceFetchIngredients,
+  }),
+}));
+
+// The save dialog has its own dependencies.
+vi.mock('@/components/Sandwich/Builder/SandwichSaveModal', () => ({
+  default: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div>save dialog</div> : null),
+}));
+
+const ingredient = (
+  name: string,
+  type: IngredientType,
+  dietaryPreferences: Ingredient['dietaryPreferences'] = [],
+): Ingredient => ({ id: name, name, type, imageBase: name, dietaryPreferences, displayPriority: 1 });
+
+const rye = ingredient('Rye', TYPE.bread);
+const beef = ingredient('Beef', TYPE.protein, [PRODUCT.meat]);
+const tofu = ingredient('Tofu', TYPE.protein);
+const cheddar = ingredient('Cheddar', TYPE.cheese, [PRODUCT.dairy]);
+const pickles = ingredient('Pickles', TYPE.toppings);
+const mustard = ingredient('Mustard', TYPE.condiments);
+
+Object.assign(mocks.catalog, {
+  [TYPE.bread]: [rye, ingredient('Wrap', TYPE.bread)],
+  [TYPE.protein]: [beef, tofu],
+  [TYPE.cheese]: [cheddar],
+  [TYPE.toppings]: [pickles, ingredient('Olives', TYPE.toppings)],
+  [TYPE.condiments]: [mustard],
+});
+
+const renderBuilder = (...ingredients: Ingredient[]): void => {
+  updateSandwichInCache({
+    name: '',
+    comment: '',
+    ingredients: ingredients.map((item) => ({ ...item, portion: PORTION.full })),
+  });
+  render(
+    <SandwichContextProvider>
+      <SandwichBuilder />
+    </SandwichContextProvider>,
+  );
+};
+
+const click = (name: string | RegExp): void => {
+  fireEvent.click(screen.getByRole('button', { name }));
+};
+const choose = (name: string): void => {
+  fireEvent.click(screen.getByRole('radio', { name }));
+};
+/** The closed editor stays rendered for its exit animation, but inert. */
+const isEditing = (): boolean =>
+  screen.queryByRole('region', { name: 'Layer editor' })?.hasAttribute('inert') === false;
+
+/** Closed layers from bottom to top, read from the names on screen. */
+const getLayers = (): string[] =>
+  within(screen.getByRole('list', { name: /layers/i }))
+    .getAllByRole('button', { name: /^Edit / })
+    .map((button) => /^Edit ([^,]+)/.exec(button.getAttribute('aria-label') ?? '')?.[1] ?? '')
+    .toReversed();
+const getCachedLayers = (): string[] | undefined => readSandwichFromCache()?.ingredients.map((item) => item.name);
+
+describe('SandwichBuilder', () => {
+  beforeEach(() => {
+    mocks.user.dietaryPreferences = [];
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('starts an empty sandwich with bread only, which cannot be saved yet', () => {
+    render(
+      <SandwichContextProvider>
+        <SandwichBuilder />
+      </SandwichContextProvider>,
+    );
+
+    expect(getLayers()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('applies a new ingredient and portion on Done', () => {
+    renderBuilder(rye, beef, pickles);
+
+    click(/^Edit Beef/);
+    choose('Tofu');
+    choose('double');
+    click('Done');
+
+    expect(getLayers()).toEqual(['Rye', 'Tofu', 'Pickles']);
+    expect(screen.getByRole('button', { name: /^Edit Tofu, double portion/ })).toBeInTheDocument();
+    expect(getCachedLayers()).toEqual(['Rye', 'Tofu', 'Pickles']);
+  });
+
+  it.each([
+    ['Cancel', () => click('Cancel')],
+    ['Escape', () => fireEvent.keyDown(document.body, { key: 'Escape' })],
+  ])('drops the open edit on %s', (_name, dismiss) => {
+    renderBuilder(rye, beef);
+
+    click(/^Edit Beef/);
+    expect(isEditing()).toBe(true);
+    choose('Tofu');
+    expect(getCachedLayers()).toEqual(['Rye', 'Beef']);
+    dismiss();
+
+    expect(isEditing()).toBe(false);
+    expect(getLayers()).toEqual(['Rye', 'Beef']);
+  });
+
+  it('opens another layer at once when nothing was changed', () => {
+    renderBuilder(rye, beef, pickles);
+
+    click(/^Edit Beef/);
+    click(/^Edit Pickles/);
+
+    expect(screen.getByRole('heading', { name: 'Pickles' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Keep', ['Rye', 'Tofu', 'Pickles']],
+    ['Discard', ['Rye', 'Beef', 'Pickles']],
+  ])('asks before leaving a changed layer, and opens the other one on %s', (answer, expected) => {
+    renderBuilder(rye, beef, pickles);
+
+    click(/^Edit Beef/);
+    choose('Tofu');
+    click(/^Edit Pickles/);
+    expect(screen.getByRole('heading', { name: 'Keep your changes?' })).toBeInTheDocument();
+    expect(getCachedLayers()).toEqual(['Rye', 'Beef', 'Pickles']);
+    click(answer);
+
+    expect(screen.getByRole('heading', { name: 'Pickles' })).toBeInTheDocument();
+    expect(getCachedLayers()).toEqual(expected);
+  });
+
+  it('stays on the changed layer when the question is dismissed', () => {
+    renderBuilder(rye, beef, pickles);
+
+    click(/^Edit Beef/);
+    choose('Tofu');
+    click(/^Edit Pickles/);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+
+    expect(screen.getByRole('heading', { name: 'Tofu' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Tofu' })).toBeChecked();
+  });
+
+  it('picks the neighbour in the catalog by swiping the open layer', () => {
+    renderBuilder(rye, beef);
+    click(/^Edit Beef/);
+
+    const swipe = (distance: number): void => {
+      const surface = document.querySelector('.builder-swipe')!;
+      fireEvent.pointerDown(surface, { button: 0, pointerId: 1, clientX: 200 });
+      fireEvent.pointerMove(surface, { pointerId: 1, clientX: 200 + distance });
+      fireEvent.pointerUp(surface, { pointerId: 1, clientX: 200 + distance });
+    };
+
+    swipe(-10);
+    expect(screen.getByRole('radio', { name: 'Beef' })).toBeChecked();
+    swipe(-90);
+    expect(screen.getByRole('radio', { name: 'Tofu' })).toBeChecked();
+    swipe(90);
+    expect(screen.getByRole('radio', { name: 'Beef' })).toBeChecked();
+  });
+
+  it('changes the category and returns to the earlier pick', () => {
+    renderBuilder(rye, tofu);
+
+    click(/^Edit Tofu/);
+    choose('cheese');
+    expect(screen.getByRole('heading', { name: 'Cheddar' })).toBeInTheDocument();
+    choose('protein');
+
+    expect(screen.getByRole('heading', { name: 'Tofu' })).toBeInTheDocument();
+  });
+
+  it('adds a layer on top only after it is confirmed', () => {
+    renderBuilder(rye, beef);
+
+    click(/^Add layer/);
+    expect(screen.getByRole('heading', { name: 'Cheddar' })).toBeInTheDocument();
+    click('Cancel');
+    expect(getLayers()).toEqual(['Rye', 'Beef']);
+
+    click(/^Add layer/);
+    click('Add');
+    expect(getLayers()).toEqual(['Rye', 'Beef', 'Cheddar']);
+  });
+
+  it('stops offering new layers when the sandwich is full', () => {
+    renderBuilder(rye, ...Array.from({ length: MAX_INGREDIENTS_COUNT - 1 }, () => pickles));
+
+    expect(screen.getByRole('button', { name: /^Sandwich is full/ })).toBeDisabled();
+  });
+
+  it('removes a layer and brings it back with Undo', () => {
+    renderBuilder(rye, beef, pickles);
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+
+    click(/^Edit Beef/);
+    click('Remove layer');
+    expect(getLayers()).toEqual(['Rye', 'Pickles']);
+
+    click('Undo');
+    expect(getLayers()).toEqual(['Rye', 'Beef', 'Pickles']);
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  });
+
+  it('brings the whole sandwich back when Reset is undone', () => {
+    renderBuilder(rye, beef, pickles);
+
+    click('Reset');
+    expect(getLayers()).toHaveLength(1);
+    click('Undo');
+
+    expect(getLayers()).toEqual(['Rye', 'Beef', 'Pickles']);
+  });
+
+  it('moves the open layer with the arrows of the editor', () => {
+    renderBuilder(rye, beef, pickles);
+
+    click(/^Edit Beef/);
+    expect(screen.getByRole('button', { name: 'Move layer down' })).toBeDisabled();
+    click('Move layer up');
+    click('Done');
+
+    expect(getLayers()).toEqual(['Rye', 'Pickles', 'Beef']);
+  });
+
+  it('reorders from the handle with the keyboard, never below the bread', () => {
+    renderBuilder(rye, beef, pickles);
+
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Move Pickles/ }), { key: 'ArrowDown' });
+    expect(getLayers()).toEqual(['Rye', 'Pickles', 'Beef']);
+
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Move Pickles/ }), { key: 'ArrowDown' });
+    expect(getLayers()).toEqual(['Rye', 'Pickles', 'Beef']);
+  });
+
+  it('reorders by dragging the handle, and leaves the order alone when the drag is interrupted', () => {
+    renderBuilder(rye, beef, pickles);
+
+    const drag = (name: RegExp, distance: number, finish: typeof fireEvent.pointerUp): void => {
+      const handle = screen.getByRole('button', { name });
+      fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientY: 200 });
+      fireEvent.pointerMove(handle, { pointerId: 1, clientY: 200 + distance });
+      finish(handle, { pointerId: 1, clientY: 200 + distance });
+    };
+
+    drag(/^Move Beef/, -300, fireEvent.pointerCancel);
+    expect(getLayers()).toEqual(['Rye', 'Beef', 'Pickles']);
+
+    drag(/^Move Beef/, -300, fireEvent.pointerUp);
+    expect(getLayers()).toEqual(['Rye', 'Pickles', 'Beef']);
+  });
+
+  it('keeps following a drag that the handle no longer hears about', () => {
+    renderBuilder(rye, beef, pickles, mustard);
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^Move Mustard/ }), {
+      button: 0,
+      pointerId: 1,
+      clientY: 200,
+    });
+    // The browser drops the captured pointer once the dragged row has moved in the page.
+    fireEvent.pointerMove(document.body, { pointerId: 1, clientY: 250 });
+    fireEvent.pointerMove(document.body, { pointerId: 1, clientY: 290 });
+    expect(getLayers()).toEqual(['Rye', 'Mustard', 'Beef', 'Pickles']);
+    fireEvent.pointerUp(document.body, { pointerId: 1, clientY: 290 });
+
+    expect(getCachedLayers()).toEqual(['Rye', 'Mustard', 'Beef', 'Pickles']);
+  });
+
+  it('ignores a second finger while a layer is dragged', () => {
+    renderBuilder(rye, beef, pickles, mustard);
+    const beefHandle = screen.getByRole('button', { name: /^Move Beef/ });
+    const mustardHandle = screen.getByRole('button', { name: /^Move Mustard/ });
+
+    fireEvent.pointerDown(beefHandle, { button: 0, pointerId: 1, clientY: 300 });
+    fireEvent.pointerDown(mustardHandle, { button: 0, pointerId: 2, clientY: 200 });
+    fireEvent.pointerMove(mustardHandle, { pointerId: 2, clientY: 290 });
+    fireEvent.pointerUp(mustardHandle, { pointerId: 2, clientY: 290 });
+    expect(getLayers()).toEqual(['Rye', 'Beef', 'Pickles', 'Mustard']);
+
+    fireEvent.pointerMove(beefHandle, { pointerId: 1, clientY: 256 });
+    fireEvent.pointerUp(beefHandle, { pointerId: 1, clientY: 256 });
+    expect(getCachedLayers()).toEqual(['Rye', 'Pickles', 'Beef', 'Mustard']);
+  });
+
+  it('lets the bread be swapped but not moved or removed', () => {
+    renderBuilder(rye, beef);
+    expect(screen.queryByRole('button', { name: /^Move Rye/ })).not.toBeInTheDocument();
+
+    click(/^Edit Rye/);
+    expect(screen.queryByRole('button', { name: 'Remove layer' })).not.toBeInTheDocument();
+    choose('Wrap');
+    click('Done');
+
+    expect(getLayers()).toEqual(['Wrap', 'Beef']);
+  });
+
+  it('blocks dairy next to meat for a kosher user and says why', () => {
+    mocks.user.dietaryPreferences = [DIETARY_PREFERENCE.kosher];
+    renderBuilder(rye, beef);
+
+    click(/^Add layer/);
+
+    expect(screen.getByRole('radio', { name: 'cheese' })).toBeDisabled();
+    expect(screen.getByText(/meat and dairy don’t mix/i)).toBeInTheDocument();
+  });
+
+  it('opens the save dialog, but not while a layer is open', () => {
+    renderBuilder(rye, beef);
+
+    click(/^Edit Beef/);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    click('Done');
+    click('Save');
+
+    expect(screen.getByText('save dialog')).toBeInTheDocument();
+  });
+
+  it('moves focus into the editor and back to the layer', () => {
+    renderBuilder(rye, beef);
+
+    click(/^Edit Beef/);
+    expect(screen.getByRole('radio', { name: 'Beef' })).toHaveFocus();
+    click('Done');
+
+    expect(screen.getByRole('button', { name: /^Edit Beef/ })).toHaveFocus();
+  });
+});

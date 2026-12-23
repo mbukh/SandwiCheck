@@ -1,92 +1,95 @@
-import {
-  createContext,
-  type Dispatch,
-  type ReactNode,
-  type RefObject,
-  type SetStateAction,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
-import { DIETARY_PREFERENCE, MAX_INGREDIENTS_COUNT, PORTION, PRODUCT, TYPE } from '@sandwicheck/shared';
-import { getNextIngredientType } from '@/constants/ingredients-constants';
+import { createContext, type Dispatch, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { DIETARY_PREFERENCE, PORTION, type Portion, PRODUCT, TYPE } from '@sandwicheck/shared';
 import { EMPTY_SANDWICH } from '@/constants/sandwich-constants';
 import useSandwich from '@/hooks/use-sandwich';
 import { SANDWICH_ACTION, type SandwichAction } from '@/reducers/sandwich-reducer';
 import { createSandwich, deleteSandwichFromCache, updateSandwichInCache } from '@/services/api-sandwiches';
 import type { ApiResult } from '@/types/api';
 import type { BuilderSandwich, Ingredient, Sandwich, SandwichLayer } from '@/types/domain';
-import { withLayerInstanceId } from '@/utils/layer-instance-utils';
+import {
+  areLayersEqual,
+  getPickerOptions,
+  isPinnedLayer,
+  moveLayer,
+  replaceIngredient,
+  suggestNextLayer,
+} from '@/utils/builder-utils';
 import { logResponse } from '@/utils/log';
-import { buildDefaultSandwichName, doesStayKosherWithIngredient } from '@/utils/sandwich-utils';
+import { buildDefaultSandwichName } from '@/utils/sandwich-utils';
 import { useAuthGlobalContext } from './AuthGlobalContext.tsx';
 import { useIngredientsGlobalContext } from './IngredientsGlobalContext.tsx';
 
+const MAX_UNDO_STEPS = 20;
+
+/** Unsaved changes of the open layer editor. The sandwich itself changes only on confirm. */
+interface LayerDraft {
+  layers: SandwichLayer[];
+  activeId: string | undefined;
+  isNew: boolean;
+  /** Last ingredient picked per category, so going back to a category restores the pick. */
+  picks: Record<string, Ingredient>;
+  /** Layer tapped while this one had unsaved changes. It opens once the user keeps or discards them. */
+  nextId?: string;
+}
+
+const createDraft = (layers: SandwichLayer[], activeLayer: SandwichLayer, isNew = false): LayerDraft => ({
+  layers,
+  activeId: activeLayer.layerInstanceId,
+  isNew,
+  picks: { [activeLayer.type]: activeLayer },
+});
+
 interface SandwichContextValue {
-  currentType: string;
-  setCurrentType: Dispatch<SetStateAction<string>>;
+  /** The confirmed sandwich: what gets cached and saved. */
   sandwich: BuilderSandwich;
   sandwichDispatch: Dispatch<SandwichAction>;
   isSavingSandwich: boolean;
-  setIsSavingSandwich: Dispatch<SetStateAction<boolean>>;
-  clearSandwich: () => void;
-  randomizeSandwich: () => void;
   saveSandwich: (sandwichToSave: BuilderSandwich) => Promise<ApiResult<Sandwich>>;
-  currentIngredient: Partial<SandwichLayer>;
-  setCurrentIngredient: Dispatch<SetStateAction<Partial<SandwichLayer>>>;
-  swiperContainerRef: RefObject<HTMLDivElement | null>;
-  editingLayerIndex: number | null;
-  setEditingLayerIndex: Dispatch<SetStateAction<number | null>>;
-  isAddingLayer: boolean;
-  setIsAddingLayer: Dispatch<SetStateAction<boolean>>;
-  selectedType: string;
-  setSelectedType: Dispatch<SetStateAction<string>>;
+  defaultName: string;
   ingredients: Record<string, Ingredient[]>;
   areIngredientsReady: boolean;
   isCurrentUserReady: boolean;
-  canGoNextType: boolean;
-  goToNextType: () => void;
-  defaultName: string;
   isSandwichReady: boolean;
   hasToBeKosher: boolean;
-  startEditingLayer: (index: number, ingredientOverride?: SandwichLayer | null) => void;
-  resetEditingState: (revertChanges?: boolean) => void;
-  addTopLayer: () => void;
-  startAddingLayer: () => void;
-  layerAddedViaAddTopRef: RefObject<number | null>;
+  /** Layers as shown on screen, including the open edit. Index 0 is the bread. */
+  layers: SandwichLayer[];
+  activeIndex: number | null;
+  isNewLayer: boolean;
+  /** Another layer was tapped, but the open one has changes to keep or discard first. */
+  isAskingToKeep: boolean;
+  stayOnLayer: () => void;
+  openLayer: (layerId: string | undefined) => void;
+  addLayer: () => void;
+  pickType: (type: string) => void;
+  pickIngredient: (ingredient: Ingredient) => void;
+  pickPortion: (portion: Portion) => void;
+  moveActiveLayer: (offset: number) => void;
+  removeActiveLayer: () => void;
+  confirmEdit: () => void;
+  cancelEdit: () => void;
+  reorderLayer: (from: number, to: number) => void;
+  canUndo: boolean;
+  undo: () => void;
+  clearSandwich: () => void;
+  randomizeSandwich: () => void;
 }
 
 const SandwichContext = createContext<SandwichContextValue | null>(null);
 
 const SandwichContextProvider = ({ children }: { children: ReactNode }): ReactNode => {
-  const [currentIngredient, setCurrentIngredient] = useState<Partial<SandwichLayer>>({});
-  const swiperContainerRef = useRef<HTMLDivElement>(null);
-  const [editingLayerIndex, setEditingLayerIndex] = useState<number | null>(null);
-  const [isAddingLayer, setIsAddingLayer] = useState(false);
-  const [selectedType, setSelectedType] = useState('');
-  const editingSnapshotRef = useRef<BuilderSandwich | null>(null);
-  const layerAddedViaAddTopRef = useRef<number | null>(null);
+  const [draft, setDraft] = useState<LayerDraft | null>(null);
+  const [history, setHistory] = useState<BuilderSandwich[]>([]);
   const { ingredients, areIngredientsReady, forceFetchIngredients } = useIngredientsGlobalContext();
   const { currentUser, setCurrentUser, isCurrentUserReady } = useAuthGlobalContext();
-  const { currentType, setCurrentType, sandwich, sandwichDispatch, isSavingSandwich, setIsSavingSandwich } =
-    useSandwich();
+  const { sandwich, sandwichDispatch, isSavingSandwich, setIsSavingSandwich } = useSandwich();
+
+  const layers = draft?.layers ?? sandwich.ingredients;
+  const draftIndex = draft ? layers.findIndex((layer) => layer.layerInstanceId === draft.activeId) : -1;
+  const activeIndex = draftIndex === -1 ? null : draftIndex;
 
   const defaultName = buildDefaultSandwichName(currentUser.firstName);
   const isSandwichReady = sandwich.ingredients.length > 1;
   const hasToBeKosher = Boolean(currentUser.dietaryPreferences?.includes(DIETARY_PREFERENCE.kosher));
-
-  const canGoNextType = Object.keys(ingredients).indexOf(currentType) < Object.keys(ingredients).length - 1;
-
-  const goToNextType = (): void => {
-    const types = Object.keys(ingredients);
-    const currentIndex = types.indexOf(currentType);
-    const next = types[currentIndex + 1];
-    if (currentIndex < types.length - 1 && next !== undefined) {
-      setCurrentType(next);
-    }
-  };
 
   useEffect(() => {
     forceFetchIngredients();
@@ -122,47 +125,119 @@ const SandwichContextProvider = ({ children }: { children: ReactNode }): ReactNo
     }
   }, [sandwich, areIngredientsReady, ingredients, sandwichDispatch]);
 
-  const resetEditingState = useCallback(
-    (revertChanges = false) => {
-      if (revertChanges && editingSnapshotRef.current) {
-        sandwichDispatch({ type: SANDWICH_ACTION.UPDATE_SANDWICH, payload: editingSnapshotRef.current });
+  const rememberForUndo = (): void => {
+    setHistory((previous) => [...previous, sandwich].slice(-MAX_UNDO_STEPS));
+  };
+
+  const commitLayers = (nextLayers: SandwichLayer[]): void => {
+    if (!areLayersEqual(nextLayers, sandwich.ingredients)) {
+      rememberForUndo();
+      sandwichDispatch({ type: SANDWICH_ACTION.UPDATE_INGREDIENTS, payload: nextLayers });
+    }
+  };
+
+  const hasDraftChanges = draft !== null && !areLayersEqual(draft.layers, sandwich.ingredients);
+
+  /** Closes the editor, then opens the layer that was tapped meanwhile, if any. */
+  const closeEdit = (nextLayers: SandwichLayer[]): void => {
+    const nextLayer = draft?.nextId && nextLayers.find((layer) => layer.layerInstanceId === draft.nextId);
+    commitLayers(nextLayers);
+    setDraft(nextLayer ? createDraft(nextLayers, nextLayer) : null);
+  };
+
+  const confirmEdit = (): void => closeEdit(layers);
+
+  const cancelEdit = (): void => closeEdit(sandwich.ingredients);
+
+  const stayOnLayer = (): void => {
+    setDraft((previous) => previous && { ...previous, nextId: undefined });
+  };
+
+  const openLayer = (layerId: string | undefined): void => {
+    const layer = layers.find((item) => item.layerInstanceId === layerId);
+    if (!layer || layerId === draft?.activeId) {
+      return;
+    }
+    setDraft(hasDraftChanges ? { ...draft, nextId: layerId } : createDraft(layers, layer));
+  };
+
+  const addLayer = (): void => {
+    const newLayer = draft ? null : suggestNextLayer({ catalog: ingredients, layers, hasToBeKosher });
+    if (newLayer) {
+      setDraft(createDraft([...layers, newLayer], newLayer, true));
+    }
+  };
+
+  const changeActiveLayer = (change: (layer: SandwichLayer) => SandwichLayer, picks?: LayerDraft['picks']): void => {
+    setDraft(
+      (previous) =>
+        previous && {
+          ...previous,
+          layers: previous.layers.map((layer) => (layer.layerInstanceId === previous.activeId ? change(layer) : layer)),
+          picks: { ...previous.picks, ...picks },
+          nextId: undefined,
+        },
+    );
+  };
+
+  const pickIngredient = (ingredient: Ingredient): void => {
+    changeActiveLayer((layer) => replaceIngredient(layer, ingredient), { [ingredient.type]: ingredient });
+  };
+
+  const pickType = (type: string): void => {
+    const otherLayers = layers.filter((_, index) => index !== activeIndex);
+    const { options } = getPickerOptions({ catalog: ingredients, type, otherLayers, hasToBeKosher });
+    const ingredient = draft?.picks[type] ?? options[0];
+    if (ingredient) {
+      pickIngredient(ingredient);
+    }
+  };
+
+  const pickPortion = (portion: Portion): void => {
+    changeActiveLayer((layer) => ({ ...layer, portion }));
+  };
+
+  const moveActiveLayer = (offset: number): void => {
+    if (draft && activeIndex !== null) {
+      setDraft({ ...draft, layers: moveLayer(layers, activeIndex, activeIndex + offset), nextId: undefined });
+    }
+  };
+
+  const removeActiveLayer = (): void => {
+    if (draft && activeIndex !== null && !isPinnedLayer(layers[activeIndex])) {
+      if (!draft.isNew) {
+        commitLayers(layers.filter((_, index) => index !== activeIndex));
       }
-      editingSnapshotRef.current = null;
-      setEditingLayerIndex(null);
-      setIsAddingLayer(false);
-      setCurrentIngredient({});
-      setSelectedType('');
-      // Clear the addTopLayer flag when resetting editing state
-      layerAddedViaAddTopRef.current = null;
-    },
-    [sandwichDispatch, setCurrentIngredient, setSelectedType],
-  );
+      setDraft(null);
+    }
+  };
 
-  const startEditingLayer = useCallback(
-    (index: number, ingredientOverride: SandwichLayer | null = null) => {
-      /*
-       * If we switch layers while an edit session is active, revert the previous
-       * unsaved changes before starting a new session.
-       */
-      if (editingLayerIndex !== null && editingLayerIndex !== index && editingSnapshotRef.current) {
-        sandwichDispatch({ type: SANDWICH_ACTION.UPDATE_SANDWICH, payload: editingSnapshotRef.current });
-        editingSnapshotRef.current = null;
-      }
+  const reorderLayer = (from: number, to: number): void => {
+    if (!draft) {
+      commitLayers(moveLayer(layers, from, to));
+    }
+  };
 
-      if (!editingSnapshotRef.current) {
-        editingSnapshotRef.current = sandwich;
-      }
+  const undo = (): void => {
+    const previous = history.at(-1);
+    if (!previous) {
+      return;
+    }
+    setDraft(null);
+    setHistory(history.slice(0, -1));
+    sandwichDispatch({
+      type: SANDWICH_ACTION.UPDATE_SANDWICH,
+      payload: {
+        ...previous,
+        name: sandwich.name || previous.name,
+        comment: sandwich.comment || previous.comment,
+      },
+    });
+  };
 
-      setEditingLayerIndex(index);
-      setIsAddingLayer(false);
-      setCurrentIngredient(ingredientOverride || sandwich.ingredients[index] || {});
-    },
-    [editingLayerIndex, sandwich, sandwichDispatch, setCurrentIngredient, setEditingLayerIndex, setIsAddingLayer],
-  );
-
-  const clearSandwich = useCallback(() => {
-    // Cancel any active layer editing before clearing
-    resetEditingState(true);
+  const clearSandwich = (): void => {
+    setDraft(null);
+    rememberForUndo();
 
     // Add random bread when clearing
     const breadOptions = ingredients[TYPE.bread] || [];
@@ -181,21 +256,16 @@ const SandwichContextProvider = ({ children }: { children: ReactNode }): ReactNo
         : { ...EMPTY_SANDWICH, forceNewIds: true },
     });
 
-    setCurrentType('');
     deleteSandwichFromCache();
-
-    setTimeout(() => {
-      setCurrentType(TYPE.bread);
-    }, 400);
-  }, [ingredients, resetEditingState, sandwichDispatch, setCurrentType]);
+  };
 
   const randomizeSandwich = (): void => {
     if (!areIngredientsReady || Object.keys(ingredients).length === 0) {
       return;
     }
 
-    // Cancel any active layer editing before randomizing
-    resetEditingState(true);
+    setDraft(null);
+    rememberForUndo();
 
     const randomIngredients: SandwichLayer[] = [];
     let hasMeat = false;
@@ -277,12 +347,6 @@ const SandwichContextProvider = ({ children }: { children: ReactNode }): ReactNo
       type: SANDWICH_ACTION.UPDATE_SANDWICH,
       payload: { ...EMPTY_SANDWICH, ingredients: randomIngredients, forceNewIds: true },
     });
-
-    setCurrentType('');
-
-    setTimeout(() => {
-      setCurrentType(TYPE.bread);
-    }, 400);
   };
 
   const saveSandwich = useCallback(
@@ -322,110 +386,38 @@ const SandwichContextProvider = ({ children }: { children: ReactNode }): ReactNo
     [setCurrentUser, setIsSavingSandwich],
   );
 
-  const startAddingLayer = useCallback(() => {
-    const { ingredients: sandwichIngredients } = sandwich;
-    if (sandwichIngredients.length === 0 || sandwichIngredients.length >= MAX_INGREDIENTS_COUNT) {
-      return;
-    }
-    const topLayer = sandwichIngredients.at(-1);
-    if (!topLayer) {
-      return;
-    }
-
-    /*
-     * Pick the next available type in the add order relative to the current top layer.
-     * If a type has no options, move forward until a type with options is found.
-     */
-    let nextType = getNextIngredientType(topLayer.type);
-    const visitedTypes = new Set<string>();
-    let pool: Ingredient[] = [];
-
-    while (!visitedTypes.has(nextType)) {
-      visitedTypes.add(nextType);
-
-      const list = ingredients[nextType] || [];
-      if (list.length > 0) {
-        const kosherList = hasToBeKosher ? list.filter((ing) => doesStayKosherWithIngredient(ing, sandwich)) : list;
-        pool = kosherList.length > 0 ? kosherList : list;
-        if (pool.length > 0) {
-          break;
-        }
-      }
-
-      if (nextType === TYPE.condiments) {
-        break;
-      }
-      nextType = getNextIngredientType(nextType);
-    }
-
-    if (pool.length === 0) {
-      return;
-    }
-
-    const randomIngredient = pool[Math.floor(Math.random() * pool.length)];
-
-    if (!randomIngredient) {
-      return;
-    }
-
-    // Use the same unconfirmed-layer flow as addTopLayer so preview stays in final stack position.
-    const addedLayer = withLayerInstanceId(
-      {
-        ...randomIngredient,
-        portion: PORTION.full,
-        unconfirmed: true,
-      },
-      true,
-    );
-    const updatedIngredients = [...sandwichIngredients, addedLayer];
-    const newLayerIndex = updatedIngredients.length - 1;
-
-    layerAddedViaAddTopRef.current = newLayerIndex;
-    sandwichDispatch({ type: SANDWICH_ACTION.UPDATE_INGREDIENTS, payload: updatedIngredients });
-    setSelectedType(nextType);
-    setTimeout(() => {
-      startEditingLayer(newLayerIndex, addedLayer);
-    }, 0);
-  }, [sandwich, ingredients, hasToBeKosher, setSelectedType, sandwichDispatch, startEditingLayer]);
-
-  const addTopLayer = useCallback(() => {
-    startAddingLayer();
-  }, [startAddingLayer]);
-
   return (
     <SandwichContext.Provider
       value={{
-        currentType,
-        setCurrentType,
         sandwich,
         sandwichDispatch,
         isSavingSandwich,
-        setIsSavingSandwich,
-        clearSandwich,
-        randomizeSandwich,
         saveSandwich,
-        currentIngredient,
-        setCurrentIngredient,
-        swiperContainerRef,
-        editingLayerIndex,
-        setEditingLayerIndex,
-        isAddingLayer,
-        setIsAddingLayer,
-        selectedType,
-        setSelectedType,
+        defaultName,
         ingredients,
         areIngredientsReady,
         isCurrentUserReady,
-        canGoNextType,
-        goToNextType,
-        defaultName,
         isSandwichReady,
         hasToBeKosher,
-        startEditingLayer,
-        resetEditingState,
-        addTopLayer,
-        startAddingLayer,
-        layerAddedViaAddTopRef,
+        layers,
+        activeIndex,
+        isNewLayer: draft?.isNew ?? false,
+        isAskingToKeep: draft?.nextId !== undefined,
+        stayOnLayer,
+        openLayer,
+        addLayer,
+        pickType,
+        pickIngredient,
+        pickPortion,
+        moveActiveLayer,
+        removeActiveLayer,
+        confirmEdit,
+        cancelEdit,
+        reorderLayer,
+        canUndo: history.length > 0,
+        undo,
+        clearSandwich,
+        randomizeSandwich,
       }}
     >
       {children}
