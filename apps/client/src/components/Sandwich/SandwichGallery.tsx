@@ -40,6 +40,13 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
   // Bumping this re-runs the data-fetching effect (the Retry button after a load failure).
   const [reloadKey, setReloadKey] = useState(0);
   const [isDietIgnored, setIsDietIgnored] = useState(false);
+  const chosenDiets = diets.join(',');
+  const [previousDiets, setPreviousDiets] = useState(chosenDiets);
+  // "Show all" was meant for the previous diet: a new one filters again.
+  if (chosenDiets !== previousDiets) {
+    setPreviousDiets(chosenDiets);
+    setIsDietIgnored(false);
+  }
   const matchRoute = useMatchRoute();
   const familyRouteMatch = matchRoute({ to: ROUTE_PATHS.FAMILY_CHILD });
   const childId = familyRouteMatch && familyRouteMatch.childId;
@@ -76,7 +83,7 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
   // A menu that belongs to someone shows everything in it.
   const isPublicGallery = !childId && galleryType !== 'personal';
   const isFilteredByDiet = isPublicGallery && diets.length > 0 && !isDietIgnored;
-  const shownDiets = isFilteredByDiet ? diets.join(',') : '';
+  const shownDiets = isFilteredByDiet ? chosenDiets : '';
 
   // Sandwiches picked for other diets must not stay while the new ones load, or fail to.
   useEffect(() => {
@@ -179,11 +186,11 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
           </Link>
         </nav>
       )}
-      {!childId && (!isPublicGallery || diets.length > 0) && (
+      {!childId && (!isPublicGallery || diets.length > 0 || !currentUserId) && (
         <div className="mb-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
           <p className="text-shadow-10 text-sm font-bold">{getDietText()}</p>
           <div className="flex flex-wrap items-center justify-center gap-2">
-            {isPublicGallery && (
+            {isPublicGallery && diets.length > 0 && (
               <button type="button" className="button" onClick={() => setIsDietIgnored(isFilteredByDiet)}>
                 {isFilteredByDiet ? 'Show all' : 'Only my diet'}
               </button>

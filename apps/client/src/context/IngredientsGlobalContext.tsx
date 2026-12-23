@@ -1,7 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { filterIngredientsByDietaryPreferences, getAllIngredients } from '@/services/api-ingredients';
 import type { Ingredient } from '@/types/domain';
-import { type Diet, getDiets } from '@/utils/diet-utils';
+import { type Diet, getDiets, readGuestDiets, saveGuestDiets } from '@/utils/diet-utils';
 import { groupIngredientsByTypes } from '@/utils/ingredients-utils';
 import { log } from '@/utils/log';
 import { useAuthGlobalContext } from './AuthGlobalContext.tsx';
@@ -9,8 +9,9 @@ import { useAuthGlobalContext } from './AuthGlobalContext.tsx';
 interface IngredientsGlobalContextValue {
   ingredients: Record<string, Ingredient[]>;
   ingredientsRawList: Ingredient[];
-  /** Diets of the current user, which `ingredients` already follow. */
+  /** Diets of the current user or guest, which `ingredients` already follow. */
   diets: Diet[];
+  changeGuestDiets: (diets: Diet[]) => void;
   areIngredientsReady: boolean;
   /** True when the ingredient load failed; the app shows a retry banner instead of an eternal loader. */
   ingredientsLoadFailed: boolean;
@@ -25,11 +26,17 @@ const IngredientsGlobalContextProvider = ({ children }: { children: ReactNode })
   const [ingredientsRawList, setIngredientsRawList] = useState<Ingredient[]>([]);
   const [ingredientsLoadFailed, setIngredientsLoadFailed] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
+  const [guestDiets, setGuestDiets] = useState(readGuestDiets);
   const { currentUser, isCurrentUserReady } = useAuthGlobalContext();
 
   const forceFetchIngredients = useCallback(() => {
     log('Forcing fetch ingredients');
     setAreIngredientsReady(false);
+  }, []);
+
+  const changeGuestDiets = useCallback((diets: Diet[]) => {
+    saveGuestDiets(diets);
+    setGuestDiets(diets);
   }, []);
 
   const retryLoadIngredients = useCallback(() => {
@@ -76,8 +83,11 @@ const IngredientsGlobalContextProvider = ({ children }: { children: ReactNode })
    * The builder picker (grouped list) follows the viewer's current diet so they only build conforming
    * sandwiches; the raw list stays full for display/hydration.
    */
-  const { dietaryPreferences } = currentUser;
-  const diets = useMemo(() => getDiets(dietaryPreferences), [dietaryPreferences]);
+  const { id: currentUserId, dietaryPreferences } = currentUser;
+  const diets = useMemo(
+    () => (currentUserId ? getDiets(dietaryPreferences) : guestDiets),
+    [currentUserId, dietaryPreferences, guestDiets],
+  );
   const ingredients = useMemo(
     () => groupIngredientsByTypes(filterIngredientsByDietaryPreferences(ingredientsRawList, diets)),
     [ingredientsRawList, diets],
@@ -89,6 +99,7 @@ const IngredientsGlobalContextProvider = ({ children }: { children: ReactNode })
         ingredients,
         ingredientsRawList,
         diets,
+        changeGuestDiets,
         areIngredientsReady,
         ingredientsLoadFailed,
         forceFetchIngredients,
