@@ -9,7 +9,7 @@ import * as apiAuth from '@/services/api-auth';
 import validateForm from '@/utils/validate-utils';
 
 function ForgotPassword(): React.JSX.Element {
-  const { showToast } = useToast();
+  const { showError } = useToast();
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -21,7 +21,7 @@ function ForgotPassword(): React.JSX.Element {
     // Validate email
     const errorMessages = validateForm({ email });
     if (errorMessages.length > 0) {
-      showToast(errorMessages[0] ?? '');
+      showError(errorMessages[0] ?? '');
       return;
     }
 
@@ -31,7 +31,7 @@ function ForgotPassword(): React.JSX.Element {
     if (res.success) {
       setSuccess(true);
     } else {
-      showToast(res.error?.message || res.message || 'Failed to send reset email');
+      showError(res.error?.message || res.message || 'Failed to send reset email');
     }
   };
 

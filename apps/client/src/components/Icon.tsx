@@ -15,6 +15,7 @@ const ICON_PATHS = {
   lock: 'M8 11V7.5a4 4 0 0 1 8 0V11M5 11h14v9H5z',
   check: 'M5 13l4.5 4.5L19 7',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  alert: 'M12 8v4m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
 } as const;
 
 interface IconProps {

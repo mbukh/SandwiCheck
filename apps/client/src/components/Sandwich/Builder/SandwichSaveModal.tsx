@@ -36,7 +36,7 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
   const { ingredientsRawList } = useIngredientsGlobalContext();
   const { closeActiveModal } = useModalContext();
   const { sandwich, isSavingSandwich, saveSandwich, sandwichDispatch, defaultName } = useSandwichContext();
-  const { showToast } = useToast();
+  const { showError } = useToast();
 
   // Bump the modal key when it opens to force a remount (adjust during render, not in an effect).
   const [wasOpen, setWasOpen] = useState(isOpen);
@@ -67,13 +67,13 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
 
     if (errorMessages.length > 0) {
       for (const message of errorMessages) {
-        showToast(message);
+        showError(message);
       }
       return false;
     }
 
     if (sandwich.ingredients.length < 2) {
-      showToast('Please add at least two ingredients to your sandwich');
+      showError('Please add at least two ingredients to your sandwich');
       return false;
     }
 
@@ -91,7 +91,7 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
 
     const res = await saveSandwich(readySandwich);
     if (res.error) {
-      showToast(res.error.message);
+      showError(res.error.message);
     } else {
       closeActiveModal();
       // Navigate to menu page with the new sandwich opened
@@ -149,7 +149,7 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
       const res = await saveSandwich(readySandwich);
 
       if (res?.error) {
-        showToast(res.error.message);
+        showError(res.error.message);
         return;
       }
 
@@ -161,7 +161,7 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
     };
 
     void resumeSave();
-  }, [currentUser.id, defaultName, isSavingSandwich, navigate, sandwich, saveSandwich, showToast, closeActiveModal]);
+  }, [currentUser.id, defaultName, isSavingSandwich, navigate, sandwich, saveSandwich, showError, closeActiveModal]);
 
   const onChangeSandwichName = (e: React.ChangeEvent<HTMLInputElement>): void => {
     sandwichDispatch({ type: SANDWICH_ACTION.SET_NAME, payload: e.target.value });

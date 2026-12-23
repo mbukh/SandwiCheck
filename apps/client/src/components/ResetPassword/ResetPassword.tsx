@@ -10,7 +10,7 @@ import validateForm from '@/utils/validate-utils';
 function ResetPassword(): React.JSX.Element {
   const parameters = useParams({ strict: false });
   const token: string | undefined = parameters?.token;
-  const { showToast } = useToast();
+  const { showError } = useToast();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -23,7 +23,7 @@ function ResetPassword(): React.JSX.Element {
     // Validate passwords
     const errorMessages = validateForm({ password: newPassword, confirmPassword });
     if (errorMessages.length > 0) {
-      showToast(errorMessages[0] ?? '');
+      showError(errorMessages[0] ?? '');
       return;
     }
 
@@ -36,7 +36,7 @@ function ResetPassword(): React.JSX.Element {
       setIsLinkInvalid(true);
     } else {
       // The link may still be good (offline, too many tries): keep the form so they can try again.
-      showToast(res.error?.message || res.message || 'Failed to reset password');
+      showError(res.error?.message || res.message || 'Failed to reset password');
     }
   };
 

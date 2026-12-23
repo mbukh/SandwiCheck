@@ -27,7 +27,7 @@ const Family = (): React.JSX.Element | null => {
   const navigate = useNavigate();
   const matchRoute = useMatchRoute();
   const { pathname } = useLocation();
-  const { showToast } = useToast();
+  const { showToast, showError } = useToast();
   const { isSwitching, returnToParent } = useSwitchToParent();
 
   const [isAddChildOpen, setIsAddChildOpen] = useState(false);
@@ -55,7 +55,7 @@ const Family = (): React.JSX.Element | null => {
     const res = await apiAuth.createInvite();
     setIsGeneratingInvite(false);
     if (!res.success || !res.data?.token) {
-      showToast(res.error?.message || 'Unable to generate an invite link right now.');
+      showError(res.error?.message || 'Unable to generate an invite link right now.');
       return;
     }
     setInviteUrl(`${globalThis.location.origin}${ROUTE_PATHS.SIGNUP_PARENT.replace('$parentId', res.data.token)}`);
@@ -63,7 +63,11 @@ const Family = (): React.JSX.Element | null => {
 
   const copyInvite = async (url: string): Promise<void> => {
     const isCopied = await copyToClipboard(url);
-    showToast(isCopied ? 'Invite link copied to clipboard!' : 'Failed to copy link. Please copy manually.');
+    if (isCopied) {
+      showToast('Invite link copied to clipboard!');
+    } else {
+      showError('Failed to copy link. Please copy manually.');
+    }
   };
 
   const addChild = async (name: string): Promise<string | null> => {
@@ -83,7 +87,7 @@ const Family = (): React.JSX.Element | null => {
     const res = await loginChild({ childId: child.id });
     logResponse('👶 Login as child (impersonation)', res);
     if (!res.success) {
-      showToast(res.error?.message || 'Unable to login as child. Please try again.');
+      showError(res.error?.message || 'Unable to login as child. Please try again.');
       return;
     }
     showToast(`Managing ${child.name}'s menu.`);
@@ -108,11 +112,11 @@ const Family = (): React.JSX.Element | null => {
   const resendInvite = async (email = ''): Promise<void> => {
     const res = await apiAuth.resendConfirmation(email);
     logResponse('📨 Resend child confirmation', res);
-    showToast(
-      res.success
-        ? `Confirmation email resent to ${email}.`
-        : res.error?.message || 'Unable to resend confirmation email right now.',
-    );
+    if (res.success) {
+      showToast(`Confirmation email resent to ${email}.`);
+    } else {
+      showError(res.error?.message || 'Unable to resend confirmation email right now.');
+    }
   };
 
   if (!isCurrentUserReady) return <Loading />;
