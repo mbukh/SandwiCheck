@@ -14,7 +14,7 @@ import { readSandwichFromCache } from '@/services/api-sandwiches';
 import { isSafeReturnTo } from '@/utils/auth-utils';
 
 const Login = (): React.JSX.Element => {
-  const { showToast } = useToast();
+  const { showError } = useToast();
   const navigate = useNavigate();
   const { returnTo, returnToSearch } = useReturnTo();
   const {
@@ -33,7 +33,7 @@ const Login = (): React.JSX.Element => {
 
   const [showResendConfirmation, setShowResendConfirmation] = useState(false);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const confirmation = useResendConfirmation(showToast);
+  const confirmation = useResendConfirmation(showError);
 
   // Redirect authenticated users away from login page
   useEffect(() => {
@@ -53,9 +53,9 @@ const Login = (): React.JSX.Element => {
   // Surface each error as a toast (a genuine side effect).
   useEffect(() => {
     for (const error of errors) {
-      showToast(error);
+      showError(error);
     }
-  }, [errors, showToast]);
+  }, [errors, showError]);
 
   /*
    * Show the resend-confirmation UI when a login was rejected for an unconfirmed email. Keyed on the

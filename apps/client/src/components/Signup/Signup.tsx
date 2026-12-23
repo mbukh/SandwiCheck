@@ -14,8 +14,8 @@ import useReturnTo from '@/hooks/use-return-to';
 import { capitalizeFirst } from '@/utils/utils';
 
 const Signup = (): React.JSX.Element => {
-  const { showToast } = useToast();
-  const confirmation = useResendConfirmation(showToast);
+  const { showError } = useToast();
+  const confirmation = useResendConfirmation(showError);
   const [needsEmailConfirmation, setNeedsEmailConfirmation] = useState(false);
   const [confirmationEmail, setConfirmationEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -37,8 +37,8 @@ const Signup = (): React.JSX.Element => {
   } = useForm();
 
   useEffect(() => {
-    for (const error of errors) showToast(error);
-  }, [errors, showToast]);
+    for (const error of errors) showError(error);
+  }, [errors, showError]);
 
   const handleSignUp = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
@@ -47,7 +47,7 @@ const Signup = (): React.JSX.Element => {
      * enforce the dependent-account consent here.
      */
     if (parentId && !tcAgreed) {
-      showToast('Please agree to be added as a dependent to continue');
+      showError('Please agree to be added as a dependent to continue');
       return;
     }
     setIsSubmitting(true);

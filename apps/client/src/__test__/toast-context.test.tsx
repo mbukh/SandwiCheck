@@ -34,6 +34,25 @@ describe('useToast', () => {
     expect(screen.getAllByText('Same message')).toHaveLength(1);
   });
 
+  it('tells a problem from good news', () => {
+    const TwoKinds = (): React.JSX.Element => {
+      const { showToast, showError } = useToast();
+      return (
+        <>
+          <button onClick={() => showToast('Diet saved.')}>save</button>
+          <button onClick={() => showError('No connection.')}>fail</button>
+        </>
+      );
+    };
+    render(<TwoKinds />, { wrapper: ToastProvider });
+
+    fireEvent.click(screen.getByText('save'));
+    expect(screen.getByRole('status')).toHaveTextContent(/^Diet saved\.$/);
+
+    fireEvent.click(screen.getByText('fail'));
+    expect(screen.getByRole('status')).toHaveTextContent('Diet saved.Error:No connection.');
+  });
+
   it('keeps a message on screen after the page that raised it is gone', () => {
     render(<LeavingPage />, { wrapper: ToastProvider });
 

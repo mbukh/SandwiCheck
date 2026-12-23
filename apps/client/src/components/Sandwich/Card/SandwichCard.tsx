@@ -22,7 +22,7 @@ interface SandwichCardProps {
 const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCardProps): React.JSX.Element => {
   const { currentUser, setCurrentUser, openSignupPrompt } = useAuthGlobalContext();
   const { ingredientsRawList } = useIngredientsGlobalContext();
-  const { showToast } = useToast();
+  const { showError } = useToast();
 
   const [votesCount, setVotesCount] = useState(sandwich.votesCount);
   const [isProcessingVote, setIsProcessingVote] = useState(false);
@@ -78,7 +78,7 @@ const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCa
     setIsProcessingVote(false);
 
     if (!voteResponse.success) {
-      showToast(voteResponse.error?.message || 'Unable to register your vote right now.');
+      showError(voteResponse.error?.message || 'Unable to register your vote right now.');
       return;
     }
 
