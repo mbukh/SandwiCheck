@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import DietButton from '@/components/DietButton';
 import FieldDialog from '@/components/FieldDialog';
+import Icon from '@/components/Icon';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import type { User } from '@/types/domain';
 import { formatDiets, getDiets } from '@/utils/diet-utils';
@@ -54,7 +55,15 @@ const UserCard = ({ index, child, onLogin, onChangeEmail, onResendInvite }: User
               {child.emailConfirmed ? 'Confirmed' : 'Not confirmed yet'}
             </span>
           )}
-          <p className="text-shadow-5 font-bold">{formatDiets(getDiets(child.dietaryPreferences)) || 'No diet set'}</p>
+          <p className="text-shadow-5 font-bold">
+            {child.isDietLocked && (
+              <span className="mr-1 inline-block align-text-bottom">
+                <Icon name="lock" />
+              </span>
+            )}
+            {formatDiets(getDiets(child.dietaryPreferences)) || 'No diet set'}
+            {child.isDietLocked && <span className="sr-only">(only you can change it)</span>}
+          </p>
         </div>
 
         <div className="card-actions mt-auto grid gap-2">

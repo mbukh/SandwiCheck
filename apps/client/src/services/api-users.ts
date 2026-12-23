@@ -43,6 +43,7 @@ export const updateUserById = async (
     email,
     role,
     dietaryPreferences,
+    isDietLocked,
     unlinkParentId,
     unlinkChildId,
     removeProfilePicture,
@@ -51,7 +52,16 @@ export const updateUserById = async (
 ): Promise<ApiResult<User>> => {
   // JSON can also say "no preferences at all", which a form has no way to send.
   if (!file?.imageBuffer) {
-    const changes = { name, email, role, dietaryPreferences, unlinkParentId, unlinkChildId, removeProfilePicture };
+    const changes = {
+      name,
+      email,
+      role,
+      dietaryPreferences,
+      isDietLocked,
+      unlinkParentId,
+      unlinkChildId,
+      removeProfilePicture,
+    };
     return await handleResponse<User>(async () => api.put(`/${userId}`, changes));
   }
 
@@ -69,6 +79,7 @@ export const updateUserById = async (
       formData.append('dietaryPreferences', preference);
     }
   }
+  if (isDietLocked !== undefined) formData.append('isDietLocked', String(isDietLocked));
   if (unlinkParentId) formData.append('unlinkParentId', unlinkParentId);
   if (unlinkChildId) formData.append('unlinkChildId', unlinkChildId);
   if (removeProfilePicture) formData.append('removeProfilePicture', String(removeProfilePicture));

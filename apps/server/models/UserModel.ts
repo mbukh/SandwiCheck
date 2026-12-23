@@ -25,6 +25,7 @@ export interface IUser {
   roles: Role[];
   profilePicture?: string;
   dietaryPreferences?: DietaryPreference[];
+  isDietLocked?: boolean;
   sandwiches: mongoose.Types.ObjectId[];
   weekMenu?: Partial<Record<DayOfWeek, IDayMenuItem[]>>;
   favoriteSandwiches: mongoose.Types.ObjectId[];
@@ -126,6 +127,8 @@ const userSchema = new Schema<IUser, UserModelType, Record<string, never>, Recor
         message: `Dietary preference must be one of ${Object.values(DIETARY_PREFERENCE).join(', ')}`,
       },
     },
+    // Set by a parent: the child cannot change their own diet while they have a parent.
+    isDietLocked: Boolean,
     sandwiches: [
       {
         type: Schema.Types.ObjectId,
