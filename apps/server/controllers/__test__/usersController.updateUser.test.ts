@@ -204,3 +204,98 @@ describe('updateUser email handling', () => {
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: 'Email Confirmation' }));
   });
 });
+
+describe('updateUser diet of a child', () => {
+  const id = (value: string): { equals: (other: { value: string }) => boolean; value: string } => ({
+    value,
+    equals: (other) => other.value === value,
+  });
+  const kidId = id('kid1');
+  const parentId = id('parent1');
+
+  interface Kid {
+    _id: object;
+    parents: object[];
+    name: string;
+    dietaryPreferences: string[];
+    canChangeDiet?: boolean;
+    save: () => Promise<unknown>;
+  }
+
+  const makeKid = (fields: object): Kid => {
+    const kid: Kid = {
+      name: 'Kid',
+      dietaryPreferences: ['kosher'],
+      save: vi.fn(async () => kid),
+      _id: kidId,
+      parents: [parentId],
+      ...fields,
+    };
+    vi.mocked(User.findById).mockResolvedValue(kid);
+    return kid;
+  };
+
+  /** Sends an update of the child and returns the status of the refusal, if any. */
+  const update = async (request: object, body: object): Promise<number | undefined> => {
+    const next = vi.fn();
+    updateUser({ params: { userId: 'kid1' }, body, ...request } as unknown as Request, makeRes().res, next);
+    await flush();
+    return (next.mock.calls[0]?.[0] as { status?: number } | undefined)?.status;
+  };
+
+  const asKid = { user: { _id: kidId } };
+  const asParent = { user: { _id: parentId } };
+  const asParentLoggedInAsKid = { ...asKid, parentUser: { _id: parentId } };
+
+  it('may be changed by the child once a parent allowed it', async () => {
+    const kid = makeKid({ canChangeDiet: true });
+
+    expect(await update(asKid, { dietaryPreferences: [] })).toBeUndefined();
+    expect(kid.dietaryPreferences).toEqual([]);
+    expect(kid.save).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the child by default', asKid, {}],
+    ['the child when a parent said no', asKid, { canChangeDiet: false }],
+    ['a parent logged in as the child', asParentLoggedInAsKid, {}],
+  ])('is refused to %s, with nothing saved', async (_who, request, fields) => {
+    const kid = makeKid(fields);
+
+    expect(await update(request, { name: 'New name', dietaryPreferences: [] })).toBe(403);
+    expect(kid.dietaryPreferences).toEqual(['kosher']);
+    expect(kid.name).toBe('Kid');
+    expect(kid.save).not.toHaveBeenCalled();
+  });
+
+  it('leaves the rest of the profile to the child', async () => {
+    const kid = makeKid({});
+
+    expect(await update(asKid, { name: 'New name' })).toBeUndefined();
+    expect(kid.name).toBe('New name');
+  });
+
+  it('is changed, opened to the child and closed again by a parent', async () => {
+    const kid = makeKid({});
+
+    expect(await update(asParent, { dietaryPreferences: ['vegan'], canChangeDiet: true })).toBeUndefined();
+    expect(kid).toMatchObject({ dietaryPreferences: ['vegan'], canChangeDiet: true });
+
+    expect(await update(asParent, { dietaryPreferences: ['halal'], canChangeDiet: false })).toBeUndefined();
+    expect(kid).toMatchObject({ dietaryPreferences: ['halal'], canChangeDiet: false });
+  });
+
+  it('cannot be opened by the child', async () => {
+    const kid = makeKid({});
+
+    expect(await update(asKid, { canChangeDiet: true })).toBe(403);
+    expect(kid.canChangeDiet).toBeUndefined();
+  });
+
+  it('is up to a child without a parent', async () => {
+    const kid = makeKid({ parents: [] });
+
+    expect(await update(asKid, { dietaryPreferences: ['vegan'] })).toBeUndefined();
+    expect(kid.dietaryPreferences).toEqual(['vegan']);
+  });
+});

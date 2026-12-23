@@ -316,7 +316,7 @@ describe('gallery of a user with a diet', () => {
   });
 
   it('follows a change of the diet at once', async () => {
-    answers['/users/u1'] = () => json(200, { success: true, data: {} });
+    answers['/users/u1'] = (_url, body) => json(200, { success: true, data: body });
     await openPage('/latest');
     fireEvent.click(await screen.findByRole('button', { name: 'Change diet' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'My diet' }));
@@ -342,7 +342,7 @@ describe('diet settings', () => {
     const saved: unknown[] = [];
     answers[path] = (_url, body) => {
       saved.push(body);
-      return json(200, { success: true, data: {} });
+      return json(200, { success: true, data: body });
     };
     return saved;
   };
@@ -364,7 +364,65 @@ describe('diet settings', () => {
 
     expect(await screen.findByText('Vegetarian, Kosher')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(saved).toEqual([{ dietaryPreferences: ['vegetarian', 'kosher'] }]);
+    expect(saved).toEqual([{ dietaryPreferences: ['vegetarian', 'kosher'], canChangeDiet: false }]);
+  });
+
+  it('belong to the parent until they let the child change them, and can be taken back', async () => {
+    logInAs(parent);
+    const saved = listenToSaves('/users/c1');
+    await openPage('/family');
+
+    const toggle = async (): Promise<void> => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Set diet' }));
+      const dialog = await screen.findByRole('dialog', { name: "Jamie's diet" });
+      fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Jamie can change it too' }));
+      save(dialog);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    };
+
+    expect(await screen.findByText('(only you can change it)')).toBeInTheDocument();
+    await toggle();
+    expect(screen.queryByText('(only you can change it)')).not.toBeInTheDocument();
+    await toggle();
+    expect(screen.getByText('(only you can change it)')).toBeInTheDocument();
+    expect(saved).toEqual([
+      { dietaryPreferences: [], canChangeDiet: true },
+      { dietaryPreferences: [], canChangeDiet: false },
+    ]);
+  });
+
+  it('say so when the server did not store the permission', async () => {
+    logInAs(parent);
+    answers['/users/c1'] = () => json(200, { success: true, data: { dietaryPreferences: ['vegan'] } });
+    await openPage('/family');
+    fireEvent.click(await screen.findByRole('button', { name: 'Set diet' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Jamie can change it too' }));
+    save(dialog);
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Jamie still cannot change it');
+    expect(screen.queryByText('Diet saved.')).not.toBeInTheDocument();
+    expect(screen.getByText('(only you can change it)')).toBeInTheDocument();
+  });
+
+  it.each(['/menu', '/latest'])('are out of reach on %s for a child nobody allowed to change them', async (path) => {
+    logInAs({ ...parent, dietaryPreferences: ['kosher'], parents: [{ id: 'p1' }] });
+    answers['/users/u1'] = () => json(200, { success: true, data: { sandwiches: [sandwich] } });
+    await openPage(path);
+
+    expect(await screen.findByText('A parent sets your diet.')).toBeInTheDocument();
+    expect(screen.getByText(/diet: Kosher/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change diet' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['whose parent allowed it', { canChangeDiet: true, parents: [{ id: 'p1' }] }],
+    ['who has no parent any more', { canChangeDiet: false, parents: [] }],
+  ])('are open to a child %s', async (_who, child) => {
+    logInAs({ ...parent, dietaryPreferences: ['kosher'], ...child });
+    await openPage('/latest');
+
+    expect(await screen.findByRole('button', { name: 'Change diet' })).toBeInTheDocument();
   });
 
   it('clear the own diet from the menu, and keep the preferences that are not diets', async () => {

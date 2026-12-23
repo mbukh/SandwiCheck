@@ -73,6 +73,8 @@ export interface User {
   roles: Role[];
   profilePicture?: string;
   dietaryPreferences?: DietaryPreference[];
+  /** Set by a parent: a child who has one cannot change their own diet without it. */
+  canChangeDiet?: boolean;
   /** Login/signup/admin responses send sandwich IDs; populated responses send full sandwiches. */
   sandwiches: Array<string | Sandwich>;
   weekMenu?: WeekMenu;

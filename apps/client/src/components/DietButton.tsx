@@ -14,7 +14,7 @@ interface DietButtonProps {
   user: CurrentUser;
 }
 
-/** Opens the diet of a user to set or change it. */
+/** Opens the diet of a user to set or change it. Says so when that is up to a parent. */
 const DietButton = ({ user }: DietButtonProps): React.JSX.Element => {
   const { currentUser, setCurrentUser } = useAuthGlobalContext();
   const { showToast } = useToast();
@@ -28,24 +28,35 @@ const DietButton = ({ user }: DietButtonProps): React.JSX.Element => {
     const others = (user.dietaryPreferences ?? []).filter((value) => !(DIETS as readonly string[]).includes(value));
     const dietaryPreferences: DietaryPreference[] = [...chosen, ...others];
 
-    const res = await apiUsers.updateUserById(user.id ?? '', { dietaryPreferences });
+    const canChangeDiet = isOwn ? undefined : values.has('canChange');
+
+    const res = await apiUsers.updateUserById(user.id ?? '', { dietaryPreferences, canChangeDiet });
     logResponse('🥗 Change diet', res);
-    if (!res.success) {
+    if (!res.success || !res.data) {
       return res.error?.message || 'Unable to save the diet. Please try again.';
     }
+    // Show what the server stored, not what was asked for.
+    const saved = { dietaryPreferences: res.data.dietaryPreferences, canChangeDiet: res.data.canChangeDiet };
     setCurrentUser((previous) =>
       previous.id === user.id
-        ? { ...previous, dietaryPreferences }
+        ? { ...previous, ...saved }
         : {
             ...previous,
-            children: previous.children?.map((child) =>
-              child.id === user.id ? { ...child, dietaryPreferences } : child,
-            ),
+            children: previous.children?.map((child) => (child.id === user.id ? { ...child, ...saved } : child)),
           },
     );
+    // An API that does not know this choice yet saves the rest and says nothing about it.
+    if (canChangeDiet && !saved.canChangeDiet) {
+      return `The diet is saved, but ${user.name} still cannot change it. Please try again later.`;
+    }
     showToast('Diet saved.');
     return null;
   };
+
+  // The server refuses such a change too.
+  if (isOwn && !user.canChangeDiet && user.parents?.length) {
+    return <p className="text-shadow-10 text-sm">A parent sets your diet.</p>;
+  }
 
   return (
     <>
@@ -61,15 +72,23 @@ const DietButton = ({ user }: DietButtonProps): React.JSX.Element => {
           onClose={() => setIsOpen(false)}
         >
           {(isSending) => (
-            <fieldset className="grid grid-cols-2 gap-2" disabled={isSending}>
-              <legend className="sr-only">Diet</legend>
-              {DIETS.map((diet) => (
-                <label key={diet} className="choice">
-                  <input type="checkbox" name="diet" value={diet} defaultChecked={diets.includes(diet)} />
-                  {capitalizeFirst(diet)}
+            <>
+              <fieldset className="grid grid-cols-2 gap-2" disabled={isSending}>
+                <legend className="sr-only">Diet</legend>
+                {DIETS.map((diet) => (
+                  <label key={diet} className="choice">
+                    <input type="checkbox" name="diet" value={diet} defaultChecked={diets.includes(diet)} />
+                    {capitalizeFirst(diet)}
+                  </label>
+                ))}
+              </fieldset>
+              {!isOwn && (
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-left text-sm font-bold wrap-anywhere">
+                  <input type="checkbox" name="canChange" defaultChecked={user.canChangeDiet} disabled={isSending} />
+                  {user.name} can change it too
                 </label>
-              ))}
-            </fieldset>
+              )}
+            </>
           )}
         </FormDialog>
       )}

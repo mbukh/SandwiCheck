@@ -182,7 +182,7 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
       {!childId && (!isPublicGallery || diets.length > 0) && (
         <div className="mb-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
           <p className="text-shadow-10 text-sm font-bold">{getDietText()}</p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             {isPublicGallery && (
               <button type="button" className="button" onClick={() => setIsDietIgnored(isFilteredByDiet)}>
                 {isFilteredByDiet ? 'Show all' : 'Only my diet'}
