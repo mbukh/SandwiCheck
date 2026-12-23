@@ -1,0 +1,205 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+const sandwich = { id: 's1', name: 'Turkey club', authorName: 'Moe', votesCount: 0, ingredients: [], image: 'a.png' };
+const rye = {
+  id: 'i1',
+  name: 'Rye',
+  type: 'bread',
+  imageBase: 'rye',
+  shape: 'long',
+  dietaryPreferences: [],
+  displayPriority: 1,
+};
+const parent = {
+  id: 'u1',
+  name: 'Moe Parent',
+  firstName: 'Moe',
+  roles: ['user', 'parent'],
+  children: [{ id: 'c1', name: 'Jamie' }],
+};
+
+/** API answers by path; a test replaces the ones it cares about. */
+let answers: Record<string, () => unknown>;
+
+const json = (status: number, body: object): Response =>
+  Response.json(body, { status, headers: { 'content-type': 'application/json' } });
+
+const openPage = async (path: string): Promise<void> => {
+  globalThis.history.pushState({}, '', path);
+  // The router is created with the module, so a fresh import starts it at this path.
+  vi.resetModules();
+  const { default: App } = await import('@/App');
+  render(<App />);
+  await screen.findByText(/Let us/);
+};
+
+const logInAs = (user: object): void => {
+  localStorage.setItem('loggedIn', JSON.stringify(Date.now()));
+  answers['/auth/session'] = () => json(200, { success: true, data: { activeUser: user, actingAsChild: false } });
+};
+
+const currentUrl = (): string => globalThis.location.pathname + decodeURIComponent(globalThis.location.search);
+
+// Compiles the whole app once, so the first test does not run out of time on a slow machine.
+beforeAll(() => import('@/App'), 60_000);
+
+beforeEach(() => {
+  localStorage.clear();
+  answers = {
+    '/ingredients': () => json(200, { success: true, data: [rye] }),
+    '/sandwiches/s1': () => json(200, { success: true, data: sandwich }),
+    '/sandwiches': () => json(200, { success: true, data: [sandwich] }),
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const path = new URL(url, 'http://api.test').pathname.replace(/\/$/, '');
+      const answer = Object.entries(answers).find(([key]) => path.endsWith(key))?.[1];
+      return answer ? answer() : json(404, { success: false, error: { status: 404, message: 'Not found' } });
+    }),
+  );
+  vi.stubGlobal('scrollTo', vi.fn());
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('links between the auth pages', () => {
+  it('keep the page to return to', async () => {
+    await openPage('/signup?returnTo=%2Fmenu');
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Log In' }));
+
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument();
+    expect(currentUrl()).toBe('/login?returnTo=/menu');
+  });
+
+  it('remember the page a guest came from', async () => {
+    await openPage('/best');
+
+    fireEvent.click(screen.getAllByRole('link', { name: 'Log in' })[0]!);
+
+    await screen.findByLabelText('Password');
+    expect(currentUrl()).toBe('/login?returnTo=/best');
+  });
+});
+
+describe('private pages', () => {
+  it('send a guest from the family page to login and back', async () => {
+    await openPage('/family');
+
+    await waitFor(() => expect(currentUrl()).toBe('/login?returnTo=/family'));
+  });
+
+  it('send a parent from a child that is not theirs to the family page', async () => {
+    logInAs(parent);
+
+    await openPage('/family/zzz');
+
+    await waitFor(() => expect(currentUrl()).toBe('/family'));
+    expect(await screen.findByRole('link', { name: 'Jamie' })).toBeInTheDocument();
+  });
+});
+
+describe('dialogs', () => {
+  const closeLogin: [string, () => void][] = [
+    ['Escape', () => fireEvent.keyDown(document.body, { key: 'Escape' })],
+    ['the close button', () => fireEvent.click(screen.getByRole('button', { name: 'Close' }))],
+    [
+      'a click next to the dialog',
+      () => {
+        fireEvent.pointerDown(screen.getByRole('dialog'));
+        fireEvent.click(screen.getByRole('dialog'));
+      },
+    ],
+  ];
+
+  it.each(closeLogin)('close on %s and lead back to where the guest was', async (_name, close) => {
+    await openPage('/login?returnTo=%2Fbest');
+    await screen.findByRole('dialog');
+
+    close();
+
+    await waitFor(() => expect(currentUrl()).toBe('/best'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('lead to the gallery when the page behind needs an account', async () => {
+    await openPage('/login?returnTo=%2Fmenu');
+    await screen.findByRole('dialog');
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+
+    await waitFor(() => expect(currentUrl()).toBe('/latest'));
+  });
+
+  it.each(['/login/', '/Login'])('lead to the gallery from %s as from /login', async (path) => {
+    await openPage(path);
+    await screen.findByRole('dialog');
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+
+    await waitFor(() => expect(currentUrl()).toBe('/latest'));
+  });
+
+  it('open even when the page to return to is not a text', async () => {
+    await openPage('/login?returnTo=1');
+
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument();
+  });
+
+  it('stay open when a text selection ends outside the field', async () => {
+    await openPage('/login');
+
+    fireEvent.pointerDown(await screen.findByLabelText('Password'));
+    // The browser sends the click to the common parent of the press and the release.
+    fireEvent.click(screen.getByRole('dialog'));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(currentUrl()).toBe('/login');
+  });
+});
+
+describe('gallery', () => {
+  it('does not call itself empty before the sandwiches arrive', async () => {
+    let answer!: (value: Response) => void;
+    answers['/sandwiches'] = () => new Promise<Response>((resolve) => (answer = resolve));
+    await openPage('/latest');
+    await screen.findByText('Latest sandwiches');
+
+    expect(screen.queryByText('This menu is empty.')).not.toBeInTheDocument();
+
+    await waitFor(() => expect(answer).toBeDefined());
+    await act(async () => answer(json(200, { success: true, data: [] })));
+    expect(await screen.findByText('This menu is empty.')).toBeInTheDocument();
+  });
+});
+
+describe('password reset', () => {
+  const submitNewPassword = async (): Promise<void> => {
+    fireEvent.change(await screen.findByLabelText('New password'), { target: { value: 'secret1' } });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'secret1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }));
+  };
+
+  it('keeps the form after a lost connection, since the link may still be good', async () => {
+    answers['/auth/reset-password/token1'] = () => Promise.reject(new TypeError('Failed to fetch'));
+    await openPage('/reset-password/token1');
+
+    await submitNewPassword();
+
+    expect(await screen.findByText(/No connection/)).toBeInTheDocument();
+    expect(screen.getByLabelText('New password')).toHaveValue('secret1');
+  });
+
+  it('offers a new link when this one is refused', async () => {
+    answers['/auth/reset-password/token1'] = () =>
+      json(401, { success: false, error: { status: 401, message: 'Invalid token' } });
+    await openPage('/reset-password/token1');
+
+    await submitNewPassword();
+
+    expect(await screen.findByRole('link', { name: 'Request New Reset Link' })).toBeInTheDocument();
+  });
+});

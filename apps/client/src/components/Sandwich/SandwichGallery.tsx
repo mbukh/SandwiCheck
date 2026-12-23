@@ -7,7 +7,6 @@ import { BUTTON_BASE_CLASSES } from '@/constants/ui-constants';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useIngredientsGlobalContext } from '@/context/IngredientsGlobalContext';
 import useGallery from '@/hooks/use-gallery';
-import type { User } from '@/types/domain';
 import { capitalizeFirst } from '@/utils/utils';
 import EmptyGallery from './EmptyGallery';
 import SandwichModal from './SandwichModal';
@@ -18,18 +17,19 @@ interface SandwichGalleryProps {
 }
 
 const SandwichGallery = ({ children, galleryType = '' }: SandwichGalleryProps): React.JSX.Element | null => {
-  const [child, setChild] = useState<Partial<User>>({});
   const { currentUser, isCurrentUserReady } = useAuthGlobalContext();
   const { areIngredientsReady } = useIngredientsGlobalContext();
-  const { gallerySandwiches, setGallerySandwiches, galleryError, fetchSandwiches, fetchUserSandwiches } = useGallery();
+  const {
+    gallerySandwiches,
+    setGallerySandwiches,
+    galleryError,
+    isGalleryLoading,
+    fetchSandwiches,
+    fetchUserSandwiches,
+  } = useGallery();
   // Bumping this re-runs the data-fetching effect (the Retry button after a load failure).
   const [reloadKey, setReloadKey] = useState(0);
   const matchRoute = useMatchRoute();
-  /*
-   * Gallery sandwich modals open via the ?sandwichId search param, so the only family route that
-   * carries a childId is FAMILY_CHILD. The old /family/$childId/sandwich/$sandwichId match never
-   * resolved (that route is not in the tree).
-   */
   const familyRouteMatch = matchRoute({ to: ROUTE_PATHS.FAMILY_CHILD });
   const childId = familyRouteMatch && familyRouteMatch.childId;
   const navigate = useNavigate();
@@ -42,14 +42,15 @@ const SandwichGallery = ({ children, galleryType = '' }: SandwichGalleryProps): 
     if (isCurrentUserReady && galleryType === 'personal' && !currentUser?.id) {
       navigate({
         to: ROUTE_PATHS.LOGIN,
-        search: { returnTo: '/menu' },
+        search: { returnTo: ROUTE_PATHS.MENU },
+        replace: true,
       });
       return;
     }
 
-    // Redirect if childId doesn't match user's children
+    // Not one of this user's children (guests never get here: Family sends them to login first).
     if (isCurrentUserReady && childId && !currentUser?.children?.some((child) => child.id === childId)) {
-      navigate({ to: ROUTE_PATHS.LOGIN });
+      navigate({ to: ROUTE_PATHS.FAMILY, replace: true });
       return;
     }
   }, [isCurrentUserReady, galleryType, currentUser, childId, navigate]);
@@ -85,11 +86,7 @@ const SandwichGallery = ({ children, galleryType = '' }: SandwichGalleryProps): 
 
     void (async () => {
       if (childId) {
-        const childInfo = currentUserChildren?.find((child) => child.id === childId);
-        if (childInfo) {
-          await fetchUserSandwiches(childInfo.id);
-          setChild(childInfo);
-        }
+        await fetchUserSandwiches(childId);
       } else if (galleryType === 'latest') {
         await fetchSandwiches({ dietaryPreferences });
       } else if (galleryType === 'best') {
@@ -123,6 +120,7 @@ const SandwichGallery = ({ children, galleryType = '' }: SandwichGalleryProps): 
     }
   }, [currentUser, galleryType, isCurrentUserReady, setGallerySandwiches]);
 
+  const child = childId ? currentUserChildren?.find((candidate) => candidate.id === childId) : undefined;
   const childGalleryTitle = child?.name ? child.name + "'s sandwich menu" : '';
 
   const galleryTypeTitle = galleryType === 'latest' ? capitalizeFirst(galleryType) + ' sandwiches' : '';
@@ -187,6 +185,8 @@ const SandwichGallery = ({ children, galleryType = '' }: SandwichGalleryProps): 
                 isModal={false}
               />
             ))
+          ) : isGalleryLoading ? (
+            <Loading />
           ) : galleryError ? (
             <div className="mx-auto flex flex-col items-center justify-center py-8 text-center">
               <p className="my-4">{galleryError}</p>
@@ -205,7 +205,15 @@ const SandwichGallery = ({ children, galleryType = '' }: SandwichGalleryProps): 
       </div>
 
       {children}
-      {sandwichIdFromQuery && <SandwichModal closeLink={galleryPath} />}
+      {sandwichIdFromQuery && (
+        <SandwichModal
+          closeLink={galleryPath}
+          cardIndex={Math.max(
+            0,
+            gallerySandwiches.findIndex(({ id }) => id === sandwichIdFromQuery),
+          )}
+        />
+      )}
     </>
   );
 };

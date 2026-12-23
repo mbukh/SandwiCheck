@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { formatDuration } from '@sandwicheck/shared';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
+import { useToast } from '@/context/ToastContext';
 import useForm from '@/hooks/use-form';
 import useResendConfirmation from '@/hooks/use-resend-confirmation';
-import useToast from '@/hooks/use-toast';
+import useReturnTo from '@/hooks/use-return-to';
 import { readSandwichFromCache } from '@/services/api-sandwiches';
-import { isAuthRoute, isSafeReturnTo } from '@/utils/auth-utils';
+import { isSafeReturnTo } from '@/utils/auth-utils';
 
 const Login = (): React.JSX.Element => {
-  const { showToast, toastComponents } = useToast();
+  const { showToast } = useToast();
   const navigate = useNavigate();
-  const search = useSearch({ strict: false });
-  const location = useLocation();
+  const { returnTo, returnToSearch } = useReturnTo();
   const {
     email,
     setEmail,
@@ -28,13 +28,6 @@ const Login = (): React.JSX.Element => {
   } = useForm();
   const { currentUser, isCurrentUserReady } = useAuthGlobalContext();
 
-  /*
-   * Determine returnTo value:
-   * If returnTo exists in search → use it
-   * Else if current pathname is NOT an auth route → use location.pathname
-   * Else → use null (will redirect to /menu)
-   */
-  const returnTo: string | null = search?.returnTo || (isAuthRoute(location.pathname) ? null : location.pathname);
   const [showResendConfirmation, setShowResendConfirmation] = useState(false);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const { resend, resending, cooldownRemainingMs, emailSentSuccessfully, maxResendsReached, reset } =
@@ -44,7 +37,6 @@ const Login = (): React.JSX.Element => {
   useEffect(() => {
     if (isCurrentUserReady && currentUser && Object.keys(currentUser).length > 0) {
       // User is authenticated, redirect them
-      const returnTo: string | null = search?.returnTo;
       let destination: string;
       if (isSafeReturnTo(returnTo)) {
         destination = returnTo;
@@ -54,7 +46,7 @@ const Login = (): React.JSX.Element => {
       }
       navigate({ to: destination, replace: true });
     }
-  }, [currentUser, isCurrentUserReady, navigate, search]);
+  }, [currentUser, isCurrentUserReady, navigate, returnTo]);
 
   // Surface each error as a toast (a genuine side effect).
   useEffect(() => {
@@ -149,11 +141,7 @@ const Login = (): React.JSX.Element => {
         </div>
 
         <div className="mb-2 text-right md:mb-4">
-          <Link
-            to={ROUTE_PATHS.FORGOT_PASSWORD}
-            search={returnTo ? { returnTo } : {}}
-            className="text-sm underline md:text-base"
-          >
+          <Link to={ROUTE_PATHS.FORGOT_PASSWORD} search={returnToSearch} className="text-sm underline md:text-base">
             Forgot Password?
           </Link>
         </div>
@@ -221,21 +209,15 @@ const Login = (): React.JSX.Element => {
       <div className="mb-4 flex w-full items-center justify-center md:mb-6">
         Don't have an account?
         {parentId ? (
-          <Link
-            className="mx-2 underline"
-            to={ROUTE_PATHS.SIGNUP_PARENT}
-            params={{ parentId }}
-            search={returnTo ? { returnTo } : {}}
-          >
+          <Link className="mx-2 underline" to={ROUTE_PATHS.SIGNUP_PARENT} params={{ parentId }} search={returnToSearch}>
             Sign up
           </Link>
         ) : (
-          <Link className="mx-2 underline" to={ROUTE_PATHS.SIGNUP} search={returnTo ? { returnTo } : {}}>
+          <Link className="mx-2 underline" to={ROUTE_PATHS.SIGNUP} search={returnToSearch}>
             Sign up
           </Link>
         )}
       </div>
-      {toastComponents}
     </div>
   );
 };

@@ -20,18 +20,23 @@ const SandwichIngredientsList = ({
       <div>
         <h5 className="mb-4 ml-4 text-sm uppercase sm:text-base">Ingredients:</h5>
         <ul className="text-sm sm:text-base">
-          {hydratedSandwich.ingredients.map((ingredient) => (
-            <li key={ingredient.id}>
+          {hydratedSandwich.ingredients.map((ingredient, index) => (
+            // The same ingredient can be used in more than one layer.
+            <li key={index}>
               {capitalizeFirst(ingredient.type)}: {ingredient.name}
-              <br />
-              <span className="text-sm">({ingredient.portion} portion)</span>
+              {ingredient.portion && (
+                <>
+                  <br />
+                  <span className="text-sm">({ingredient.portion} portion)</span>
+                </>
+              )}
             </li>
           ))}
         </ul>
         {!hideComment && sandwich.comment && (
           <div className="my-5">
             <h5 className="mb-4 ml-4 text-sm uppercase sm:text-base">Comment:</h5>
-            <div className="ml-1">{sandwich.comment}</div>
+            <div className="ml-1 whitespace-pre-line">{sandwich.comment}</div>
           </div>
         )}
         {sandwich.dietaryPreferences && sandwich.dietaryPreferences.length > 0 && (

@@ -1,19 +1,12 @@
 import Modal from '@/components/Modal/Modal';
+import useReturnTo from '@/hooks/use-return-to';
 import ForgotPassword from './ForgotPassword';
 
-interface ForgotPasswordModalProps {
-  setIsOpenLoginModal?: (isOpen: boolean) => void;
-  closeLink?: string;
-}
+const ForgotPasswordModal = (): React.JSX.Element => {
+  const { closeLink } = useReturnTo();
 
-const ForgotPasswordModal = ({ setIsOpenLoginModal, closeLink = '' }: ForgotPasswordModalProps): React.JSX.Element => {
   return (
-    <Modal
-      modalId="forgot-password"
-      setIsOpenLoginModal={setIsOpenLoginModal}
-      isModalLoading={false}
-      closeLink={closeLink}
-    >
+    <Modal modalId="forgot-password" label="Reset your password" closeLink={closeLink}>
       <ForgotPassword />
     </Modal>
   );

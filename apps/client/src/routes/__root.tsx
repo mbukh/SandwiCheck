@@ -1,4 +1,4 @@
-import { createRootRoute, Outlet } from '@tanstack/react-router';
+import { createRootRoute, Outlet, useLocation, useParams } from '@tanstack/react-router';
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import Footer from '@/components/Footer/Footer';
 import Header from '@/components/Header/Header';
@@ -9,20 +9,26 @@ import Error404 from '@/pages/Error404';
 
 const RootComponent = (): React.JSX.Element => {
   const { isSignupPromptOpen, setIsSignupPromptOpen } = useAuthGlobalContext();
+  const { pathname } = useLocation();
+  const { sandwichId } = useParams({ strict: false });
 
   return (
     <>
       <Header />
       <Outlet />
       <Footer />
-      <div id="modal-root"></div>
       {/*
        * App-level signup prompt: a sibling of the route Outlet (not nested in any route
        * modal), so it survives even when opened from inside the sandwich detail modal — the
        * one-active-modal ModalContext closes that modal while this overlay stays mounted.
-       * Closing returns to the gallery (avoids a dead-end on the header-less /sandwich route).
+       * Closing stays on the page, except on /sandwich/$sandwichId: without its modal it is empty.
        */}
-      {isSignupPromptOpen && <SignupModal setIsOpenLoginModal={setIsSignupPromptOpen} closeLink={ROUTE_PATHS.LATEST} />}
+      {isSignupPromptOpen && (
+        <SignupModal
+          onClose={() => setIsSignupPromptOpen(false)}
+          closeLink={sandwichId ? ROUTE_PATHS.LATEST : pathname}
+        />
+      )}
       {import.meta.env.DEV && <TanStackRouterDevtools />}
     </>
   );

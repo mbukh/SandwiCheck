@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import type { ApiResult } from '@/types/api';
 import type { User } from '@/types/domain';
+import validateForm from '@/utils/validate-utils';
 
 type BadgeVariant = 'warning' | 'success' | 'info';
 
@@ -89,8 +90,9 @@ const UserCard = ({
     if (!onConvertChild || isSubmittingEmail || isConvertLoading) return;
 
     const trimmedEmail = emailValue.trim();
-    if (!trimmedEmail || !trimmedEmail.includes('@') || !trimmedEmail.includes('.')) {
-      setFormError('Invalid email address');
+    const [emailError] = validateForm({ email: trimmedEmail });
+    if (emailError) {
+      setFormError(emailError);
       return;
     }
 

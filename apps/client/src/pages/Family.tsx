@@ -1,31 +1,28 @@
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
-import { Outlet, useMatchRoute, useNavigate } from '@tanstack/react-router';
+import { type FormEvent, useEffect, useEffectEvent, useState } from 'react';
+import { Outlet, useLocation, useMatchRoute, useNavigate } from '@tanstack/react-router';
+import { MAX_USER_NAME_LENGTH } from '@sandwicheck/shared';
 import Loading from '@/components/Loading';
 import Modal from '@/components/Modal/Modal';
 import UserCard from '@/components/UserCard';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
-import useToast from '@/hooks/use-toast';
+import { useToast } from '@/context/ToastContext';
+import useSwitchToParent from '@/hooks/use-switch-to-parent';
 import * as apiAuth from '@/services/api-auth';
 import * as apiUsers from '@/services/api-users';
 import type { ApiResult } from '@/types/api';
 import type { User } from '@/types/domain';
 import { logResponse } from '@/utils/log';
+import { buildWhatsAppShareUrl, copyToClipboard } from '@/utils/share-utils';
 
 const Family = (): React.JSX.Element | null => {
-  const {
-    currentUser,
-    parentUser,
-    actingAsChild,
-    isCurrentUserReady,
-    createChild,
-    loginChild,
-    switchToParent,
-    refreshSession,
-  } = useAuthGlobalContext();
+  const { currentUser, parentUser, actingAsChild, isCurrentUserReady, createChild, loginChild, refreshSession } =
+    useAuthGlobalContext();
   const navigate = useNavigate();
   const matchRoute = useMatchRoute();
-  const { showToast, toastComponents } = useToast();
+  const { pathname } = useLocation();
+  const { showToast } = useToast();
+  const { isSwitching, returnToParent } = useSwitchToParent();
 
   const [isAddChildOpen, setIsAddChildOpen] = useState(false);
   const [newChildName, setNewChildName] = useState('');
@@ -34,15 +31,18 @@ const Family = (): React.JSX.Element | null => {
   const [convertChildId, setConvertChildId] = useState<string | null>(null);
   const [loginChildId, setLoginChildId] = useState<string | null>(null);
   const [resendChildId, setResendChildId] = useState<string | null>(null);
-  const [isSwitchingParent, setIsSwitchingParent] = useState(false);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [isGeneratingInvite, setIsGeneratingInvite] = useState(false);
 
+  // Not re-run when the path changes: that is the redirect itself, and /login would become the page to return to.
+  const sendGuestToLogin = useEffectEvent(() => {
+    navigate({ to: ROUTE_PATHS.LOGIN, search: { returnTo: pathname }, replace: true });
+  });
   useEffect(() => {
     if (isCurrentUserReady && !currentUser.id) {
-      navigate({ to: ROUTE_PATHS.LOGIN, replace: true });
+      sendGuestToLogin();
     }
-  }, [isCurrentUserReady, currentUser.id, navigate]);
+  }, [isCurrentUserReady, currentUser.id]);
 
   // Close the add-child modal when entering child-acting mode (the modal is parent-session only).
   const [wasActingAsChild, setWasActingAsChild] = useState(actingAsChild);
@@ -55,21 +55,7 @@ const Family = (): React.JSX.Element | null => {
 
   const isParentSession = Boolean(currentUser.roles?.includes('parent')) && !actingAsChild;
   const activeChildId = actingAsChild ? currentUser.id : null;
-  const children = useMemo<User[]>(() => {
-    if (isParentSession) {
-      return currentUser.children || [];
-    }
-    return parentUser?.children || [];
-  }, [currentUser.children, isParentSession, parentUser?.children]);
-
-  const signupOrigin =
-    globalThis.window === undefined
-      ? globalThis?.location
-        ? `${globalThis.location.protocol}//${globalThis.location.host}`
-        : ''
-      : globalThis.location.origin;
-  const buildWhatsAppShare = (url: string): string =>
-    `https://wa.me/?text=Hey%20kids%2C%20join%20me%20at%20SandwiCheck%20and%20be%20a%20part%20of%20my%20sandwich%20squad%21+${url}`;
+  const children = (isParentSession ? currentUser.children : parentUser?.children) || [];
 
   /*
    * Mint a FRESH single-use invite link, replacing any previously generated one.
@@ -85,47 +71,22 @@ const Family = (): React.JSX.Element | null => {
       showToast(res?.error?.message || 'Unable to generate an invite link right now.');
       return;
     }
-    setInviteUrl(`${signupOrigin}${ROUTE_PATHS.SIGNUP_PARENT.replace('$parentId', res.data.token)}`);
+    setInviteUrl(`${globalThis.location.origin}${ROUTE_PATHS.SIGNUP_PARENT.replace('$parentId', res.data.token)}`);
   };
 
   const handleCopyInvite = async (): Promise<void> => {
     if (!inviteUrl) return;
-    const shareText = buildWhatsAppShare(inviteUrl);
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareText);
-        showToast('Invite link copied to clipboard!');
-      } else {
-        // Fallback for older browsers
-        const textArea = document.createElement('textarea');
-        textArea.value = shareText;
-        textArea.style.position = 'fixed';
-        textArea.style.opacity = '0';
-        document.body.append(textArea);
-        textArea.select();
-        try {
-          document.execCommand('copy');
-          showToast('Invite link copied to clipboard!');
-        } catch {
-          showToast('Failed to copy link. Please copy manually.');
-        }
-        textArea.remove();
-      }
-    } catch {
-      showToast('Failed to copy link. Please copy manually.');
-    }
+    const isCopied = await copyToClipboard(inviteUrl);
+    showToast(isCopied ? 'Invite link copied to clipboard!' : 'Failed to copy link. Please copy manually.');
   };
 
   const handleSendInvite = (): void => {
     if (!inviteUrl) return;
-    globalThis.open(buildWhatsAppShare(inviteUrl), '_blank', 'noopener,noreferrer');
-  };
-
-  const resetActionStates = (): void => {
-    setConvertChildId(null);
-    setLoginChildId(null);
-    setResendChildId(null);
-    setIsSwitchingParent(false);
+    globalThis.open(
+      buildWhatsAppShareUrl('Hey kids, join me at SandwiCheck and be a part of my sandwich squad!', inviteUrl),
+      '_blank',
+      'noopener,noreferrer',
+    );
   };
 
   const handleCreateChild = async (event: FormEvent): Promise<void> => {
@@ -133,8 +94,8 @@ const Family = (): React.JSX.Element | null => {
     if (isCreatingChild) return;
 
     const trimmedName = newChildName.trim();
-    if (!trimmedName) {
-      setCreateError('Please enter a name for the child');
+    if (trimmedName.length < 3) {
+      setCreateError('The name needs at least 3 characters');
       return;
     }
 
@@ -211,22 +172,6 @@ const Family = (): React.JSX.Element | null => {
     return res;
   };
 
-  const handleSwitchToParent = async (): Promise<void> => {
-    setIsSwitchingParent(true);
-    const res = await switchToParent();
-    logResponse('🏠 Switch back to parent', res);
-
-    if (!res?.success) {
-      showToast(res?.error?.message || 'Unable to switch back right now.');
-      resetActionStates();
-      return;
-    }
-
-    showToast(`Back as ${res?.data?.name || 'parent'}.`);
-    resetActionStates();
-    navigate({ to: ROUTE_PATHS.FAMILY });
-  };
-
   if (!isCurrentUserReady) return <Loading />;
   if (isCurrentUserReady && !currentUser.id) return null;
 
@@ -250,14 +195,13 @@ const Family = (): React.JSX.Element | null => {
           </p>
           <button
             type="button"
-            onClick={handleSwitchToParent}
-            disabled={isSwitchingParent}
+            onClick={returnToParent}
+            disabled={isSwitching}
             className="button box-shadow-10 rounded-lg border-2 border-magenta bg-white px-6 py-3 text-sm font-bold text-magenta uppercase transition-transform hover:scale-105 md:text-base"
           >
-            {isSwitchingParent ? 'Switching...' : 'Return to Parent Account'}
+            {isSwitching ? 'Switching...' : 'Return to Parent Account'}
           </button>
         </div>
-        {toastComponents}
       </div>
     );
   }
@@ -265,8 +209,6 @@ const Family = (): React.JSX.Element | null => {
   return (
     <div className="sandwich-gallery px-5 pt-4 pb-12 md:px-12 md:pt-6 md:pb-16 lg:pb-20 xl:px-20">
       <h1 className="text-shadow-10 text-center text-lg uppercase">My family</h1>
-
-      <RestoredFromChildNote />
 
       {isParentSession && (
         <div className="sandwich-gallery-title w-full px-5 py-4 md:px-12 md:py-5 xl:px-20">
@@ -321,10 +263,10 @@ const Family = (): React.JSX.Element | null => {
 
           {isAddChildOpen && (
             <Modal
-              isModalLoading={false}
-              closeLink="stay"
               modalId="add-child-modal"
-              setIsOpenLoginModal={setIsAddChildOpen}
+              label="Add a child"
+              closeLink="stay"
+              onClose={() => setIsAddChildOpen(false)}
             >
               <div className="mx-auto w-full max-w-screen-sm px-4 md:max-w-3xl">
                 <form className="box-shadow-10 rounded-lg bg-white/95 p-4 md:p-6" onSubmit={handleCreateChild}>
@@ -344,6 +286,7 @@ const Family = (): React.JSX.Element | null => {
                       className="box-shadow-10 xl:box-shadow-20 w-full appearance-none rounded-lg border-none bg-white px-4 py-2 text-sm text-magenta placeholder-magenta/50 focus:outline-none md:px-6 md:py-3 md:text-base"
                       placeholder="e.g. Jamie"
                       value={newChildName}
+                      maxLength={MAX_USER_NAME_LENGTH}
                       onChange={(event) => setNewChildName(event.target.value)}
                       disabled={isCreatingChild}
                       autoFocus
@@ -404,36 +347,8 @@ const Family = (): React.JSX.Element | null => {
           </div>
         )}
       </div>
-
-      {toastComponents}
     </div>
   );
 };
 
 export default Family;
-
-const RestoredFromChildNote = (): React.JSX.Element | null => {
-  const [restoredName, setRestoredName] = useState('');
-  useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem('restoredFromChild');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed?.childName) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot read of external sessionStorage on mount
-          setRestoredName(parsed.childName);
-        }
-        sessionStorage.removeItem('restoredFromChild');
-      }
-    } catch {
-      // no-op
-    }
-  }, []);
-
-  if (!restoredName) return null;
-  return (
-    <div className="text-shadow-5 mt-1 mb-3 text-center text-xs font-bold text-magenta uppercase md:text-sm">
-      Switched from managing {restoredName} back to your parent account
-    </div>
-  );
-};
