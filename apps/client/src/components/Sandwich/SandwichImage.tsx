@@ -38,6 +38,7 @@ const SandwichImage = ({ sandwich, galleryPath, isModal }: SandwichImageProps): 
       navigate({
         to: galleryPath,
         search: { sandwichId: sandwich.id },
+        resetScroll: false,
       });
     }
   };

@@ -47,7 +47,7 @@ const Modal = ({
       return;
     }
     if (closeLink !== 'stay') {
-      navigate({ to: closeLink, replace: true });
+      navigate({ to: closeLink, replace: true, resetScroll: false });
     }
     hide();
   };
@@ -104,6 +104,8 @@ const Modal = ({
         aria-label={label}
         tabIndex={-1}
         className="modal"
+        // Without a name of its own, the router gives the next dialog the scroll position of this one.
+        data-scroll-restoration-id={modalId}
         // Only a press that starts on the backdrop closes: selecting text may end outside the field.
         onPointerDown={(event) => {
           isBackdropPressedRef.current = event.target === event.currentTarget;
