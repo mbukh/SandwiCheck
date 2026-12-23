@@ -26,9 +26,9 @@ export interface UseResendConfirmationResult {
  * Encapsulates the resend request and its three response signals — success, the 429 cooldown
  * countdown (with timer + cleanup), and the 403 resend cap — so both call sites stay in lockstep
  * instead of duplicating this security-relevant handling. The caller owns when the affordance is
- * shown and passes `showToast`.
+ * shown and passes `showError`.
  */
-const useResendConfirmation = (showToast: (message: string) => void): UseResendConfirmationResult => {
+const useResendConfirmation = (showError: (message: string) => void): UseResendConfirmationResult => {
   const [resending, setResending] = useState(false);
   const [cooldownRemainingMs, setCooldownRemainingMs] = useState<number | null>(null);
   const [emailSentSuccessfully, setEmailSentSuccessfully] = useState(false);
@@ -54,7 +54,7 @@ const useResendConfirmation = (showToast: (message: string) => void): UseResendC
   const resend = useCallback(
     async (email: string): Promise<void> => {
       if (!email) {
-        showToast('Please enter your email address first');
+        showError('Please enter your email address first');
         return;
       }
 
@@ -69,14 +69,14 @@ const useResendConfirmation = (showToast: (message: string) => void): UseResendC
         setEmailSentSuccessfully(true);
       } else if (res.error?.code === ERROR_CODE.maxResends) {
         setMaxResendsReached(true);
-        showToast(MAX_RESENDS_MESSAGE);
+        showError(MAX_RESENDS_MESSAGE);
       } else {
         // A 429 also says how long to wait.
         setCooldownRemainingMs(res.error?.cooldownRemainingMs || null);
-        showToast(res.error?.message || res.message || 'Failed to send confirmation email');
+        showError(res.error?.message || res.message || 'Failed to send confirmation email');
       }
     },
-    [showToast],
+    [showError],
   );
 
   return { resend, resending, cooldownRemainingMs, emailSentSuccessfully, maxResendsReached, reset };
