@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useMatchRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import CardGrid from '@/components/CardGrid';
+import DietButton from '@/components/DietButton';
 import Icon from '@/components/Icon';
 import Loading from '@/components/Loading';
 import Page from '@/components/Page';
@@ -151,6 +152,13 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
     return null;
   }
 
+  const getDietText = (): string => {
+    if (!isPublicGallery) {
+      return `My diet: ${formatDiets(diets) || 'not set'}`;
+    }
+    return isFilteredByDiet ? `For your diet: ${formatDiets(diets)}` : 'For every diet';
+  };
+
   return (
     <Page title={title}>
       {childId && (
@@ -171,14 +179,17 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
           </Link>
         </nav>
       )}
-      {isPublicGallery && diets.length > 0 && (
+      {!childId && (!isPublicGallery || diets.length > 0) && (
         <div className="mb-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-          <p className="text-shadow-10 text-sm font-bold">
-            {isFilteredByDiet ? `For your diet: ${formatDiets(diets)}` : 'For every diet'}
-          </p>
-          <button type="button" className="button" onClick={() => setIsDietIgnored(isFilteredByDiet)}>
-            {isFilteredByDiet ? 'Show all' : 'Only my diet'}
-          </button>
+          <p className="text-shadow-10 text-sm font-bold">{getDietText()}</p>
+          <div className="flex gap-2">
+            {isPublicGallery && (
+              <button type="button" className="button" onClick={() => setIsDietIgnored(isFilteredByDiet)}>
+                {isFilteredByDiet ? 'Show all' : 'Only my diet'}
+              </button>
+            )}
+            <DietButton user={currentUser} />
+          </div>
         </div>
       )}
 

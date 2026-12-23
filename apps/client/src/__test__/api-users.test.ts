@@ -43,4 +43,15 @@ describe('api-users request shapes', () => {
     expect(body.get('profilePicture')).toBeInstanceOf(File);
     expect(body.get('file')).toBeNull();
   });
+
+  it('can send an empty list of dietary preferences, to clear them', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse);
+    vi.stubGlobal('fetch', fetchMock);
+
+    await updateUserById('u1', { dietaryPreferences: [] });
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get('content-type')).toBe('application/json');
+    expect(JSON.parse(init.body as string)).toEqual({ dietaryPreferences: [] });
+  });
 });

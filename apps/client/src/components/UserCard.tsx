@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
+import DietButton from '@/components/DietButton';
 import FieldDialog from '@/components/FieldDialog';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import type { User } from '@/types/domain';
+import { formatDiets, getDiets } from '@/utils/diet-utils';
 
 interface UserCardProps {
   index: number;
@@ -51,6 +53,7 @@ const UserCard = ({ index, child, onLogin, onChangeEmail, onResendInvite }: User
               {child.emailConfirmed ? 'Confirmed' : 'Not confirmed yet'}
             </span>
           )}
+          <p className="text-shadow-5 font-bold">{formatDiets(getDiets(child.dietaryPreferences)) || 'No diet set'}</p>
         </div>
 
         <div className="card-actions mt-auto grid gap-2">
@@ -63,6 +66,7 @@ const UserCard = ({ index, child, onLogin, onChangeEmail, onResendInvite }: User
           <button type="button" className="button" onClick={() => setIsEmailOpen(true)}>
             {child.email ? 'Change email' : 'Add email'}
           </button>
+          <DietButton user={child} />
           {child.email && !child.emailConfirmed && (
             <button type="button" className="button" disabled={isBusy} onClick={() => run(onResendInvite)}>
               Resend invite
