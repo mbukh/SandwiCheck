@@ -1,16 +1,14 @@
-import { type ChangeEvent, type Dispatch, type FormEvent, type SetStateAction, useState } from 'react';
+import { type Dispatch, type FormEvent, type SetStateAction, useState } from 'react';
 import { useMatchRoute, useNavigate } from '@tanstack/react-router';
-import { ERROR_CODE, type LoginDto, ROLE, type SignupDto, type SignupPendingData } from '@sandwicheck/shared';
+import { ERROR_CODE, ROLE } from '@sandwicheck/shared';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useModalContext } from '@/context/ModalContext';
+import { useToast } from '@/context/ToastContext';
 import { readSandwichFromCache } from '@/services/api-sandwiches';
-import type { ApiResult } from '@/types/api';
-import type { User } from '@/types/domain';
 import { isSafeReturnTo } from '@/utils/auth-utils';
 import { clearPendingInvite, savePendingInvite } from '@/utils/pending-invite';
 import validateForm from '@/utils/validate-utils';
-import useToast from './use-toast.tsx';
 
 interface SignUpResult {
   success: boolean;
@@ -29,22 +27,15 @@ interface UseFormResult {
   confirmPassword: string;
   setConfirmPassword: Dispatch<SetStateAction<string>>;
   errors: string[];
-  setErrors: Dispatch<SetStateAction<string[]>>;
-  logIn: (params: LoginDto) => Promise<ApiResult<User>>;
-  signUp: (params: SignupDto) => Promise<ApiResult<SignupPendingData>>;
-  user: Partial<User>;
   /** True after a login was rejected because the account's email is not yet confirmed. */
   loginNeedsEmailConfirmation: boolean;
   LoginHandler: (event: FormEvent, returnTo?: string | null) => Promise<void>;
   signUpHandler: (event: FormEvent, returnTo?: string | null) => Promise<SignUpResult | void>;
-  navigate: ReturnType<typeof useNavigate>;
   parentId: string | undefined;
   /** Whether the user consented to redeeming the parent invite token on login. */
   linkConsent: boolean;
   setLinkConsent: Dispatch<SetStateAction<boolean>>;
-  role: string;
   setRole: Dispatch<SetStateAction<string>>;
-  handleFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
 }
 
 const useForm = (): UseFormResult => {
@@ -60,7 +51,7 @@ const useForm = (): UseFormResult => {
   const [linkConsent, setLinkConsent] = useState(false);
   const { showToast } = useToast();
 
-  const { logIn, signUp, currentUser: user } = useAuthGlobalContext();
+  const { logIn, signUp } = useAuthGlobalContext();
   const { closeActiveModal } = useModalContext();
 
   const matchRoute = useMatchRoute();
@@ -138,7 +129,7 @@ const useForm = (): UseFormResult => {
         return;
       }
       setLoginNeedsEmailConfirmation(false);
-      setErrors(['Login failed, try signup instead']);
+      setErrors([res.error.status === 401 ? 'Wrong email or password' : res.error.message]);
       return;
     }
 
@@ -198,10 +189,6 @@ const useForm = (): UseFormResult => {
     return { success: true, needsEmailConfirmation: false };
   };
 
-  const handleFileChange = (_event: ChangeEvent<HTMLInputElement>): void => {
-    // File upload handling is not currently wired up.
-  };
-
   return {
     name,
     setName,
@@ -212,20 +199,13 @@ const useForm = (): UseFormResult => {
     confirmPassword,
     setConfirmPassword,
     errors,
-    setErrors,
-    logIn,
-    signUp,
-    user,
     loginNeedsEmailConfirmation,
     LoginHandler,
     signUpHandler,
-    navigate,
     parentId,
     linkConsent,
     setLinkConsent,
-    role,
     setRole,
-    handleFileChange,
   };
 };
 

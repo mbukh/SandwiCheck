@@ -9,6 +9,8 @@ interface UseGalleryResult {
   gallerySandwiches: Sandwich[];
   setGallerySandwiches: Dispatch<SetStateAction<Sandwich[]>>;
   galleryError: string | null;
+  /** True until the first answer, and again while a new request runs. */
+  isGalleryLoading: boolean;
   fetchUserSandwiches: (id: string, sortByCreatedAt?: boolean) => Promise<void>;
   fetchSandwiches: (query: SandwichQuery) => Promise<void>;
 }
@@ -19,6 +21,7 @@ const useGallery = (): UseGalleryResult => {
   const [gallerySandwiches, setGallerySandwiches] = useState<Sandwich[]>([]);
   // null = no error. A failed load sets this so the gallery can show a retry instead of a fake "empty".
   const [galleryError, setGalleryError] = useState<string | null>(null);
+  const [isGalleryLoading, setIsGalleryLoading] = useState(true);
   /*
    * Monotonic request counter shared by both fetchers. Each call captures its generation; only the
    * most recent request commits state, so a slow earlier response can't clobber a newer one
@@ -35,6 +38,7 @@ const useGallery = (): UseGalleryResult => {
       limit = 48,
     }: SandwichQuery): Promise<void> => {
       const generation = ++requestGenerationRef.current;
+      setIsGalleryLoading(true);
       const res = await apiSandwiches.fetchSandwiches({
         dietaryPreferences,
         ingredients,
@@ -48,6 +52,7 @@ const useGallery = (): UseGalleryResult => {
       if (generation !== requestGenerationRef.current) {
         return;
       }
+      setIsGalleryLoading(false);
 
       if (res.success) {
         setGallerySandwiches(res.data || []);
@@ -62,6 +67,7 @@ const useGallery = (): UseGalleryResult => {
 
   const fetchUserSandwiches = useCallback(async (id: string, sortByCreatedAt = false): Promise<void> => {
     const generation = ++requestGenerationRef.current;
+    setIsGalleryLoading(true);
     const res = await apiUsers.fetchUserById(id);
     logResponse('🍔👽 Fetch user with sandwiches', res);
 
@@ -69,6 +75,7 @@ const useGallery = (): UseGalleryResult => {
     if (generation !== requestGenerationRef.current) {
       return;
     }
+    setIsGalleryLoading(false);
 
     if (res.success && res.data) {
       // User.sandwiches may be IDs (unpopulated responses) or full objects; keep only the latter.
@@ -92,6 +99,7 @@ const useGallery = (): UseGalleryResult => {
     gallerySandwiches,
     setGallerySandwiches,
     galleryError,
+    isGalleryLoading,
     fetchUserSandwiches,
     fetchSandwiches,
   };

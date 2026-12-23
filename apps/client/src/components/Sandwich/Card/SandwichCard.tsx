@@ -4,11 +4,12 @@ import SandwichImage from '@/components/Sandwich/SandwichImage';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useIngredientsGlobalContext } from '@/context/IngredientsGlobalContext';
-import useToast from '@/hooks/use-toast';
+import { useToast } from '@/context/ToastContext';
 import { readSandwichFromCache, updateSandwichInCache } from '@/services/api-sandwiches';
 import { hasUserVotedForSandwich, voteForSandwich } from '@/services/votes';
 import type { Sandwich } from '@/types/domain';
 import { hydrateSandwichIngredientsData } from '@/utils/sandwich-utils';
+import { buildWhatsAppShareUrl } from '@/utils/share-utils';
 import SandwichIngredientsList from './SandwichIngredientsList';
 
 interface SandwichCardProps {
@@ -21,33 +22,21 @@ interface SandwichCardProps {
 const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCardProps): React.JSX.Element => {
   const { currentUser, setCurrentUser, openSignupPrompt } = useAuthGlobalContext();
   const { ingredientsRawList } = useIngredientsGlobalContext();
-  const { showToast, toastComponents } = useToast();
+  const { showToast } = useToast();
 
   const [votesCount, setVotesCount] = useState(sandwich.votesCount);
   const [isProcessingVote, setIsProcessingVote] = useState(false);
-  const [isOptimisticallyVoted, setIsOptimisticallyVoted] = useState(() =>
-    hasUserVotedForSandwich(sandwich, currentUser),
-  );
 
   const navigate = useNavigate();
 
-  const isVotedByUser = isOptimisticallyVoted;
+  // A vote adds the sandwich to currentUser's favorites below, so this follows the vote by itself.
+  const isVotedByUser = hasUserVotedForSandwich(sandwich, currentUser);
 
-  /*
-   * Re-sync optimistic vote state from props during render (instead of effects): reset the local
-   * votes count when the server count changes, and recompute whether the current user has voted
-   * when the sandwich or user changes.
-   */
+  // Take over a new server count during render (instead of an effect).
   const [previousVotesCount, setPreviousVotesCount] = useState(sandwich.votesCount);
   if (previousVotesCount !== sandwich.votesCount) {
     setPreviousVotesCount(sandwich.votesCount);
     setVotesCount(sandwich.votesCount);
-  }
-
-  const [voteSyncKey, setVoteSyncKey] = useState({ sandwich, currentUser });
-  if (voteSyncKey.sandwich !== sandwich || voteSyncKey.currentUser !== currentUser) {
-    setVoteSyncKey({ sandwich, currentUser });
-    setIsOptimisticallyVoted(hasUserVotedForSandwich(sandwich, currentUser));
   }
 
   const bgIndex = (index % 4) + 1;
@@ -87,41 +76,24 @@ const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCa
     }
 
     setIsProcessingVote(true);
+    /*
+     * One authenticated call both casts the vote and adds the sandwich to the user's
+     * favorites (the server owns and keeps them in sync). Reflect both locally.
+     */
+    const voteResponse = await voteForSandwich({ sandwichId: sandwich.id });
+    setIsProcessingVote(false);
 
-    try {
-      /*
-       * One authenticated call both casts the vote and adds the sandwich to the user's
-       * favorites (the server owns and keeps them in sync). Reflect both locally.
-       */
-      const voteResponse = await voteForSandwich({ sandwichId: sandwich.id });
-
-      if (!voteResponse?.success) {
-        showToast(voteResponse?.error?.message || 'Unable to register your vote right now.');
-        return;
-      }
-
-      setVotesCount((prev) => voteResponse.data?.votesCount ?? prev + 1);
-      setIsOptimisticallyVoted(true);
-
-      setCurrentUser((previousUser) => {
-        if (!previousUser?.id) {
-          return previousUser;
-        }
-
-        const favorites = new Set(previousUser.favoriteSandwiches || []);
-        favorites.add(sandwich.id);
-
-        return {
-          ...previousUser,
-          favoriteSandwiches: [...favorites],
-        };
-      });
-    } catch (error) {
-      const fallbackMessage = extractErrorMessage(error) || 'Unable to register your vote right now.';
-      showToast(fallbackMessage);
-    } finally {
-      setIsProcessingVote(false);
+    if (!voteResponse.success) {
+      showToast(voteResponse.error?.message || 'Unable to register your vote right now.');
+      return;
     }
+
+    setVotesCount((previous) => voteResponse.data?.votesCount ?? previous + 1);
+    setCurrentUser((previousUser) =>
+      previousUser.id
+        ? { ...previousUser, favoriteSandwiches: [...(previousUser.favoriteSandwiches || []), sandwich.id] }
+        : previousUser,
+    );
   };
 
   return (
@@ -203,42 +175,24 @@ const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCa
             </div>
           </div>
           <div className="card-footer-end flex w-1/3 justify-end">
-            <Link
-              to={`https://wa.me/?text=This+sandwich+from+SandwiCheck+looks+yummy%21+${globalThis.location.protocol}%2F%2F${globalThis.location.hostname}%2Fsandwich%2F${sandwich.id}`}
+            <a
+              href={buildWhatsAppShareUrl(
+                'This sandwich from SandwiCheck looks yummy!',
+                `${globalThis.location.origin}${ROUTE_PATHS.SANDWICH.replace('$sandwichId', sandwich.id)}`,
+              )}
               target="_blank"
               rel="noopener noreferrer"
               className="ml-1 inline-block md:ml-2"
             >
               <i className="icon icon-whatsapp h-8 w-auto sm:h-10 md:h-12" title="Share via Whatsapp"></i>
-            </Link>
+            </a>
           </div>
         </div>
       </div>
 
       {isModal && <SandwichIngredientsList sandwich={sandwich} ingredientsRawList={ingredientsRawList} />}
-      {toastComponents}
     </div>
   );
-};
-
-/** Best-effort extraction of an error message from an unknown thrown value. */
-const extractErrorMessage = (error: unknown): string | undefined => {
-  if (typeof error !== 'object' || error === null) {
-    return undefined;
-  }
-
-  const maybeResponseMessage = (error as { response?: { data?: { error?: { message?: unknown } } } }).response?.data
-    ?.error?.message;
-  if (typeof maybeResponseMessage === 'string') {
-    return maybeResponseMessage;
-  }
-
-  const maybeMessage = (error as { message?: unknown }).message;
-  if (typeof maybeMessage === 'string') {
-    return maybeMessage;
-  }
-
-  return undefined;
 };
 
 export default SandwichCard;

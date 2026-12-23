@@ -1,23 +1,22 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useSearch } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import { formatDuration, MAX_USER_NAME_LENGTH } from '@sandwicheck/shared';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { SIGNUP_ROLES } from '@/constants/user-constants';
+import { useToast } from '@/context/ToastContext';
 import useForm from '@/hooks/use-form';
 import useResendConfirmation from '@/hooks/use-resend-confirmation';
-import useToast from '@/hooks/use-toast';
-import { isAuthRoute } from '@/utils/auth-utils';
+import useReturnTo from '@/hooks/use-return-to';
 
 const Signup = (): React.JSX.Element => {
-  const { showToast, toastComponents } = useToast();
+  const { showToast } = useToast();
   const { resend, resending, cooldownRemainingMs, emailSentSuccessfully, maxResendsReached } =
     useResendConfirmation(showToast);
   const [needsEmailConfirmation, setNeedsEmailConfirmation] = useState(false);
   const [confirmationEmail, setConfirmationEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [tcAgreed, setTcAgreed] = useState(false);
-  const search = useSearch({ strict: false });
-  const location = useLocation();
+  const { returnTo, returnToSearch } = useReturnTo();
   const {
     name,
     setName,
@@ -28,14 +27,10 @@ const Signup = (): React.JSX.Element => {
     confirmPassword,
     setConfirmPassword,
     signUpHandler,
-    // role,
     setRole,
     parentId,
     errors,
   } = useForm();
-
-  // Determine returnTo value (same logic as Login component)
-  const returnTo: string | null = search?.returnTo || (isAuthRoute(location.pathname) ? null : location.pathname);
 
   useEffect(() => {
     for (const error of errors) showToast(error);
@@ -129,17 +124,16 @@ const Signup = (): React.JSX.Element => {
               className="mx-2 underline"
               to={ROUTE_PATHS.LOGIN_PARENT}
               params={{ parentId }}
-              search={returnTo ? { returnTo } : {}}
+              search={returnToSearch}
             >
               Back to Log In
             </Link>
           ) : (
-            <Link className="mx-2 underline" to={ROUTE_PATHS.LOGIN} search={returnTo ? { returnTo } : {}}>
+            <Link className="mx-2 underline" to={ROUTE_PATHS.LOGIN} search={returnToSearch}>
               Back to Log In
             </Link>
           )}
         </div>
-        {toastComponents}
       </div>
     );
   }
@@ -309,16 +303,15 @@ const Signup = (): React.JSX.Element => {
       <div className="mb-4 flex w-full items-center justify-center md:mb-6">
         Already have an account?
         {parentId ? (
-          <Link className="mx-2 underline" to={ROUTE_PATHS.LOGIN_PARENT} params={{ parentId }}>
+          <Link className="mx-2 underline" to={ROUTE_PATHS.LOGIN_PARENT} params={{ parentId }} search={returnToSearch}>
             Log In
           </Link>
         ) : (
-          <Link className="mx-2 underline" to={ROUTE_PATHS.LOGIN}>
+          <Link className="mx-2 underline" to={ROUTE_PATHS.LOGIN} search={returnToSearch}>
             Log In
           </Link>
         )}
       </div>
-      {toastComponents}
     </div>
   );
 };

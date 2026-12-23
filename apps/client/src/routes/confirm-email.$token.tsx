@@ -1,9 +1,8 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { type ConfirmEmailData, ERROR_CODE } from '@sandwicheck/shared';
 import Loading from '@/components/Loading';
 import { ROUTE_PATHS } from '@/constants/route-paths';
-import useToast from '@/hooks/use-toast';
 import * as apiAuth from '@/services/api-auth';
 import type { ApiResult } from '@/types/api';
 import { pendingInviteTokenFor, readPendingInvite } from '@/utils/pending-invite';
@@ -14,7 +13,6 @@ export const Route = createFileRoute('/confirm-email/$token')({
 
 function ConfirmEmail(): React.JSX.Element {
   const { token } = Route.useParams();
-  const { showToast, toastComponents } = useToast();
   const [loading, setLoading] = useState(true);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +31,6 @@ function ConfirmEmail(): React.JSX.Element {
       setInviteToken(pendingInviteTokenFor(pendingInvite, res.data?.email));
       setNeedsPassword(false);
       setSuccess(true);
-      showToast(res.message || 'Email confirmed successfully!');
     } else if (res.error?.code === ERROR_CODE.confirmPasswordRequired) {
       setNeedsPassword(true);
       // The first, password-less attempt is expected to land here; only a submitted password is an error.
@@ -43,23 +40,19 @@ function ConfirmEmail(): React.JSX.Element {
       setNeedsPassword(false);
       setError(errorMessage);
       setErrorType(res.error?.code ?? null);
-      showToast(errorMessage);
     }
     setLoading(false);
   };
 
-  const applyConfirmationFailure = (error_: unknown): void => {
-    const errorMessage = error_ instanceof Error ? error_.message : 'Failed to confirm email. Please try again.';
-    setNeedsPassword(false);
-    setError(errorMessage);
-    setErrorType(null);
-    showToast(errorMessage);
-    setLoading(false);
-  };
-
+  // The link works once, so ask once per token (StrictMode runs effects twice in development).
+  const requestedTokenRef = useRef<string | null>(null);
   useEffect(() => {
+    if (requestedTokenRef.current === token) {
+      return;
+    }
+    requestedTokenRef.current = token;
     // First attempt without a password: accounts without a pending password check confirm right away.
-    apiAuth.confirmEmail(token).then(applyConfirmationResult, applyConfirmationFailure);
+    void apiAuth.confirmEmail(token).then((res) => applyConfirmationResult(res));
     // Run once per token; the password form re-submits explicitly.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
@@ -71,9 +64,7 @@ function ConfirmEmail(): React.JSX.Element {
       return;
     }
     setLoading(true);
-    apiAuth
-      .confirmEmail(token, password)
-      .then((res) => applyConfirmationResult(res, password), applyConfirmationFailure);
+    void apiAuth.confirmEmail(token, password).then((res) => applyConfirmationResult(res, password));
   };
 
   return (
@@ -312,8 +303,6 @@ function ConfirmEmail(): React.JSX.Element {
           )}
         </div>
       )}
-
-      {toastComponents}
     </div>
   );
 }

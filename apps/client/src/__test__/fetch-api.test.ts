@@ -5,7 +5,7 @@ const jsonResponse = {
   status: 200,
   statusText: 'OK',
   headers: { get: () => 'application/json' },
-  json: async () => ({ success: true, data: [] }),
+  text: async () => JSON.stringify({ success: true, data: [] }),
 };
 
 describe('fetch-api query parameter serialization', () => {
@@ -69,5 +69,28 @@ describe('fetch-api DELETE body', () => {
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(init.method).toBe('DELETE');
     expect(init.body).toBeUndefined();
+  });
+});
+
+describe('fetch-api failures', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the status when an error page claims to be JSON but is not', async () => {
+    const response = new Response('Bad gateway', { status: 502, headers: { 'content-type': 'application/json' } });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+
+    await expect(createFetchApi('http://api.test').get('/sandwiches')).rejects.toMatchObject({
+      response: { status: 502, data: { error: { status: 502, message: 'Bad gateway' } } },
+    });
+  });
+
+  it('explains a lost connection in plain words', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+
+    await expect(createFetchApi('http://api.test').get('/sandwiches')).rejects.toMatchObject({
+      response: { status: 0, data: { error: { message: expect.stringContaining('No connection') } } },
+    });
   });
 });

@@ -9,6 +9,8 @@ import { logResponse } from '@/utils/log';
 
 interface SandwichModalProps {
   closeLink?: string;
+  /** Place of the card in the gallery, so the dialog opens in the same colour. */
+  cardIndex?: number;
 }
 
 interface LoadResult {
@@ -18,9 +20,7 @@ interface LoadResult {
   error: { status?: number } | null;
 }
 
-const SandwichModal = ({ closeLink = '' }: SandwichModalProps): React.JSX.Element | null => {
-  // Decorative card background, chosen once per mount so it stays stable across re-renders (keeps render pure).
-  const [cardBackgroundIndex] = useState(() => Math.ceil(Math.random() * 4));
+const SandwichModal = ({ closeLink, cardIndex = 0 }: SandwichModalProps): React.JSX.Element | null => {
   const { areIngredientsReady } = useIngredientsGlobalContext();
   /*
    * Fetch the shared sandwich locally — never the builder draft. `useSandwich` seeds its reducer
@@ -77,7 +77,7 @@ const SandwichModal = ({ closeLink = '' }: SandwichModalProps): React.JSX.Elemen
   const isModalLoading = !loadError && (!sandwich || !areIngredientsReady);
 
   return (
-    <Modal modalId="sandwich" isModalLoading={isModalLoading} closeLink={closeLink}>
+    <Modal modalId="sandwich" label="Sandwich" isModalLoading={isModalLoading} closeLink={closeLink}>
       <div className="text-white">
         {loadError ? (
           <div className="mx-auto flex max-w-xs flex-col items-center py-8 text-center sm:max-w-sm md:max-w-screen-md">
@@ -100,7 +100,7 @@ const SandwichModal = ({ closeLink = '' }: SandwichModalProps): React.JSX.Elemen
             )}
           </div>
         ) : sandwich ? (
-          <SandwichCard index={cardBackgroundIndex} sandwich={sandwich} galleryPath="" isModal={true} />
+          <SandwichCard index={cardIndex} sandwich={sandwich} galleryPath="" isModal={true} />
         ) : null}
       </div>
     </Modal>

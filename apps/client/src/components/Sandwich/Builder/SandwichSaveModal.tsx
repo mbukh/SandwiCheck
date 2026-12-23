@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { MAX_COMMENT_LENGTH, MAX_COMMENT_LINES, MAX_NAME_LENGTH } from '@sandwicheck/shared';
 import Loading from '@/components/Loading';
@@ -11,7 +11,7 @@ import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useIngredientsGlobalContext } from '@/context/IngredientsGlobalContext';
 import { useModalContext } from '@/context/ModalContext';
 import { useSandwichContext } from '@/context/SandwichContext';
-import useToast from '@/hooks/use-toast';
+import { useToast } from '@/context/ToastContext';
 import { SANDWICH_ACTION } from '@/reducers/sandwich-reducer';
 import type { BuilderSandwich, Sandwich } from '@/types/domain';
 import { generateIngredientImageSrc } from '@/utils/ingredients-utils';
@@ -25,7 +25,7 @@ interface SandwichSaveModalProps {
 }
 
 const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.JSX.Element => {
-  const [isOpenLoginModal, setIsOpenLoginModal] = useState(false);
+  const [isSignupPromptOpen, setIsSignupPromptOpen] = useState(false);
   const [modalKey, setModalKey] = useState(0);
   const [isCommentExpanded, setIsCommentExpanded] = useState(false);
   const [showNewlineWarning, setShowNewlineWarning] = useState(false);
@@ -36,12 +36,7 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
   const { ingredientsRawList } = useIngredientsGlobalContext();
   const { closeActiveModal } = useModalContext();
   const { sandwich, isSavingSandwich, saveSandwich, sandwichDispatch, defaultName } = useSandwichContext();
-  const { showToast, toastComponents } = useToast();
-
-  // Handle modal close callback
-  const handleModalClose = useCallback(() => {
-    onClose();
-  }, [onClose]);
+  const { showToast } = useToast();
 
   // Bump the modal key when it opens to force a remount (adjust during render, not in an effect).
   const [wasOpen, setWasOpen] = useState(isOpen);
@@ -116,7 +111,7 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
 
     // Timestamp the flag (not 'true') so a forgotten one expires instead of arming forever.
     localStorage.setItem(PENDING_SANDWICH_LOCALSTORAGE_KEY, JSON.stringify(Date.now()));
-    setIsOpenLoginModal(true);
+    setIsSignupPromptOpen(true);
   };
 
   /*
@@ -124,12 +119,12 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
    * unrelated login can't auto-save a stale draft. Check localStorage synchronously (not
    * currentUser) to avoid the context-propagation race right after a successful login.
    */
-  const handleSignupPromptOpenChange = useCallback((open: boolean): void => {
-    if (!open && !localStorage.getItem('loggedIn')) {
+  const handleSignupPromptClose = (): void => {
+    if (!localStorage.getItem('loggedIn')) {
       localStorage.removeItem(PENDING_SANDWICH_LOCALSTORAGE_KEY);
     }
-    setIsOpenLoginModal(open);
-  }, []);
+    setIsSignupPromptOpen(false);
+  };
 
   useEffect(() => {
     if (!currentUser.id || isSavingSandwich) {
@@ -259,13 +254,7 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
   return (
     <>
       {isOpen && (
-        <Modal
-          key={modalKey}
-          modalId="sandwich-save"
-          closeLink="stay"
-          isModalLoading={false}
-          onClose={handleModalClose}
-        >
+        <Modal key={modalKey} modalId="sandwich-save" label="Save your sandwich" closeLink="stay" onClose={onClose}>
           <div className="builder-ui card-dialog mx-auto text-white">
             <div className="sandwich-card">
               <div className="card-wrapper card-bg-1 box-shadow-10 p-4">
@@ -384,13 +373,12 @@ const SandwichSaveModal = ({ isOpen, onClose }: SandwichSaveModalProps): React.J
       {/*
        * Kept OUTSIDE the {isOpen && <Modal>} block on purpose: opening the signup prompt registers
        * modalId="signup", which the one-active-modal rule closes "sandwich-save" for → onClose →
-       * SandwichBuilder.setIsSaveModalOpen(false) → isOpen becomes false. If the prompt (and the
-       * toasts) lived inside that block they would unmount before ever rendering. As siblings here
-       * they survive the save modal closing, so the prompt actually displays and dismissing it can
-       * clear the pending-autosave flag.
+       * SandwichBuilder.setIsSaveModalOpen(false) → isOpen becomes false. If the prompt lived
+       * inside that block it would unmount before ever rendering. As a sibling here it survives the
+       * save modal closing, so the prompt actually displays and dismissing it can clear the
+       * pending-autosave flag.
        */}
-      {isOpenLoginModal && <SignupModal setIsOpenLoginModal={handleSignupPromptOpenChange} closeLink="stay" />}
-      {toastComponents}
+      {isSignupPromptOpen && <SignupModal onClose={handleSignupPromptClose} closeLink="stay" />}
     </>
   );
 };

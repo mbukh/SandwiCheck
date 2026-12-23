@@ -1,59 +1,21 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from '@tanstack/react-router';
+import { Link, useParams } from '@tanstack/react-router';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
-import { isAuthRoute } from '@/utils/auth-utils';
+import useReturnTo from '@/hooks/use-return-to';
 import ActingBanner from './ActingBanner';
 import HamburgerMenu from './HamburgerMenu';
 import MobileMenu from './MobileMenu';
 
 const Header = (): React.JSX.Element => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isSwitchingParent, setIsSwitchingParent] = useState(false);
-  const { logOut, currentUser: user, actingAsChild, parentUser, switchToParent } = useAuthGlobalContext();
+  const { logOut, currentUser: user } = useAuthGlobalContext();
+  const { returnToSearch } = useReturnTo();
   const parameters = useParams({ strict: false });
-  const location = useLocation();
-  const navigate = useNavigate();
   const sandwichId = parameters.sandwichId;
 
   const toggleMobileMenuHandler = (): void => {
     setIsMobileMenuOpen((state) => !state);
-  };
-
-  const authHandler = (e: React.MouseEvent<HTMLAnchorElement>): void => {
-    e.preventDefault();
-
-    const targetId = e.target instanceof HTMLElement ? e.target.id : '';
-
-    // Get current pathname and check if it's an auth route
-    const currentPath = location.pathname;
-    const isCurrentPathAuth = isAuthRoute(currentPath);
-
-    // Determine returnTo: use current path if not auth route
-    const returnTo = isCurrentPathAuth ? null : currentPath;
-    const searchParameters = returnTo ? { returnTo } : {};
-
-    if (targetId === 'login') {
-      navigate({
-        to: ROUTE_PATHS.LOGIN,
-        search: searchParameters,
-      });
-    } else if (targetId === 'signup') {
-      navigate({
-        to: ROUTE_PATHS.SIGNUP,
-        search: searchParameters,
-      });
-    }
-  };
-
-  const handleSwitchToParent = async (): Promise<void> => {
-    if (isSwitchingParent) return;
-    setIsSwitchingParent(true);
-    const res = await switchToParent();
-    setIsSwitchingParent(false);
-    if (res?.success) {
-      navigate({ to: ROUTE_PATHS.FAMILY });
-    }
   };
 
   return (
@@ -62,13 +24,8 @@ const Header = (): React.JSX.Element => {
       <MobileMenu
         isMobileMenuOpen={isMobileMenuOpen}
         toggleMobileMenuHandler={toggleMobileMenuHandler}
-        authHandler={authHandler}
         onLogout={logOut}
         user={user}
-        actingAsChild={actingAsChild}
-        parentUser={parentUser}
-        onSwitchToParent={handleSwitchToParent}
-        isSwitchingParent={isSwitchingParent}
       />
 
       <div className="navbar">
@@ -127,18 +84,16 @@ const Header = (): React.JSX.Element => {
               ) : (
                 <>
                   <Link
-                    id="login"
-                    onClick={authHandler}
                     to={ROUTE_PATHS.LOGIN}
+                    search={returnToSearch}
                     className="mr-6"
                     activeProps={{ className: 'active' }}
                   >
                     Log in
                   </Link>
                   <Link
-                    id="signup"
-                    onClick={authHandler}
                     to={ROUTE_PATHS.SIGNUP}
+                    search={returnToSearch}
                     className="font-bold"
                     activeProps={{ className: 'active' }}
                   >

@@ -158,7 +158,7 @@ describe('useForm LoginHandler', () => {
     expect(result.current.errors).toEqual(['Please confirm your email before logging in']);
   });
 
-  it('shows a generic error (flag stays false) for a code-less 401', async () => {
+  it('says the email or password is wrong (flag stays false) for a code-less 401', async () => {
     logInMock.mockResolvedValue({ success: false, error: { status: 401, message: 'Invalid credentials' } });
 
     const { result } = renderHook(() => useForm());
@@ -169,7 +169,21 @@ describe('useForm LoginHandler', () => {
     });
 
     expect(result.current.loginNeedsEmailConfirmation).toBe(false);
-    expect(result.current.errors).toEqual(['Login failed, try signup instead']);
+    expect(result.current.errors).toEqual(['Wrong email or password']);
+  });
+
+  it('passes on the reason when the login failed for something else', async () => {
+    const message = 'Too many login attempts, please try again later';
+    logInMock.mockResolvedValue({ success: false, error: { status: 429, message } });
+
+    const { result } = renderHook(() => useForm());
+    fillLogin(result);
+
+    await act(async () => {
+      await result.current.LoginHandler(fakeSubmitEvent);
+    });
+
+    expect(result.current.errors).toEqual([message]);
   });
 
   it('omits the invite token on login when the user has not consented', async () => {

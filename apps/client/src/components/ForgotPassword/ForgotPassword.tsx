@@ -1,21 +1,17 @@
 import { useState } from 'react';
-import { Link, useLocation, useSearch } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import { ROUTE_PATHS } from '@/constants/route-paths';
-import useToast from '@/hooks/use-toast';
+import { useToast } from '@/context/ToastContext';
+import useReturnTo from '@/hooks/use-return-to';
 import * as apiAuth from '@/services/api-auth';
-import { isAuthRoute } from '@/utils/auth-utils';
 import validateForm from '@/utils/validate-utils';
 
 function ForgotPassword(): React.JSX.Element {
-  const { showToast, toastComponents } = useToast();
+  const { showToast } = useToast();
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-  const search = useSearch({ strict: false });
-  const location = useLocation();
-
-  // Determine returnTo value (same logic as Login/Signup components)
-  const returnTo: string | null = search?.returnTo || (isAuthRoute(location.pathname) ? null : location.pathname);
+  const { returnToSearch } = useReturnTo();
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
@@ -28,17 +24,12 @@ function ForgotPassword(): React.JSX.Element {
     }
 
     setLoading(true);
-    try {
-      const res = await apiAuth.forgotPassword({ email });
-      if (res.success) {
-        setSuccess(true);
-      } else {
-        showToast(res.error?.message || res.message || 'Failed to send reset email');
-      }
-    } catch {
-      showToast('Failed to send reset email. Please try again.');
-    } finally {
-      setLoading(false);
+    const res = await apiAuth.forgotPassword({ email });
+    setLoading(false);
+    if (res.success) {
+      setSuccess(true);
+    } else {
+      showToast(res.error?.message || res.message || 'Failed to send reset email');
     }
   };
 
@@ -77,7 +68,7 @@ function ForgotPassword(): React.JSX.Element {
             </div>
             <Link
               to={ROUTE_PATHS.LOGIN}
-              search={returnTo ? { returnTo } : {}}
+              search={returnToSearch}
               className="box-shadow-10 xl:box-shadow-20 inline-flex h-8 appearance-none items-center justify-center rounded-lg bg-magenta px-5 py-2 text-sm font-bold text-white uppercase focus:outline-none md:h-12 md:px-6 md:py-3 md:text-base xl:h-14 xl:px-8 xl:text-xl"
             >
               Back to Login
@@ -130,14 +121,12 @@ function ForgotPassword(): React.JSX.Element {
 
           <div className="mb-4 flex w-full items-center justify-center md:mb-6">
             Remember your password?
-            <Link className="mx-2 underline" to={ROUTE_PATHS.LOGIN} search={returnTo ? { returnTo } : {}}>
+            <Link className="mx-2 underline" to={ROUTE_PATHS.LOGIN} search={returnToSearch}>
               Log in
             </Link>
           </div>
         </>
       )}
-
-      {toastComponents}
     </div>
   );
 }

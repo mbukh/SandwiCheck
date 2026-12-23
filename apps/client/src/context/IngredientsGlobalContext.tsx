@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { filterIngredientsByDietaryPreferences, getAllIngredients } from '@/services/api-ingredients';
 import type { Ingredient } from '@/types/domain';
 import { groupIngredientsByTypes } from '@/utils/ingredients-utils';
@@ -18,7 +18,6 @@ interface IngredientsGlobalContextValue {
 const IngredientsGlobalContext = createContext<IngredientsGlobalContextValue | null>(null);
 
 const IngredientsGlobalContextProvider = ({ children }: { children: ReactNode }): ReactNode => {
-  const [ingredients, setIngredients] = useState<Record<string, Ingredient[]>>({});
   const [areIngredientsReady, setAreIngredientsReady] = useState(false);
   const [ingredientsRawList, setIngredientsRawList] = useState<Ingredient[]>([]);
   const [ingredientsLoadFailed, setIngredientsLoadFailed] = useState(false);
@@ -59,17 +58,6 @@ const IngredientsGlobalContextProvider = ({ children }: { children: ReactNode })
           return;
         }
 
-        /*
-         * The builder picker (grouped list) is filtered to the viewer's diet so they only build
-         * conforming sandwiches; the raw list stays full for display/hydration.
-         */
-        const dietaryPreferences = currentUser.id ? currentUser.dietaryPreferences : [];
-        const builderIngredients =
-          dietaryPreferences && dietaryPreferences.length > 0
-            ? filterIngredientsByDietaryPreferences(res.data, dietaryPreferences)
-            : res.data;
-
-        setIngredients(groupIngredientsByTypes(builderIngredients));
         setIngredientsRawList(res.data);
         setIngredientsLoadFailed(false);
         setAreIngredientsReady(true);
@@ -79,7 +67,22 @@ const IngredientsGlobalContextProvider = ({ children }: { children: ReactNode })
         setIngredientsLoadFailed(true);
       }
     })();
-  }, [areIngredientsReady, isCurrentUserReady, currentUser, retryCount]);
+  }, [areIngredientsReady, isCurrentUserReady, retryCount]);
+
+  /*
+   * The builder picker (grouped list) follows the viewer's current diet so they only build conforming
+   * sandwiches; the raw list stays full for display/hydration.
+   */
+  const { dietaryPreferences } = currentUser;
+  const ingredients = useMemo(
+    () =>
+      groupIngredientsByTypes(
+        dietaryPreferences?.length
+          ? filterIngredientsByDietaryPreferences(ingredientsRawList, dietaryPreferences)
+          : ingredientsRawList,
+      ),
+    [ingredientsRawList, dietaryPreferences],
+  );
 
   return (
     <IngredientsGlobalContext.Provider

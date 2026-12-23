@@ -1,4 +1,3 @@
-import { Link } from '@tanstack/react-router';
 import github from '@/assets/images/icons/github.svg';
 
 const Footer = (): React.JSX.Element => {
@@ -8,18 +7,18 @@ const Footer = (): React.JSX.Element => {
         <nav className="footer__nav">
           <ul className="text-shadow-3 flex text-center text-xxs uppercase md:text-xs">
             <li className="mr-4 md:mr-8">
-              <Link className="hover:opacity-80" to="https://mbukh.dev" target="_blank" rel="noopener noreferrer">
+              <a className="hover:opacity-80" href="https://mbukh.dev" target="_blank" rel="noopener noreferrer">
                 MBUKH.dev
-              </Link>
+              </a>
             </li>
           </ul>
         </nav>
       </div>
 
       <div className="footer__triangle pointer-events-none absolute right-0 bottom-0">
-        <Link
+        <a
           className="pointer-events-auto"
-          to="https://github.com/mbukh/SandwiCheck"
+          href="https://github.com/mbukh/SandwiCheck"
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -30,7 +29,7 @@ const Footer = (): React.JSX.Element => {
             width="50"
             height="50"
           />
-        </Link>
+        </a>
       </div>
     </footer>
   );

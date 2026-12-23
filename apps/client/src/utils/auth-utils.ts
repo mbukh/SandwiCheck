@@ -6,9 +6,12 @@
 
 /** Checks if a pathname is an auth route (e.g. '/login', '/reset-password/abc123'). */
 export const isAuthRoute = (pathname: string): boolean => {
+  // The router ignores case and a trailing slash too.
+  const path = pathname.toLowerCase().replace(/\/$/, '');
+
   // Exact matches for auth routes
   const exactAuthRoutes = ['/login', '/signup', '/forgot-password'];
-  if (exactAuthRoutes.includes(pathname)) {
+  if (exactAuthRoutes.includes(path)) {
     return true;
   }
 
@@ -20,7 +23,7 @@ export const isAuthRoute = (pathname: string): boolean => {
     /^\/signup\/parent\/[^/]+$/, // /signup/parent/*
   ];
 
-  return authRoutePatterns.some((pattern) => pattern.test(pathname));
+  return authRoutePatterns.some((pattern) => pattern.test(path));
 };
 
 /**
@@ -37,3 +40,7 @@ export const isSafeReturnTo = (returnTo: string | null | undefined): returnTo is
   }
   return !isAuthRoute(returnTo);
 };
+
+/** A safe `returnTo` that works without an account, so closing the login dialog can't bounce back to it. */
+export const isPublicReturnTo = (returnTo: string | null | undefined): returnTo is string =>
+  isSafeReturnTo(returnTo) && !/^\/(menu|family)(?![^/?#])/i.test(returnTo);

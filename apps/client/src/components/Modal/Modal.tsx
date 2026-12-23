@@ -1,114 +1,129 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { useLocation, useNavigate, useRouter } from '@tanstack/react-router';
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import Loading from '@/components/Loading';
 import Portal from '@/components/Portal/Portal';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useModalContext } from '@/context/ModalContext';
-import { isAuthRoute } from '@/utils/auth-utils';
 
 interface ModalProps {
   children?: ReactNode;
-  setIsOpenLoginModal?: (isOpen: boolean) => void;
+  /** Only one modal is open at a time: opening another id hides this one. */
+  modalId: string;
+  /** Name of the dialog for screen readers. */
+  label: string;
   isModalLoading?: boolean;
+  /** Page to open on close, or 'stay' when the dialog is not a page of its own. */
   closeLink?: string;
-  modalId?: string;
   onClose?: () => void;
 }
 
 const Modal = ({
   children,
-  setIsOpenLoginModal,
-  isModalLoading = true,
-  closeLink = '',
   modalId,
+  label,
+  isModalLoading = false,
+  closeLink = ROUTE_PATHS.LATEST,
   onClose,
-}: ModalProps): React.ReactNode => {
-  const [isModalShow, setIsModalShow] = useState(true);
+}: ModalProps): ReactNode => {
+  const [isOpen, setIsOpen] = useState(true);
+  const [opener] = useState(() => document.activeElement);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const isBackdropPressedRef = useRef(false);
   const navigate = useNavigate();
-  const router = useRouter();
-  const location = useLocation();
   const { registerModal, unregisterModal } = useModalContext();
 
-  const closeModalHandler = useCallback(
-    (event?: unknown, programmaticClose = false) => {
-      if (event && typeof event === 'object' && 'stopPropagation' in event) {
-        (event as { stopPropagation: () => void }).stopPropagation();
-      }
-      // Only navigate if this is a user-initiated close, not a programmatic close by context
-      if (!programmaticClose && closeLink !== 'stay') {
-        if (closeLink) {
-          // Use replace: true to clean up query params when closing modal
-          navigate({ to: closeLink, replace: true });
-        } else {
-          /*
-           * If we're on an auth route, navigate to a safe public route instead of going back
-           * This prevents redirect loops when closing login modal after being redirected from protected routes
-           */
-          if (isAuthRoute(location.pathname)) {
-            navigate({ to: ROUTE_PATHS.LATEST, replace: true });
-          } else if (globalThis.history.length > 1) {
-            // Check if there's browser history to go back to
-            router.history.back();
-          } else {
-            // No history, navigate to root page
-            navigate({ to: ROUTE_PATHS.INDEX, replace: true });
-          }
-        }
-      }
-      setIsModalShow(false);
-      if (setIsOpenLoginModal) {
-        setIsOpenLoginModal(false);
-      }
-      // Call onClose callback if provided
-      if (onClose) {
-        onClose();
-      }
-    },
-    [closeLink, navigate, router, location, setIsOpenLoginModal, onClose],
-  );
+  const hide = (): void => {
+    setIsOpen(false);
+    onClose?.();
+  };
+
+  const close = (): void => {
+    if (closeLink !== 'stay') {
+      navigate({ to: closeLink, replace: true });
+    }
+    hide();
+  };
+
+  const onHiddenByAnother = useEffectEvent(hide);
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key === 'Escape' && !event.isComposing) {
+      close();
+    }
+  });
 
   useEffect(() => {
-    if (!modalId) {
+    if (!isOpen) {
       return;
     }
-    /*
-     * Register this modal with the context
-     * The close callback closes this modal the same way as clicking close button
-     */
-    registerModal(modalId, closeModalHandler);
+    registerModal(modalId, () => onHiddenByAnother());
+    return () => unregisterModal(modalId);
+  }, [isOpen, modalId, registerModal, unregisterModal]);
+
+  // Keep the keyboard inside the dialog, and give focus back to where it was when the last one closes.
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const page = document.querySelector<HTMLElement>('#root');
+    const dialog = dialogRef.current;
+    page?.toggleAttribute('inert', true);
+    if (!dialog?.contains(document.activeElement)) {
+      dialog?.focus({ preventScroll: true });
+    }
+    const handleKeyDown = (event: KeyboardEvent): void => onKeyDown(event);
+    document.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      // Unregister when component unmounts
-      unregisterModal(modalId);
+      document.removeEventListener('keydown', handleKeyDown);
+      const isAnotherOpen = document.querySelector('.root-portal') !== null;
+      page?.toggleAttribute('inert', isAnotherOpen);
+      if (!isAnotherOpen && opener instanceof HTMLElement) {
+        opener.focus({ preventScroll: true });
+      }
     };
-  }, [modalId, registerModal, unregisterModal, closeModalHandler]);
+  }, [isOpen, opener]);
+
+  if (!isOpen) {
+    return null;
+  }
 
   return (
-    isModalShow && (
-      <Portal>
-        <div
-          className="tingle-modal tingle-modal--noOverlayClose tingle-modal--visible tingle-modal--overflow"
-          onClick={closeModalHandler}
-        >
-          <button type="button" className="tingle-modal__close -mx-2" onClick={closeModalHandler}>
-            <span className="tingle-modal__closeIcon">
-              <i className="icon icon-close"></i>
-            </span>
-            <span className="tingle-modal__closeLabel">Close</span>
-          </button>
+    <Portal className="root-portal">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        tabIndex={-1}
+        className="tingle-modal tingle-modal--noOverlayClose tingle-modal--visible tingle-modal--overflow"
+        // Only a press that starts on the backdrop closes: selecting text may end outside the field.
+        onPointerDown={(event) => {
+          isBackdropPressedRef.current = event.target === event.currentTarget;
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget && isBackdropPressedRef.current) {
+            close();
+          }
+        }}
+      >
+        <button type="button" className="tingle-modal__close -mx-2" onClick={close}>
+          <span className="tingle-modal__closeIcon">
+            <i className="icon icon-close"></i>
+          </span>
+          <span className="tingle-modal__closeLabel">Close</span>
+        </button>
 
-          {isModalLoading ? (
-            <div className="flex flex-1 flex-col justify-center" onClick={(e) => e.stopPropagation()}>
-              <Loading />
-            </div>
-          ) : (
-            <div className="tingle-modal-box w-full" onClick={(e) => e.stopPropagation()}>
-              <div className="tingle-modal-box__content">{children}</div>
-            </div>
-          )}
-        </div>
-      </Portal>
-    )
+        {isModalLoading ? (
+          <div className="flex flex-1 flex-col justify-center">
+            <Loading />
+          </div>
+        ) : (
+          <div className="tingle-modal-box w-full">
+            <div className="tingle-modal-box__content">{children}</div>
+          </div>
+        )}
+      </div>
+    </Portal>
   );
 };
 

@@ -1,14 +1,12 @@
 import Modal from '@/components/Modal/Modal';
+import useReturnTo from '@/hooks/use-return-to';
 import Login from './Login';
 
-interface LoginModalProps {
-  setIsOpenLoginModal?: (isOpen: boolean) => void;
-  closeLink?: string;
-}
+const LoginModal = (): React.JSX.Element => {
+  const { closeLink } = useReturnTo();
 
-const LoginModal = ({ setIsOpenLoginModal, closeLink = '' }: LoginModalProps): React.JSX.Element => {
   return (
-    <Modal modalId="login" setIsOpenLoginModal={setIsOpenLoginModal} isModalLoading={false} closeLink={closeLink}>
+    <Modal modalId="login" label="Log in" closeLink={closeLink}>
       <Login />
     </Modal>
   );

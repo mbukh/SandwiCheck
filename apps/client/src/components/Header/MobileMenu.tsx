@@ -1,28 +1,24 @@
 import { Link } from '@tanstack/react-router';
 import { ROUTE_PATHS } from '@/constants/route-paths';
-import type { CurrentUser, User } from '@/types/domain';
+import useReturnTo from '@/hooks/use-return-to';
+import type { CurrentUser } from '@/types/domain';
 import ActingBanner from './ActingBanner';
 
 interface MobileMenuProps {
   isMobileMenuOpen: boolean;
   toggleMobileMenuHandler: () => void;
-  authHandler: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   onLogout: () => void;
   user: CurrentUser;
-  // Passed by Header but currently unused here (acting-as-child UI lives in ActingBanner).
-  actingAsChild?: boolean;
-  parentUser?: User | null;
-  onSwitchToParent?: () => Promise<void>;
-  isSwitchingParent?: boolean;
 }
 
 const MobileMenu = ({
   isMobileMenuOpen,
   toggleMobileMenuHandler,
-  authHandler,
   onLogout,
   user,
 }: MobileMenuProps): React.JSX.Element => {
+  const { returnToSearch } = useReturnTo();
+
   return (
     <div
       className={`mobile-menu fade fixed inset-0 z-9998 flex h-full w-full justify-center ${isMobileMenuOpen ? 'open' : 'close'}`}
@@ -54,10 +50,10 @@ const MobileMenu = ({
           </>
         ) : (
           <>
-            <Link id="login" onClick={authHandler} to={ROUTE_PATHS.LOGIN}>
+            <Link to={ROUTE_PATHS.LOGIN} search={returnToSearch}>
               Log in
             </Link>
-            <Link id="signup" onClick={authHandler} to={ROUTE_PATHS.SIGNUP}>
+            <Link to={ROUTE_PATHS.SIGNUP} search={returnToSearch}>
               Signup
             </Link>
           </>

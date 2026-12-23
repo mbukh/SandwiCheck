@@ -10,6 +10,7 @@ export interface UseUserResult {
   setCurrentUser: Dispatch<SetStateAction<Partial<User>>>;
   parentUser: User | null;
   actingAsChild: boolean;
+  /** True once the first session check is done. Later calls leave it alone, so open pages stay on screen. */
   isCurrentUserReady: boolean;
   setIsCurrentUserReady: Dispatch<SetStateAction<boolean>>;
   logIn: (params: LoginDto) => Promise<ApiResult<User>>;
@@ -42,7 +43,6 @@ const useUser = (): UseUserResult => {
   }, []);
 
   const refreshSession = useCallback(async (): Promise<ApiResult<Session>> => {
-    setIsCurrentUserReady(false);
     const res = await apiAuth.getSession();
     logResponse('🔄 Refresh session', res);
     if (!res?.success) {
@@ -66,11 +66,9 @@ const useUser = (): UseUserResult => {
   }, [applySession]);
 
   const logIn = async ({ email, password, inviteToken, acceptInvite }: LoginDto): Promise<ApiResult<User>> => {
-    setIsCurrentUserReady(false);
     const res = await apiAuth.login({ email, password, inviteToken, acceptInvite });
     logResponse('🚪 Logging in', res);
     if (!res?.success) {
-      setIsCurrentUserReady(true);
       return res;
     }
     localStorage.setItem('loggedIn', JSON.stringify(Date.now()));
@@ -79,11 +77,9 @@ const useUser = (): UseUserResult => {
   };
 
   const signUp = async ({ email, password, name, role }: SignupDto): Promise<ApiResult<SignupPendingData>> => {
-    setIsCurrentUserReady(false);
     const res = await apiAuth.signup({ email, password, name, role });
     logResponse('🎊 Signing up', res);
     if (!res?.success) {
-      setIsCurrentUserReady(true);
       return res;
     }
     /*
@@ -93,7 +89,6 @@ const useUser = (): UseUserResult => {
      */
     if (res.data?.requiresEmailConfirmation) {
       applySession(null);
-      setIsCurrentUserReady(true);
     } else {
       localStorage.setItem('loggedIn', JSON.stringify(Date.now()));
       await refreshSession();
@@ -102,21 +97,17 @@ const useUser = (): UseUserResult => {
   };
 
   const logOut = async (): Promise<ApiResult> => {
-    setIsCurrentUserReady(false);
     const res = await apiAuth.logout();
     logResponse('🔓 Logout', res);
     applySession(null);
     localStorage.removeItem('loggedIn');
-    setIsCurrentUserReady(true);
     return res;
   };
 
   const createChild = async ({ name }: CreateChildDto): Promise<ApiResult<User>> => {
-    setIsCurrentUserReady(false);
     const res = await apiAuth.createChild({ name });
     logResponse('🧒 Create child', res);
     if (!res?.success) {
-      setIsCurrentUserReady(true);
       return res;
     }
     await refreshSession();
@@ -124,11 +115,9 @@ const useUser = (): UseUserResult => {
   };
 
   const loginChild = async ({ childId }: LoginChildDto): Promise<ApiResult<User>> => {
-    setIsCurrentUserReady(false);
     const res = await apiAuth.loginChild({ childId });
     logResponse('👶 Login as child', res);
     if (!res?.success) {
-      setIsCurrentUserReady(true);
       return res;
     }
     localStorage.setItem('loggedIn', JSON.stringify(Date.now()));
@@ -137,11 +126,9 @@ const useUser = (): UseUserResult => {
   };
 
   const switchToParent = async (): Promise<ApiResult<User>> => {
-    setIsCurrentUserReady(false);
     const res = await apiAuth.switchToParent();
     logResponse('🏠 Switch to parent', res);
     if (!res?.success) {
-      setIsCurrentUserReady(true);
       return res;
     }
     await refreshSession();

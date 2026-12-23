@@ -1,23 +1,20 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from '@tanstack/react-router';
+import { Link, useParams } from '@tanstack/react-router';
 import Loading from '@/components/Loading';
 import { ROUTE_PATHS } from '@/constants/route-paths';
-import useToast from '@/hooks/use-toast';
+import { useToast } from '@/context/ToastContext';
 import * as apiAuth from '@/services/api-auth';
-import { isAuthRoute } from '@/utils/auth-utils';
 import validateForm from '@/utils/validate-utils';
 
 function ResetPassword(): React.JSX.Element {
   const parameters = useParams({ strict: false });
   const token: string | undefined = parameters?.token;
-  const { showToast, toastComponents } = useToast();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const { showToast } = useToast();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [isLinkInvalid, setIsLinkInvalid] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
@@ -30,27 +27,15 @@ function ResetPassword(): React.JSX.Element {
     }
 
     setLoading(true);
-    setError(null);
-    try {
-      const res = await apiAuth.resetPassword({ newPassword, resetToken: token ?? '' });
-      if (res.success) {
-        setSuccess(true);
-      } else {
-        // Check for token-related errors (401 Unauthorized)
-        const errorStatus = res.error?.status;
-        const errorMessage =
-          errorStatus === 401
-            ? 'The reset link you used is invalid or has expired. Reset links are valid for 1 hour.'
-            : res.error?.message || res.message || 'Failed to reset password';
-        setError(errorMessage);
-        showToast(errorMessage);
-      }
-    } catch {
-      const errorMessage = 'Failed to reset password. Please try again.';
-      setError(errorMessage);
-      showToast(errorMessage);
-    } finally {
-      setLoading(false);
+    const res = await apiAuth.resetPassword({ newPassword, resetToken: token ?? '' });
+    setLoading(false);
+    if (res.success) {
+      setSuccess(true);
+    } else if (res.error?.status === 401) {
+      setIsLinkInvalid(true);
+    } else {
+      // The link may still be good (offline, too many tries): keep the form so they can try again.
+      showToast(res.error?.message || res.message || 'Failed to reset password');
     }
   };
 
@@ -88,28 +73,17 @@ function ResetPassword(): React.JSX.Element {
                 Your password has been updated. You can now log in with your new password.
               </p>
             </div>
-            <button
-              onClick={() => {
-                /*
-                 * Don't set returnTo if current path is an auth route
-                 * User should be redirected to /menu after login from auth pages
-                 */
-                const currentPath = location.pathname;
-                const searchParams = isAuthRoute(currentPath) ? {} : { returnTo: currentPath };
-                navigate({
-                  to: ROUTE_PATHS.LOGIN,
-                  search: searchParams,
-                });
-              }}
+            <Link
+              to={ROUTE_PATHS.LOGIN}
               className="box-shadow-10 xl:box-shadow-20 inline-flex h-8 appearance-none items-center justify-center rounded-lg bg-magenta px-5 py-2 text-sm font-bold text-white uppercase transition-opacity hover:opacity-90 focus:outline-none md:h-12 md:px-6 md:py-3 md:text-base xl:h-14 xl:px-8 xl:text-xl"
             >
               Log In
-            </button>
+            </Link>
           </div>
         </div>
       )}
 
-      {!loading && error && (
+      {!loading && isLinkInvalid && (
         <div className="mt-15 md:mt-20 xl:mt-24">
           <div className="flex flex-col items-center">
             <div className="mb-6 md:mb-8 xl:mb-10">
@@ -142,7 +116,7 @@ function ResetPassword(): React.JSX.Element {
         </div>
       )}
 
-      {!loading && !success && !error && (
+      {!loading && !success && !isLinkInvalid && (
         <form
           className="needs-validation mt-15 text-left text-sm md:mt-20 md:px-5 xl:mt-24"
           noValidate
@@ -199,8 +173,6 @@ function ResetPassword(): React.JSX.Element {
           </button>
         </form>
       )}
-
-      {toastComponents}
     </div>
   );
 }

@@ -121,18 +121,15 @@ export function createFetchApi(baseURL: string, defaultHeaders: Record<string, s
       return null;
     }
 
-    // Parse JSON if content-type indicates JSON
+    const text = await response.text();
     if (contentType.includes('application/json')) {
       try {
-        return await response.json();
+        return JSON.parse(text);
       } catch {
-        // If JSON parsing fails, return text
-        return await response.text();
+        // Not JSON after all: hand back the text.
       }
     }
-
-    // Fallback to text
-    return await response.text();
+    return text;
   }
 
   /** Core request function. */
@@ -219,17 +216,13 @@ export function createFetchApi(baseURL: string, defaultHeaders: Record<string, s
         throw error;
       }
 
-      /*
-       * Network errors (fetch rejections)
-       * Match axios error structure for catch blocks
-       */
-      const message = error instanceof Error ? error.message : 'Network error';
+      // fetch rejected: no answer at all. Its own message ("Failed to fetch") means nothing to people.
       const networkError: FetchApiError = {
         response: {
           data: {
             success: false,
             error: {
-              message,
+              message: 'No connection to the server. Check your internet and try again.',
               status: 0,
             },
           },
