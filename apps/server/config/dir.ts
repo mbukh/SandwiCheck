@@ -6,7 +6,7 @@ const __dirname = path.dirname(__filename);
 
 export const CLIENT_DIR = path.join(__dirname, '..', '..', 'client', 'build');
 
-export const UPLOADS_DIR = path.join(__dirname, '..', 'uploads');
+export const UPLOADS_DIR = process.env.UPLOADS_DIR || path.join(__dirname, '..', 'uploads');
 
 export const PROFILE_PICTURES_DIR = path.join(UPLOADS_DIR, 'profile-pictures');
 export const INGREDIENTS_DIR = path.join(UPLOADS_DIR, 'ingredients');

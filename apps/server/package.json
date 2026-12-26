@@ -26,6 +26,7 @@
     "lint:fix": "eslint --fix",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:http": "vitest run --config vitest.http.config.ts",
     "test:watch": "vitest",
     "init-uploads": "node --env-file ./config/.env service/initUploadsFolder.ts",
     "migrate-email-confirmation-fields": "node --env-file ./config/.env service/migrateEmailConfirmationFields.ts",

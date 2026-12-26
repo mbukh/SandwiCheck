@@ -52,6 +52,14 @@ export default defineConfig([
     },
   },
 
+  // HTTP tests read best as `(await api(...)).status`
+  {
+    files: ['__test__/http/**/*.ts'],
+    rules: {
+      'unicorn/no-await-expression-member': 'off',
+    },
+  },
+
   // The ESLint flat config file itself is not part of the TS project
   {
     files: ['eslint.config.js'],
