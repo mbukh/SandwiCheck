@@ -1,10 +1,17 @@
+import { Hono } from 'hono';
 import { ROLE } from '@sandwicheck/shared';
-import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import User from '../../models/UserModel.ts';
+import type { Actor, AppEnv } from '../../types/app.ts';
 import { isIssuedBeforePasswordChange, protect } from '../authMiddleware.ts';
+import errorHandler from '../errorHandler.ts';
+
+vi.mock(import('../../utils/logger.ts'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  default: { error: vi.fn() } as never,
+}));
 
 const TEST_SECRET = 'protect-test-secret';
 
@@ -18,13 +25,20 @@ const mockUserLookup = (user: Record<string, unknown>): void => {
   } as never);
 };
 
-const invokeProtect = async (token: string): Promise<ReturnType<typeof vi.fn>> => {
-  const req = { headers: { authorization: `Bearer ${token}` }, cookies: {} } as unknown as Request;
-  const res = {} as Response;
-  const next = vi.fn();
-  await protect(req, res, next);
-  return next;
+/** Sends a request through protect. `actor` stays empty when it was refused. */
+const send = async (headers: Record<string, string>): Promise<{ status: number; actor?: Actor; setCookie: string }> => {
+  let actor: Actor | undefined;
+  const app = new Hono<AppEnv>();
+  app.onError(errorHandler);
+  app.get('*', protect, (c) => {
+    actor = c.get('actor');
+    return c.body(null);
+  });
+  const res = await app.request('/', { headers });
+  return { status: res.status, actor, setCookie: res.headers.get('set-cookie') ?? '' };
 };
+
+const invokeProtect = (token: string): ReturnType<typeof send> => send({ Authorization: `Bearer ${token}` });
 
 describe('isIssuedBeforePasswordChange', () => {
   it('passes when the user never changed their password', () => {
@@ -67,10 +81,9 @@ describe('protect middleware password-change revocation', () => {
     mockUserLookup({ roles: ['user'], passwordChangedAt: new Date() });
 
     const staleToken = signToken(userId, nowSeconds() - 3600);
-    const next = await invokeProtect(staleToken);
+    const { status } = await invokeProtect(staleToken);
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0]?.[0]?.status).toBe(401);
+    expect(status).toBe(401);
   });
 
   it('accepts a token issued after the last password change', async () => {
@@ -78,10 +91,9 @@ describe('protect middleware password-change revocation', () => {
     mockUserLookup({ roles: ['user'], passwordChangedAt: new Date(Date.now() - 3_600_000) });
 
     const freshToken = signToken(userId, nowSeconds());
-    const next = await invokeProtect(freshToken);
+    const { status } = await invokeProtect(freshToken);
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0]?.[0]).toBeUndefined();
+    expect(status).toBe(200);
   });
 
   it('accepts tokens for users who never changed their password', async () => {
@@ -89,10 +101,9 @@ describe('protect middleware password-change revocation', () => {
     mockUserLookup({ roles: ['user'] });
 
     const token = signToken(userId, nowSeconds());
-    const next = await invokeProtect(token);
+    const { status } = await invokeProtect(token);
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0]?.[0]).toBeUndefined();
+    expect(status).toBe(200);
   });
 });
 
@@ -122,23 +133,12 @@ describe('protect middleware child session parent link', () => {
 
   const tokenFor = (user: MockUser): string => signToken(user._id.toString(), nowSeconds());
 
-  const invokeWith = async (reqInit: {
-    cookies?: Record<string, string>;
-    authorization?: string;
-  }): Promise<{
-    req: Request;
-    res: Response & { clearCookie: ReturnType<typeof vi.fn> };
-    next: ReturnType<typeof vi.fn>;
-  }> => {
-    const req = {
-      headers: reqInit.authorization ? { authorization: reqInit.authorization } : {},
-      cookies: reqInit.cookies ?? {},
-    } as unknown as Request;
-    const res = { clearCookie: vi.fn() } as unknown as Response & { clearCookie: ReturnType<typeof vi.fn> };
-    const next = vi.fn();
-    await protect(req, res, next);
-    return { req, res, next };
-  };
+  const sendCookies = (cookies: Record<string, string>): ReturnType<typeof send> =>
+    send({
+      Cookie: Object.entries(cookies)
+        .map(([name, value]) => `${name}=${value}`)
+        .join('; '),
+    });
 
   /** A parent and child linked on both sides, as createUserParentsConnections leaves them. */
   const linkedPair = (): { parent: MockUser; child: MockUser } => {
@@ -160,13 +160,12 @@ describe('protect middleware child session parent link', () => {
     const { parent, child } = linkedPair();
     mockUsers(parent, child);
 
-    const { req, res, next } = await invokeWith({ cookies: { token: tokenFor(parent), childToken: tokenFor(child) } });
+    const { status, actor, setCookie } = await sendCookies({ token: tokenFor(parent), childToken: tokenFor(child) });
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0]?.[0]).toBeUndefined();
-    expect(req.user?._id).toBe(child._id);
-    expect(req.parentUser?._id).toBe(parent._id);
-    expect(res.clearCookie).not.toHaveBeenCalled();
+    expect(status).toBe(200);
+    expect(actor?.user._id).toBe(child._id);
+    expect(actor?.parentUser?._id).toBe(parent._id);
+    expect(setCookie).toBe('');
   });
 
   it('rejects the child session once its only parent unlinked it (child role already removed)', async () => {
@@ -177,11 +176,10 @@ describe('protect middleware child session parent link', () => {
     child.roles = [ROLE.user];
     mockUsers(parent, child);
 
-    const { res, next } = await invokeWith({ cookies: { token: tokenFor(parent), childToken: tokenFor(child) } });
+    const { status, setCookie } = await sendCookies({ token: tokenFor(parent), childToken: tokenFor(child) });
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0]?.[0]?.status).toBe(401);
-    expect(res.clearCookie).toHaveBeenCalledWith('childToken', expect.anything());
+    expect(status).toBe(401);
+    expect(setCookie).toMatch(/^childToken=;.*Max-Age=0/);
   });
 
   it('rejects an unlinked parent while the child keeps another parent', async () => {
@@ -191,10 +189,9 @@ describe('protect middleware child session parent link', () => {
     child.parents = [otherParent._id];
     mockUsers(parent, otherParent, child);
 
-    const { next } = await invokeWith({ cookies: { token: tokenFor(parent), childToken: tokenFor(child) } });
+    const { status } = await sendCookies({ token: tokenFor(parent), childToken: tokenFor(child) });
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0]?.[0]?.status).toBe(401);
+    expect(status).toBe(401);
   });
 
   it("rejects a different parent's valid token combined with the child's token", async () => {
@@ -202,12 +199,9 @@ describe('protect middleware child session parent link', () => {
     const strangerParent = makeUser({ roles: [ROLE.user, ROLE.parent], children: [new mongoose.Types.ObjectId()] });
     mockUsers(parent, strangerParent, child);
 
-    const { next } = await invokeWith({
-      cookies: { token: tokenFor(strangerParent), childToken: tokenFor(child) },
-    });
+    const { status } = await sendCookies({ token: tokenFor(strangerParent), childToken: tokenFor(child) });
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0]?.[0]?.status).toBe(401);
+    expect(status).toBe(401);
   });
 
   it('rejects an unlinked parent on the Bearer "<parent> <child>" form too', async () => {
@@ -215,10 +209,9 @@ describe('protect middleware child session parent link', () => {
     child.parents = [];
     mockUsers(parent, child);
 
-    const { next } = await invokeWith({ authorization: `Bearer ${tokenFor(parent)} ${tokenFor(child)}` });
+    const { status } = await invokeProtect(`${tokenFor(parent)} ${tokenFor(child)}`);
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0]?.[0]?.status).toBe(401);
+    expect(status).toBe(401);
   });
 
   it('leaves a regular single-token login unaffected', async () => {
@@ -226,22 +219,20 @@ describe('protect middleware child session parent link', () => {
     const { parent, child } = linkedPair();
     mockUsers(parent, child);
 
-    const { req, res, next } = await invokeWith({ cookies: { token: tokenFor(child) } });
+    const { status, actor, setCookie } = await sendCookies({ token: tokenFor(child) });
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0]?.[0]).toBeUndefined();
-    expect(req.user?._id).toBe(child._id);
-    expect(req.parentUser).toBeUndefined();
-    expect(res.clearCookie).not.toHaveBeenCalled();
+    expect(status).toBe(200);
+    expect(actor?.user._id).toBe(child._id);
+    expect(actor?.parentUser).toBeUndefined();
+    expect(setCookie).toBe('');
   });
 
   it('rejects a childToken sent without a parent token', async () => {
     const { parent, child } = linkedPair();
     mockUsers(parent, child);
 
-    const { next } = await invokeWith({ cookies: { childToken: tokenFor(child) } });
+    const { status } = await sendCookies({ childToken: tokenFor(child) });
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0]?.[0]?.status).toBe(401);
+    expect(status).toBe(401);
   });
 });

@@ -139,8 +139,8 @@ export default defineConfig([
             // TanStack
             ['^@tanstack/'],
 
-            // Express
-            ['^express$', '^express-'],
+            // Hono
+            ['^hono$', '^hono/', '^@hono/'],
 
             /*
              * Other external packages

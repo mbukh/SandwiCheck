@@ -1,6 +1,4 @@
-import { sanitize, xss } from 'express-xss-sanitizer';
 import bcrypt from 'bcryptjs';
-import type { Request, Response } from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserDocument } from '#models/UserModel.ts';
 
@@ -17,11 +15,11 @@ vi.mock('#models/UserModel.ts', () => ({
 }));
 
 const { default: User } = await import('#models/UserModel.ts');
-const { PASSWORD_FIELDS, verifyPassword } = await import('../passwords.ts');
+const { verifyPassword } = await import('../passwords.ts');
 
 const user = stored as unknown as UserDocument;
-const saveInOldForm = async (typed: string): Promise<void> => {
-  stored.password = await bcrypt.hash(String(sanitize(typed)), 4);
+const saveHashOf = async (text: string): Promise<void> => {
+  stored.password = await bcrypt.hash(text, 4);
 };
 
 beforeEach(() => {
@@ -44,20 +42,22 @@ describe('verifyPassword', () => {
     expect(stored.password).toBe(before);
   });
 
-  it.each(['salt&pepper1', 'a > b < c', 'hello<world99', 'caf&eacute;1'])(
-    'accepts %s saved in its old form, then keeps a hash of the full text',
-    async (typed) => {
-      await saveInOldForm(typed);
+  // The second text is what the HTML cleaning of the old server made of the first.
+  it.each([
+    ['salt&pepper1', 'salt&amp;pepper1'],
+    ['a > b < c', 'a &gt; b &lt; c'],
+    ['hello<world99', 'hello'],
+  ])('accepts %s saved in its old form, then keeps a hash of the full text', async (typed, oldForm) => {
+    await saveHashOf(oldForm);
 
-      expect(await verifyPassword(user, typed)).toBe(true);
-      expect(await bcrypt.compare(typed, stored.password)).toBe(true);
-      expect(await verifyPassword(user, typed)).toBe(true);
-      expect(User.updateOne).toHaveBeenCalledTimes(1);
-    },
-  );
+    expect(await verifyPassword(user, typed)).toBe(true);
+    expect(await bcrypt.compare(typed, stored.password)).toBe(true);
+    expect(await verifyPassword(user, typed)).toBe(true);
+    expect(User.updateOne).toHaveBeenCalledTimes(1);
+  });
 
   it('stops accepting a cut password once its owner has logged in', async () => {
-    await saveInOldForm('hello<world99');
+    await saveHashOf('hello');
     await verifyPassword(user, 'hello<world99');
 
     expect(await verifyPassword(user, 'hello')).toBe(false);
@@ -89,15 +89,4 @@ describe('verifyPassword', () => {
       expect(costs[0]?.every((prefix) => prefix === '$2b$04$')).toBe(true);
     },
   );
-});
-
-describe('PASSWORD_FIELDS', () => {
-  it('lets xss() clean everything but the passwords', () => {
-    const body = { name: 'Tom<script>x</script>', password: 'a&b<c', oldPassword: 'a&b<c', newPassword: 'a&b<c' };
-    const req = { body, query: {} } as unknown as Request;
-
-    xss({ allowedKeys: PASSWORD_FIELDS })(req, {} as Response, vi.fn());
-
-    expect(req.body).toEqual({ name: 'Tom', password: 'a&b<c', oldPassword: 'a&b<c', newPassword: 'a&b<c' });
-  });
 });

@@ -1,5 +1,4 @@
 import { ERROR_CODE } from '@sandwicheck/shared';
-import type { Request, Response } from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#models/UserModel.ts', () => ({
@@ -25,37 +24,16 @@ const { default: User } = await import('#models/UserModel.ts');
 const { default: sendEmail } = await import('#utils/mailer.ts');
 const { default: delay } = await import('#utils/delay.ts');
 
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
-
 /*
- * The single masked body every "200" branch must return byte-for-byte. Pinning it here is the
+ * The single masked body every successful branch must return byte-for-byte. Pinning it here is the
  * point of the security test: not-found, already-confirmed, and freshly-sent must be identical so
  * the endpoint can't be used to tell whether an email is registered (or already confirmed).
  */
 const MASKED_BODY = {
-  success: true,
   message: 'If an account with this email still needs confirmation, a new confirmation email has been sent.',
 };
 
-const makeRes = (): { res: Response; status: ReturnType<typeof vi.fn>; json: ReturnType<typeof vi.fn> } => {
-  const status = vi.fn();
-  const json = vi.fn();
-  const res = { status, json } as unknown as Response;
-  status.mockReturnValue(res);
-  json.mockReturnValue(res);
-  return { res, status, json };
-};
-
-const run = async (
-  body: Record<string, unknown>,
-): Promise<{ status: ReturnType<typeof vi.fn>; json: ReturnType<typeof vi.fn>; next: ReturnType<typeof vi.fn> }> => {
-  const { res, status, json } = makeRes();
-  const req = { body, requestId: 'r1', ip: '127.0.0.1' } as unknown as Request;
-  const next = vi.fn();
-  resendConfirmation(req, res, next);
-  await flush();
-  return { status, json, next };
-};
+const run = (email: string): Promise<unknown> => resendConfirmation({ email }, { requestId: 'r1', ip: '127.0.0.1' });
 
 describe('resendConfirmation enumeration masking', () => {
   beforeEach(() => {
@@ -69,10 +47,7 @@ describe('resendConfirmation enumeration masking', () => {
   it('returns the masked body (and never emails) for an unregistered address', async () => {
     vi.mocked(User.findOne).mockResolvedValue(null);
 
-    const { status, json } = await run({ email: 'nobody@example.com' });
-
-    expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith(MASKED_BODY);
+    expect(await run('nobody@example.com')).toEqual(MASKED_BODY);
     expect(delay).toHaveBeenCalledTimes(1); // timing-masked like a real send
     expect(sendEmail).not.toHaveBeenCalled();
   });
@@ -84,10 +59,7 @@ describe('resendConfirmation enumeration masking', () => {
       emailConfirmed: true,
     } as never);
 
-    const { status, json } = await run({ email: 'confirmed@example.com' });
-
-    expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith(MASKED_BODY);
+    expect(await run('confirmed@example.com')).toEqual(MASKED_BODY);
     // Identical body + jittered delay → indistinguishable from the not-found branch.
     expect(delay).toHaveBeenCalledTimes(1);
     expect(sendEmail).not.toHaveBeenCalled();
@@ -107,13 +79,11 @@ describe('resendConfirmation enumeration masking', () => {
     } as never);
     vi.mocked(User.findOneAndUpdate).mockResolvedValue({ emailConfirmationResendCount: 1 });
 
-    const { status, json } = await run({ email: 'pending@example.com' });
+    // Same body the not-found / confirmed branches returned — no "email sent" tell.
+    expect(await run('pending@example.com')).toEqual(MASKED_BODY);
 
     expect(sendEmail).toHaveBeenCalledTimes(1);
     expect(User.findOneAndUpdate).toHaveBeenCalledTimes(1);
-    expect(status).toHaveBeenCalledWith(200);
-    // Same body the not-found / confirmed branches returned — no "email sent" tell.
-    expect(json).toHaveBeenCalledWith(MASKED_BODY);
   });
 });
 
@@ -135,12 +105,12 @@ describe('resendConfirmation rate-limit signals (unconfirmed accounts only)', ()
       emailConfirmationResendCooldown: new Date(), // just sent → inside the cooldown window
     } as never);
 
-    const { next, status } = await run({ email: 'pending@example.com' });
-
-    expect(status).not.toHaveBeenCalled();
-    const error = next.mock.calls[0]?.[0] as { status?: number; cooldownRemainingMs?: number } | undefined;
-    expect(error?.status).toBe(429);
-    expect(error?.cooldownRemainingMs).toBeGreaterThan(0);
+    const refusal = run('pending@example.com');
+    await expect(refusal).rejects.toMatchObject({ status: 429, cooldownRemainingMs: expect.any(Number) });
+    await expect(refusal).rejects.toHaveProperty(
+      'cooldownRemainingMs',
+      expect.toSatisfy((ms: number) => ms > 0),
+    );
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
@@ -157,12 +127,7 @@ describe('resendConfirmation rate-limit signals (unconfirmed accounts only)', ()
     };
     vi.mocked(User.findOne).mockResolvedValue(user as never);
 
-    const { next, status } = await run({ email: 'pending@example.com' });
-
-    expect(status).not.toHaveBeenCalled();
-    const error = next.mock.calls[0]?.[0] as { status?: number; code?: string } | undefined;
-    expect(error?.status).toBe(403);
-    expect(error?.code).toBe(ERROR_CODE.maxResends);
+    await expect(run('pending@example.com')).rejects.toMatchObject({ status: 403, code: ERROR_CODE.maxResends });
     // The still-valid token is cleared so it can't be used past the cap.
     expect(user.emailConfirmationToken).toBeUndefined();
     expect(save).toHaveBeenCalledTimes(1);

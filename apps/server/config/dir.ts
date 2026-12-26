@@ -4,8 +4,6 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const CLIENT_DIR = path.join(__dirname, '..', '..', 'client', 'build');
-
 export const UPLOADS_DIR = process.env.UPLOADS_DIR || path.join(__dirname, '..', 'uploads');
 
 export const PROFILE_PICTURES_DIR = path.join(UPLOADS_DIR, 'profile-pictures');

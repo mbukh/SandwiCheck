@@ -526,35 +526,8 @@ const safeLogger = {
   },
 };
 
-/*
- * Morgan stream for HTTP request logging at debug level
- * SECURITY: Sanitize any remaining sensitive data in morgan output
- */
-export const morganStream = {
-  write: (message: string) => {
-    try {
-      // Remove trailing newline from morgan output
-      let trimmedMessage = message.trim();
-
-      /*
-       * Additional sanitization: mask any remaining tokens/secrets in the log line
-       * This is a safety net in case morgan format missed something
-       */
-      if (trimmedMessage) {
-        // Mask JWT-like tokens (long base64-like strings)
-        trimmedMessage = maskPII(trimmedMessage) as string;
-
-        safeLogger.debug(trimmedMessage);
-      }
-    } catch (error) {
-      /*
-       * Silently fail to prevent morgan stream errors from crashing the app
-       * This is a fallback - morgan stream errors should be rare
-       */
-      console.error('[Morgan Stream Error]', error instanceof Error ? error.message : error);
-    }
-  },
-};
+/** The links in our emails carry a secret in the path: never log such a path as it is. */
+export const maskPath = (path: string): string => path.replaceAll(/(confirm-email|reset-password)\/[^/]+/gi, '$1/***');
 
 // Export logger level getter for conditional checks (must be after logger creation)
 export const getLoggerLevel = (): string => logger.level;

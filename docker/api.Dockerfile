@@ -34,7 +34,7 @@ USER nodejs
 ENV NODE_ENV=production
 
 # Run from the server workspace so node_modules resolution matches the workspace and
-# the module-relative CLIENT_DIR/UPLOADS_DIR paths resolve exactly as they did under
+# the module-relative UPLOADS_DIR path resolves exactly as they did under
 # `pnpm --filter @sandwicheck/server run start` (whose cwd was apps/server).
 WORKDIR /app/apps/server
 

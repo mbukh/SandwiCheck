@@ -13,7 +13,7 @@ describe('fetch-api query parameter serialization', () => {
     vi.unstubAllGlobals();
   });
 
-  it('joins array params into a single comma-separated key (hpp collapses repeated keys)', async () => {
+  it('joins array params into a single comma-separated key (the server keeps the last of repeated keys)', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse);
     vi.stubGlobal('fetch', fetchMock);
 
@@ -21,9 +21,9 @@ describe('fetch-api query parameter serialization', () => {
     await api.get('/sandwiches', { params: { dietaryPreferences: ['kosher', 'vegan'], page: 1 } });
 
     const url = String(fetchMock.mock.calls[0]?.[0]);
-    // "," is URL-encoded as %2C; Express decodes it back before normalizeListParam
+    // "," is URL-encoded as %2C; the server decodes it back before normalizeListParam
     expect(url).toContain('dietaryPreferences=kosher%2Cvegan');
-    // The repeated-key form would be truncated to its last value by hpp()
+    // The repeated-key form would be truncated to its last value by the server
     expect(url.match(/dietaryPreferences=/g)).toHaveLength(1);
     expect(url).toContain('page=1');
   });

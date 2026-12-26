@@ -1,4 +1,3 @@
-import type { ParamsDictionary } from 'express-serve-static-core';
 import {
   type ChangePasswordDto,
   type ConfirmEmailData,
@@ -26,14 +25,19 @@ import {
 } from '#constants/mailing.ts';
 import { EMAIL_PATTERN } from '#constants/usersConstants.ts';
 import User, { type UserDocument } from '#models/UserModel.ts';
-import asyncHandler from '#utils/asyncHandler.ts';
-import { removeCookie, setTokenCookie } from '#utils/cookies.ts';
+import type { NewSession, RequestMeta } from '#types/app.ts';
 import delay from '#utils/delay.ts';
 import * as hashAndTokens from '#utils/hashAndTokens.ts';
 import logger from '#utils/logger.ts';
 import sendEmail from '#utils/mailer.ts';
 import { createUserParentsConnections, removeUserConnections } from '#utils/manageUserConnections.ts';
 import { verifyPassword } from '#utils/passwords.ts';
+
+interface MessageReply {
+  message: string;
+}
+type PendingReply = MessageReply & { data: SignupPendingData };
+type ConfirmReply = MessageReply & { data: ConfirmEmailData };
 
 /*
  * Email-confirmation resend budget. Shared by the signup re-attempt path, resendConfirmation,
@@ -99,34 +103,34 @@ const linkParentByInviteToken = async (user: UserDocument, rawToken: string): Pr
  * @route   POST /api/auth/signup
  * @access  Public
  */
-export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (req, res, next) => {
+export const signup = async (input: SignupDto, meta: RequestMeta): Promise<PendingReply> => {
   // Sanitize and trim inputs
-  const name = req.body.name?.trim();
-  const email = req.body.email?.trim().toLowerCase();
-  const password = req.body.password;
-  const role = req.body.role?.trim();
+  const name = input.name?.trim();
+  const email = input.email?.trim().toLowerCase();
+  const password = input.password;
+  const role = input.role?.trim();
 
   if (!name || !email || !password || !role) {
-    return next(createHttpError.BadRequest('All fields are required'));
+    throw createHttpError.BadRequest('All fields are required');
   }
 
   if (role !== ROLE.child && role !== ROLE.parent) {
-    return next(createHttpError.BadRequest('Choose a valid user role: either child or parent'));
+    throw createHttpError.BadRequest('Choose a valid user role: either child or parent');
   }
 
   if (password.length < 5 || password.length > 30) {
-    return next(createHttpError.BadRequest('A password must contain between 5 and 30 characters'));
+    throw createHttpError.BadRequest('A password must contain between 5 and 30 characters');
   }
 
   // Mirror the schema checks here so an invalid field fails the same way whether or not the email is registered.
   if (name.length < 3) {
-    return next(createHttpError.BadRequest('Name must be at least 3 characters long'));
+    throw createHttpError.BadRequest('Name must be at least 3 characters long');
   }
   if (name.length > MAX_USER_NAME_LENGTH) {
-    return next(createHttpError.BadRequest(`Name must be at most ${MAX_USER_NAME_LENGTH} characters long`));
+    throw createHttpError.BadRequest(`Name must be at most ${MAX_USER_NAME_LENGTH} characters long`);
   }
   if (!EMAIL_PATTERN.test(email)) {
-    return next(createHttpError.BadRequest('Email is invalid'));
+    throw createHttpError.BadRequest('Email is invalid');
   }
 
   const waitForResponseFloor = startResponseFloor();
@@ -141,12 +145,11 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
      */
     if (userExists.emailConfirmed) {
       await waitForResponseFloor();
-      logger.info('Signup attempt for an already-confirmed email (masked)', { requestId: req.requestId });
-      return res.status(200).json({
-        success: true,
+      logger.info('Signup attempt for an already-confirmed email (masked)', { requestId: meta.requestId });
+      return {
         message: SIGNUP_PENDING_MESSAGE,
         data: signupPendingData(),
-      });
+      };
     }
 
     /*
@@ -181,31 +184,30 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
         await userExists.save();
 
         logger.info('Confirmation email resent for an unconfirmed account on re-signup', {
-          requestId: req.requestId,
+          requestId: meta.requestId,
           userId: userExists._id.toString(),
           resendCount: resendCount + 1,
         });
       } catch (emailError) {
         // Log only; the masked response must be identical whether or not the email went out.
         logger.error('Failed to send confirmation email during re-signup', {
-          requestId: req.requestId,
+          requestId: meta.requestId,
           userId: userExists._id.toString(),
           error: emailError,
         });
       }
     } else {
       logger.info('Re-signup for an unconfirmed account was rate-limited (no email sent)', {
-        requestId: req.requestId,
+        requestId: meta.requestId,
         userId: userExists._id.toString(),
       });
     }
 
     await waitForResponseFloor();
-    return res.status(200).json({
-      success: true,
+    return {
       message: SIGNUP_PENDING_MESSAGE,
       data: signupPendingData(),
-    });
+    };
   }
 
   const passwordHash = await bcrypt.hash(password, Number.parseInt(process.env.BCRYPT_SALT_ROUNDS || '10', 10));
@@ -220,31 +222,10 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
   });
 
   if (!user) {
-    return next(createHttpError.BadRequest('Invalid user data'));
+    throw createHttpError.BadRequest('Invalid user data');
   }
 
-  // Skip email confirmation for tethered children (no email)
-  const isTetheredChild = user.isTetheredChild || !user.email;
-
-  if (isTetheredChild) {
-    // Tethered children don't need email confirmation - log them in immediately
-    user.emailConfirmed = true;
-    await user.save();
-
-    const token = {
-      name: 'token',
-      value: hashAndTokens.generatePasswordToken({ id: user._id }),
-    };
-
-    setTokenCookie(token, res);
-
-    return res.status(200).json({
-      success: true,
-      data: user,
-    });
-  }
-
-  // Generate email confirmation token for regular users
+  // Generate email confirmation token
   const confirmationToken = hashAndTokens.generateResetPasswordToken();
   user.emailConfirmationToken = hashAndTokens.hashToken(confirmationToken);
   user.emailConfirmationExpire = new Date(
@@ -265,15 +246,14 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
 
     // DO NOT log user in - they need to confirm email first
     await waitForResponseFloor();
-    res.status(200).json({
-      success: true,
+    return {
       message: SIGNUP_PENDING_MESSAGE,
       data: signupPendingData(),
-    });
+    };
   } catch (emailError) {
     // Log email sending error (PII will be automatically masked)
     logger.error('Failed to send confirmation email during signup', {
-      requestId: req.requestId,
+      requestId: meta.requestId,
       userId: user._id.toString(),
       error: emailError,
     });
@@ -285,34 +265,33 @@ export const signup = asyncHandler<ParamsDictionary, unknown, SignupDto>(async (
      * the resend-confirmation flow, offered in-band on the signup-pending screen.
      */
     await waitForResponseFloor();
-    res.status(200).json({
-      success: true,
+    return {
       message: SIGNUP_PENDING_MESSAGE,
       data: signupPendingData(),
-    });
+    };
   }
-});
+};
 
 /*
  * @desc    Login
  * @route   POST /api/auth/login
  * @access  Public
  */
-export const login = asyncHandler<ParamsDictionary, unknown, LoginDto>(async (req, res, next) => {
+export const login = async (input: LoginDto, meta: RequestMeta): Promise<NewSession> => {
   // Sanitize and trim inputs
-  const email = req.body.email?.trim().toLowerCase();
-  const password = req.body.password;
-  const inviteToken = req.body.inviteToken?.trim();
+  const email = input.email?.trim().toLowerCase();
+  const password = input.password;
+  const inviteToken = input.inviteToken?.trim();
 
   if (!email || !password) {
-    return next(new createHttpError.BadRequest('Please provide an email and password'));
+    throw new createHttpError.BadRequest('Please provide an email and password');
   }
 
   // Only fetch user data needed for authentication - don't populate unnecessary relations
   const user = await User.findOne({ email }).select('+password');
 
   if (!(await verifyPassword(user, password)) || !user) {
-    return next(createHttpError.Unauthorized('Invalid email or password'));
+    throw createHttpError.Unauthorized('Invalid email or password');
   }
 
   // Check email confirmation (skip for tethered children)
@@ -321,7 +300,7 @@ export const login = asyncHandler<ParamsDictionary, unknown, LoginDto>(async (re
     // Stamp a structured code so the client can show the resend-confirmation UI without parsing prose.
     const error = createHttpError.Unauthorized('Please confirm your email before logging in');
     error.code = ERROR_CODE.emailNotConfirmed;
-    return next(error);
+    throw error;
   }
 
   /*
@@ -331,22 +310,15 @@ export const login = asyncHandler<ParamsDictionary, unknown, LoginDto>(async (re
    * attacker's account. The client also withholds the token unless consent is given; this is the
    * server-side backstop.
    */
-  if (inviteToken && req.body.acceptInvite === true) {
+  if (inviteToken && input.acceptInvite === true) {
     const linked = await linkParentByInviteToken(user, inviteToken);
     if (!linked) {
       logger.warn('Login used an invalid or expired invite token', {
-        requestId: req.requestId,
+        requestId: meta.requestId,
         userId: user._id.toString(),
       });
     }
   }
-
-  const token = {
-    name: 'token',
-    value: hashAndTokens.generatePasswordToken({ id: user._id }),
-  };
-
-  setTokenCookie(token, res);
 
   /*
    * Return user data without sensitive fields (password already excluded by model transform)
@@ -354,61 +326,57 @@ export const login = asyncHandler<ParamsDictionary, unknown, LoginDto>(async (re
    */
   const userData = await User.findById(user._id).select(EXCLUDED_FIELDS);
 
-  res.status(200).json({
-    success: true,
-    data: userData,
-  });
-});
+  return { token: hashAndTokens.generatePasswordToken({ id: user._id }), user: userData };
+};
 
 /*
  * @desc    Change password
  * @route   PUT /api/auth/change-password
  * @access  Private
  */
-export const changePassword = asyncHandler<ParamsDictionary, unknown, ChangePasswordDto>(async (req, res, next) => {
-  const { oldPassword, newPassword } = req.body;
+export const changePassword = async (current: UserDocument, input: ChangePasswordDto): Promise<MessageReply> => {
+  const { oldPassword, newPassword } = input;
 
-  const user = await User.findById(req.user!.id).select('+password');
+  const user = await User.findById(current._id).select('+password');
 
   if (!user) {
-    return next(createHttpError.NotFound('User not found'));
+    throw createHttpError.NotFound('User not found');
   }
 
   if (!oldPassword || !newPassword) {
-    return next(createHttpError.BadRequest('Both old and new passwords are required to change password'));
+    throw createHttpError.BadRequest('Both old and new passwords are required to change password');
   }
 
   if (newPassword.length < 5 || newPassword.length > 30) {
-    return next(createHttpError.BadRequest('A password must contain between 5 and 30 characters'));
+    throw createHttpError.BadRequest('A password must contain between 5 and 30 characters');
   }
 
   const isPasswordMatch = await verifyPassword(user, oldPassword);
 
   if (!isPasswordMatch) {
-    return next(createHttpError.Unauthorized('Old password is incorrect'));
+    throw createHttpError.Unauthorized('Old password is incorrect');
   }
 
   user.password = await bcrypt.hash(newPassword, Number.parseInt(process.env.BCRYPT_SALT_ROUNDS || '10', 10));
 
   await user.save();
 
-  res.status(200).json({
-    success: true,
+  return {
     message: 'Password updated successfully, you may log in now',
-  });
-});
+  };
+};
 
 /*
  * @desc    Request forgot password
  * @route   POST /api/auth/forgot-password
  * @access  Public
  */
-export const forgotPassword = asyncHandler<ParamsDictionary, unknown, ForgotPasswordDto>(async (req, res, next) => {
+export const forgotPassword = async (input: ForgotPasswordDto, meta: RequestMeta): Promise<MessageReply> => {
   // Sanitize and trim email input
-  const email = req.body.email?.trim().toLowerCase();
+  const email = input.email?.trim().toLowerCase();
 
   if (!email) {
-    return next(createHttpError.BadRequest('Email is required'));
+    throw createHttpError.BadRequest('Email is required');
   }
 
   const waitForResponseFloor = startResponseFloor();
@@ -417,16 +385,9 @@ export const forgotPassword = asyncHandler<ParamsDictionary, unknown, ForgotPass
     // SECURITY REASON NOT TO REPORT ABOUT NON EXISTING USER AND FAKE SENDING EMAIL
     await waitForResponseFloor();
 
-    res.status(200).json({
-      success: true,
+    return {
       message: 'Reset password email sent',
-    });
-
-    /*
-     * Response already sent — do NOT call next(), which would fall into the /api 404 catch-all
-     * and have the error handler attempt a second response on this request.
-     */
-    return;
+    };
   }
 
   const resetToken = hashAndTokens.generateResetPasswordToken();
@@ -450,41 +411,36 @@ export const forgotPassword = asyncHandler<ParamsDictionary, unknown, ForgotPass
   } catch (emailError) {
     // Log only: a distinct error here would reveal that the email is registered.
     logger.error('Failed to send password reset email', {
-      requestId: req.requestId,
+      requestId: meta.requestId,
       userId: user._id.toString(),
       error: emailError,
     });
   }
 
   await waitForResponseFloor();
-  res.status(200).json({
-    success: true,
+  return {
     message: 'Reset password email sent',
-  });
-});
+  };
+};
 
 /*
  * @desc    Request reset password
  * @route   PUT /api/auth/reset-password/:resetToken
  * @access  Public
  */
-export const resetPassword = asyncHandler<ParamsDictionary, unknown, ResetPasswordDto>(async (req, res, next) => {
-  const { newPassword } = req.body;
+export const resetPassword = async (resetToken: string, input: ResetPasswordDto): Promise<MessageReply> => {
+  const { newPassword } = input;
 
   if (!newPassword) {
-    return next(createHttpError.BadRequest('A new password is required'));
+    throw createHttpError.BadRequest('A new password is required');
   }
 
-  /*
-   * Enforce the same length policy as signup and change-password. The typeof guard
-   * matters because the body is untrusted JSON: a non-string value (e.g. a number)
-   * has an undefined `.length`, so the bounds check below would silently pass.
-   */
-  if (typeof newPassword !== 'string' || newPassword.length < 5 || newPassword.length > 30) {
-    return next(createHttpError.BadRequest('A password must contain between 5 and 30 characters'));
+  // Enforce the same length policy as signup and change-password.
+  if (newPassword.length < 5 || newPassword.length > 30) {
+    throw createHttpError.BadRequest('A password must contain between 5 and 30 characters');
   }
 
-  const resetPasswordToken = hashAndTokens.hashToken(String(req.params.resetToken));
+  const resetPasswordToken = hashAndTokens.hashToken(resetToken);
 
   const user = await User.findOne({
     resetPasswordToken,
@@ -492,7 +448,7 @@ export const resetPassword = asyncHandler<ParamsDictionary, unknown, ResetPasswo
   });
 
   if (!user) {
-    return next(createHttpError.Unauthorized('Invalid token'));
+    throw createHttpError.Unauthorized('Invalid token');
   }
 
   // Hash the new password before saving
@@ -528,35 +484,18 @@ export const resetPassword = asyncHandler<ParamsDictionary, unknown, ResetPasswo
 
   await user.save();
 
-  res.status(200).json({
-    success: true,
+  return {
     message: 'Password updated successfully. You may log in now',
-  });
-});
-
-/*
- * @desc    Logout
- * @route   POST /api/auth/logout
- * @access  Private
- */
-
-export const logout = asyncHandler(async (req, res, _next) => {
-  removeCookie('token', res);
-  removeCookie('childToken', res);
-
-  res.status(200).json({
-    success: true,
-    message: 'User logged out',
-  });
-});
+  };
+};
 
 /*
  * @desc    Confirm email
  * @route   POST /api/auth/confirm-email/:token
  * @access  Public
  */
-export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmailDto>(async (req, res, next) => {
-  const confirmationToken = hashAndTokens.hashToken(String(req.params.token));
+export const confirmEmail = async (token: string, input: ConfirmEmailDto, meta: RequestMeta): Promise<ConfirmReply> => {
+  const confirmationToken = hashAndTokens.hashToken(token);
   const MAX_RESEND_COUNT = MAX_EMAIL_CONFIRMATION_RESENDS;
 
   // First, try to find user with valid (non-expired) token
@@ -574,11 +513,10 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
 
     // If found with expired token and already confirmed, return success (idempotent)
     if (user && user.emailConfirmed) {
-      return res.status(200).json({
-        success: true,
+      return {
         message: 'Email already confirmed. You can log in now.',
-        data: { email: user.email ?? '' } satisfies ConfirmEmailData,
-      });
+        data: { email: user.email ?? '' },
+      };
     }
 
     // If found with expired token but not confirmed, return expired error
@@ -589,7 +527,7 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
         'This confirmation link has expired and is no longer valid. Confirmation links are valid for a limited time. Please request a new confirmation email from the login page.',
       );
       error.code = ERROR_CODE.tokenExpired;
-      return next(error);
+      throw error;
     }
 
     /*
@@ -599,16 +537,15 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
     await delay(2000 + Math.random() * 2000);
     const error = createHttpError.Unauthorized('Invalid confirmation token. Please check your confirmation link.');
     error.code = ERROR_CODE.tokenInvalid;
-    return next(error);
+    throw error;
   }
 
   // User found with valid token - check if already confirmed (idempotent)
   if (user.emailConfirmed) {
-    return res.status(200).json({
-      success: true,
+    return {
       message: 'Email already confirmed. You can log in now.',
-      data: { email: user.email ?? '' } satisfies ConfirmEmailData,
-    });
+      data: { email: user.email ?? '' },
+    };
   }
 
   // Check if max resend count reached - prevent confirmation even with valid token
@@ -616,9 +553,9 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
   if (resendCount >= MAX_RESEND_COUNT) {
     // Log security event (PII will be automatically masked)
     logger.warn('Email confirmation attempted after max resends', {
-      requestId: req.requestId,
+      requestId: meta.requestId,
       userId: user._id.toString(),
-      ip: req.ip || 'unknown',
+      ip: meta.ip,
     });
 
     // Invalidate token
@@ -630,7 +567,7 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
       'Maximum number of confirmation email resends reached. Please contact support for assistance.',
     );
     error.code = ERROR_CODE.maxResends;
-    return next(error);
+    throw error;
   }
 
   /*
@@ -639,12 +576,12 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
    * password; otherwise the owner recovers via forgot-password, which replaces it.
    */
   if (user.emailOwnerUnverified) {
-    const { password } = req.body ?? {};
+    const { password } = input;
     const passwordMatches =
       typeof password === 'string' && password.length > 0 && (await verifyPassword(user, password));
     if (!passwordMatches) {
       logger.info('Email confirmation needs the account password', {
-        requestId: req.requestId,
+        requestId: meta.requestId,
         userId: user._id.toString(),
         passwordProvided: typeof password === 'string' && password.length > 0,
       });
@@ -652,7 +589,7 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
         password ? 'That password does not match this account' : 'Enter your account password',
       );
       error.code = ERROR_CODE.confirmPasswordRequired;
-      return next(error);
+      throw error;
     }
     user.emailOwnerUnverified = undefined;
   }
@@ -674,221 +611,213 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
 
   // Log successful confirmation (PII will be automatically masked in production)
   logger.info('Email confirmed successfully', {
-    requestId: req.requestId,
+    requestId: meta.requestId,
     userId: user._id.toString(),
   });
 
   // The address lets the client match a pending invite to this account (the caller already holds its inbox link).
-  res.status(200).json({
-    success: true,
+  return {
     message: 'Email confirmed successfully. You can now log in.',
-    data: { email: user.email ?? '' } satisfies ConfirmEmailData,
-  });
-});
+    data: { email: user.email ?? '' },
+  };
+};
 
 /*
  * @desc    Resend email confirmation
  * @route   POST /api/auth/resend-confirmation
  * @access  Public
  */
-export const resendConfirmation = asyncHandler<ParamsDictionary, unknown, ResendConfirmationDto>(
-  async (req, res, next) => {
-    // Sanitize and trim email input
-    const email = req.body.email?.trim().toLowerCase();
-    const MAX_RESEND_COUNT = MAX_EMAIL_CONFIRMATION_RESENDS;
-    // Cooldown period (default 15 minutes) - shared with the signup re-attempt path.
-    const RESEND_COOLDOWN_MS = getEmailConfirmationResendCooldownMs();
+export const resendConfirmation = async (input: ResendConfirmationDto, meta: RequestMeta): Promise<MessageReply> => {
+  // Sanitize and trim email input
+  const email = input.email?.trim().toLowerCase();
+  const MAX_RESEND_COUNT = MAX_EMAIL_CONFIRMATION_RESENDS;
+  // Cooldown period (default 15 minutes) - shared with the signup re-attempt path.
+  const RESEND_COOLDOWN_MS = getEmailConfirmationResendCooldownMs();
 
-    if (!email) {
-      return next(createHttpError.BadRequest('Email is required'));
-    }
+  if (!email) {
+    throw createHttpError.BadRequest('Email is required');
+  }
 
-    const user = await User.findOne({ email });
+  const user = await User.findOne({ email });
 
-    // Security: Don't reveal if user exists - use delay + masked success
-    if (!user) {
-      await delay(2000 + Math.random() * 2000);
-      return res.status(200).json({
-        success: true,
-        message: RESEND_MASKED_MESSAGE,
-      });
-    }
+  // Security: Don't reveal if user exists - use delay + masked success
+  if (!user) {
+    await delay(2000 + Math.random() * 2000);
+    return {
+      message: RESEND_MASKED_MESSAGE,
+    };
+  }
+
+  /*
+   * Already confirmed: send nothing (never email a confirmed user), but return the SAME masked
+   * body as the not-found branch AND the same jittered delay — otherwise a fast, distinctly-worded
+   * response would reveal that this email belongs to a confirmed account, the one fact signup is
+   * careful never to disclose.
+   */
+  if (user.emailConfirmed) {
+    await delay(2000 + Math.random() * 2000);
+    return {
+      message: RESEND_MASKED_MESSAGE,
+    };
+  }
+
+  // Check if max resend count reached - reject before cooldown check
+  const currentResendCount = user.emailConfirmationResendCount || 0;
+  if (currentResendCount >= MAX_RESEND_COUNT) {
+    // Log security event (PII will be automatically masked)
+    logger.warn('Email confirmation resend limit exceeded', {
+      requestId: meta.requestId,
+      userId: user._id.toString(),
+      ip: meta.ip,
+    });
+
+    // Invalidate existing token to prevent confirmation
+    user.emailConfirmationToken = undefined;
+    user.emailConfirmationExpire = undefined;
+    await user.save();
+
+    const error = createHttpError.Forbidden(
+      'Maximum number of confirmation email resends reached. Please contact support for assistance.',
+    );
+    error.code = ERROR_CODE.maxResends;
+    throw error;
+  }
+
+  // Check cooldown period - must wait before resending
+  const now = Date.now();
+  const lastResendTime = user.emailConfirmationResendCooldown
+    ? new Date(user.emailConfirmationResendCooldown).getTime()
+    : 0;
+  const timeSinceLastResend = now - lastResendTime;
+
+  if (lastResendTime > 0 && timeSinceLastResend < RESEND_COOLDOWN_MS) {
+    const remainingCooldownMs = RESEND_COOLDOWN_MS - timeSinceLastResend;
+
+    // Log cooldown violation (PII will be automatically masked)
+    logger.warn('Email confirmation resend cooldown violation', {
+      requestId: meta.requestId,
+      userId: user._id.toString(),
+      ip: meta.ip,
+      remainingSeconds: Math.ceil(remainingCooldownMs / 1000),
+    });
+
+    // Show precise time remaining
+    const timeMessage = formatDuration(remainingCooldownMs);
+
+    const error = createHttpError.TooManyRequests(
+      `Please wait ${timeMessage} before requesting another confirmation email.`,
+    );
+    // Attach cooldown time in milliseconds to the error for UI countdown
+    error.cooldownRemainingMs = remainingCooldownMs;
+    throw error;
+  }
+
+  // Generate token first (before any DB updates)
+  const confirmationToken = hashAndTokens.generateResetPasswordToken();
+  const hashedToken = hashAndTokens.hashToken(confirmationToken);
+  const tokenExpire = Date.now() + Number.parseInt(process.env.EMAIL_CONFIRMATION_EXPIRES_IN || '86400000', 10);
+
+  /*
+   * Refresh user data one more time before attempting to send email to catch race conditions
+   * This ensures we have the latest count before sending email
+   */
+  const refreshedUser = await User.findById(user._id).select('emailConfirmationResendCount');
+  if (!refreshedUser) {
+    throw createHttpError.NotFound('User not found');
+  }
+
+  const currentResendCountCheck = refreshedUser.emailConfirmationResendCount || 0;
+  if (currentResendCountCheck >= MAX_RESEND_COUNT) {
+    logger.warn('Email confirmation resend limit exceeded (race condition)', {
+      requestId: meta.requestId,
+      userId: user._id.toString(),
+      ip: meta.ip,
+    });
+    const error = createHttpError.Forbidden(
+      'Maximum number of confirmation email resends reached. Please contact support for assistance.',
+    );
+    error.code = ERROR_CODE.maxResends;
+    throw error;
+  }
+
+  const confirmationURL = `${process.env.CLIENT_URL}/confirm-email/${confirmationToken}`;
+
+  // Try to send email FIRST - only increment count and set cooldown if email succeeds
+  try {
+    await sendEmail({
+      to: user.email!,
+      subject: 'Email Confirmation',
+      html: generateEmailConfirmationHtml({ user, confirmationURL }),
+      text: generateEmailConfirmationText({ user, confirmationURL }),
+    });
+
+    // Email sent successfully - NOW update count, cooldown, and token atomically
+    const updateResult = await User.findOneAndUpdate(
+      {
+        _id: user._id,
+        emailConfirmationResendCount: { $lt: MAX_RESEND_COUNT }, // Double-check count hasn't changed
+      },
+      {
+        $inc: { emailConfirmationResendCount: 1 },
+        $set: {
+          emailConfirmationResendCooldown: new Date(now),
+          emailConfirmationToken: hashedToken,
+          emailConfirmationExpire: tokenExpire,
+        },
+      },
+      { new: true },
+    );
 
     /*
-     * Already confirmed: send nothing (never email a confirmed user), but return the SAME masked
-     * body as the not-found branch AND the same jittered delay — otherwise a fast, distinctly-worded
-     * response would reveal that this email belongs to a confirmed account, the one fact signup is
-     * careful never to disclose.
+     * If update failed (count was already at max), this is a race condition
+     * Invalidate the token we just sent to prevent its use, and log security event
      */
-    if (user.emailConfirmed) {
-      await delay(2000 + Math.random() * 2000);
-      return res.status(200).json({
-        success: true,
-        message: RESEND_MASKED_MESSAGE,
-      });
-    }
-
-    // Check if max resend count reached - reject before cooldown check
-    const currentResendCount = user.emailConfirmationResendCount || 0;
-    if (currentResendCount >= MAX_RESEND_COUNT) {
-      // Log security event (PII will be automatically masked)
-      logger.warn('Email confirmation resend limit exceeded', {
-        requestId: req.requestId,
+    if (updateResult) {
+      // Log successful resend attempt (PII will be automatically masked)
+      logger.info('Email confirmation resent', {
+        requestId: meta.requestId,
         userId: user._id.toString(),
-        ip: req.ip || 'unknown',
+        resendCount: updateResult.emailConfirmationResendCount,
       });
-
-      // Invalidate existing token to prevent confirmation
-      user.emailConfirmationToken = undefined;
-      user.emailConfirmationExpire = undefined;
-      await user.save();
-
-      const error = createHttpError.Forbidden(
-        'Maximum number of confirmation email resends reached. Please contact support for assistance.',
-      );
-      error.code = ERROR_CODE.maxResends;
-      return next(error);
-    }
-
-    // Check cooldown period - must wait before resending
-    const now = Date.now();
-    const lastResendTime = user.emailConfirmationResendCooldown
-      ? new Date(user.emailConfirmationResendCooldown).getTime()
-      : 0;
-    const timeSinceLastResend = now - lastResendTime;
-
-    if (lastResendTime > 0 && timeSinceLastResend < RESEND_COOLDOWN_MS) {
-      const remainingCooldownMs = RESEND_COOLDOWN_MS - timeSinceLastResend;
-
-      // Log cooldown violation (PII will be automatically masked)
-      logger.warn('Email confirmation resend cooldown violation', {
-        requestId: req.requestId,
+    } else {
+      logger.warn('Email sent but count update failed (race condition)', {
+        requestId: meta.requestId,
         userId: user._id.toString(),
-        ip: req.ip || 'unknown',
-        remainingSeconds: Math.ceil(remainingCooldownMs / 1000),
-      });
-
-      // Show precise time remaining
-      const timeMessage = formatDuration(remainingCooldownMs);
-
-      const error = createHttpError.TooManyRequests(
-        `Please wait ${timeMessage} before requesting another confirmation email.`,
-      );
-      // Attach cooldown time in milliseconds to the error for UI countdown
-      error.cooldownRemainingMs = remainingCooldownMs;
-      return next(error);
-    }
-
-    // Generate token first (before any DB updates)
-    const confirmationToken = hashAndTokens.generateResetPasswordToken();
-    const hashedToken = hashAndTokens.hashToken(confirmationToken);
-    const tokenExpire = Date.now() + Number.parseInt(process.env.EMAIL_CONFIRMATION_EXPIRES_IN || '86400000', 10);
-
-    /*
-     * Refresh user data one more time before attempting to send email to catch race conditions
-     * This ensures we have the latest count before sending email
-     */
-    const refreshedUser = await User.findById(user._id).select('emailConfirmationResendCount');
-    if (!refreshedUser) {
-      return next(createHttpError.NotFound('User not found'));
-    }
-
-    const currentResendCountCheck = refreshedUser.emailConfirmationResendCount || 0;
-    if (currentResendCountCheck >= MAX_RESEND_COUNT) {
-      logger.warn('Email confirmation resend limit exceeded (race condition)', {
-        requestId: req.requestId,
-        userId: user._id.toString(),
-        ip: req.ip || 'unknown',
-      });
-      const error = createHttpError.Forbidden(
-        'Maximum number of confirmation email resends reached. Please contact support for assistance.',
-      );
-      error.code = ERROR_CODE.maxResends;
-      return next(error);
-    }
-
-    const confirmationURL = `${process.env.CLIENT_URL}/confirm-email/${confirmationToken}`;
-
-    // Try to send email FIRST - only increment count and set cooldown if email succeeds
-    try {
-      await sendEmail({
-        to: user.email!,
-        subject: 'Email Confirmation',
-        html: generateEmailConfirmationHtml({ user, confirmationURL }),
-        text: generateEmailConfirmationText({ user, confirmationURL }),
-      });
-
-      // Email sent successfully - NOW update count, cooldown, and token atomically
-      const updateResult = await User.findOneAndUpdate(
-        {
-          _id: user._id,
-          emailConfirmationResendCount: { $lt: MAX_RESEND_COUNT }, // Double-check count hasn't changed
-        },
-        {
-          $inc: { emailConfirmationResendCount: 1 },
-          $set: {
-            emailConfirmationResendCooldown: new Date(now),
-            emailConfirmationToken: hashedToken,
-            emailConfirmationExpire: tokenExpire,
-          },
-        },
-        { new: true },
-      );
-
-      /*
-       * If update failed (count was already at max), this is a race condition
-       * Invalidate the token we just sent to prevent its use, and log security event
-       */
-      if (updateResult) {
-        // Log successful resend attempt (PII will be automatically masked)
-        logger.info('Email confirmation resent', {
-          requestId: req.requestId,
-          userId: user._id.toString(),
-          resendCount: updateResult.emailConfirmationResendCount,
-        });
-      } else {
-        logger.warn('Email sent but count update failed (race condition)', {
-          requestId: req.requestId,
-          userId: user._id.toString(),
-          ip: req.ip || 'unknown',
-        });
-
-        /*
-         * Invalidate the token we just sent since count was already at max
-         * This prevents the user from using a token sent after limit was reached
-         */
-        await User.findByIdAndUpdate(user._id, {
-          $set: {
-            emailConfirmationToken: undefined,
-            emailConfirmationExpire: undefined,
-          },
-        });
-
-        /*
-         * Still return success since email was sent, but token is now invalid
-         * This is a rare race condition edge case
-         */
-      }
-
-      res.status(200).json({
-        success: true,
-        message: RESEND_MASKED_MESSAGE,
-      });
-    } catch (emailError) {
-      // Log email sending error (PII will be automatically masked)
-      logger.error('Failed to send confirmation email', {
-        requestId: req.requestId,
-        userId: user._id.toString(),
-        error: emailError,
+        ip: meta.ip,
       });
 
       /*
-       * Email failed - do NOT increment count or set cooldown
-       * User can retry immediately without penalty
+       * Invalidate the token we just sent since count was already at max
+       * This prevents the user from using a token sent after limit was reached
        */
-      return next(
-        new createHttpError.InternalServerError('Failed to send confirmation email. Please try again later.'),
-      );
+      await User.findByIdAndUpdate(user._id, {
+        $set: {
+          emailConfirmationToken: undefined,
+          emailConfirmationExpire: undefined,
+        },
+      });
+
+      /*
+       * Still return success since email was sent, but token is now invalid
+       * This is a rare race condition edge case
+       */
     }
-  },
-);
+
+    return {
+      message: RESEND_MASKED_MESSAGE,
+    };
+  } catch (emailError) {
+    // Log email sending error (PII will be automatically masked)
+    logger.error('Failed to send confirmation email', {
+      requestId: meta.requestId,
+      userId: user._id.toString(),
+      error: emailError,
+    });
+
+    /*
+     * Email failed - do NOT increment count or set cooldown
+     * User can retry immediately without penalty
+     */
+    throw new createHttpError.InternalServerError('Failed to send confirmation email. Please try again later.');
+  }
+};

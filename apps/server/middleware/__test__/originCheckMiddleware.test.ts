@@ -1,27 +1,20 @@
-import type { Request, Response } from 'express';
+import { Hono } from 'hono';
+import createHttpError from 'http-errors';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isAllowedOrigin, originCheck } from '../originCheckMiddleware.ts';
 
 // vi.mock is hoisted above the import above, so originCheck picks up the stubbed logger.
-vi.mock('#utils/logger.ts', () => ({ default: { warn: vi.fn() } }));
+vi.mock('#utils/logger.ts', () => ({ default: { warn: vi.fn() }, maskPath: (path: string) => path }));
 
-/** Invoke originCheck with a mock req and return the spied next(). */
-const invoke = (method: string, headers: Record<string, string> = {}): ReturnType<typeof vi.fn> => {
-  const req = {
-    method,
-    path: '/v1/sandwiches',
-    get: (name: string) => headers[name.toLowerCase()],
-  } as unknown as Request;
-  const res = {} as Response;
-  const next = vi.fn();
-  originCheck(req, res, next);
-  return next;
+/** Sends a request through originCheck and returns the status: 200 when it was let through. */
+const send = async (method: string, headers: Record<string, string> = {}): Promise<number> => {
+  const app = new Hono();
+  app.onError((error, c) => c.text('', createHttpError.isHttpError(error) && error.status === 403 ? 403 : 500));
+  app.use(originCheck);
+  app.all('*', (c) => c.body(null));
+  const reply = await app.request('/api/v1/sandwiches', { method, headers });
+  return reply.status;
 };
-
-const wasAllowed = (next: ReturnType<typeof vi.fn>): boolean =>
-  next.mock.calls.length === 1 && next.mock.calls[0]?.[0] === undefined;
-
-const blockedStatus = (next: ReturnType<typeof vi.fn>): number | undefined => next.mock.calls[0]?.[0]?.status;
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -65,50 +58,49 @@ describe('isAllowedOrigin', () => {
 });
 
 describe('originCheck middleware', () => {
-  it('ignores GET requests regardless of origin', () => {
+  it('ignores GET requests regardless of origin', async () => {
     vi.stubEnv('CLIENT_URL', 'https://sandwicheck.app');
-    expect(wasAllowed(invoke('GET', { origin: 'https://evil.example' }))).toBe(true);
+    expect(await send('GET', { origin: 'https://evil.example' })).toBe(200);
   });
 
-  it('ignores OPTIONS preflights', () => {
+  it('ignores OPTIONS preflights', async () => {
     vi.stubEnv('CLIENT_URL', 'https://sandwicheck.app');
-    expect(wasAllowed(invoke('OPTIONS', { origin: 'https://evil.example' }))).toBe(true);
+    expect(await send('OPTIONS', { origin: 'https://evil.example' })).toBe(200);
   });
 
-  it('allows a POST without an Origin header (native mobile app / curl)', () => {
+  it('allows a POST without an Origin header (native mobile app / curl)', async () => {
     vi.stubEnv('CLIENT_URL', 'https://sandwicheck.app');
-    expect(wasAllowed(invoke('POST'))).toBe(true);
+    expect(await send('POST')).toBe(200);
   });
 
-  it('allows a POST from the configured client origin', () => {
+  it('allows a POST from the configured client origin', async () => {
     vi.stubEnv('CLIENT_URL', 'https://sandwicheck.app');
-    expect(wasAllowed(invoke('POST', { origin: 'https://sandwicheck.app' }))).toBe(true);
+    expect(await send('POST', { origin: 'https://sandwicheck.app' })).toBe(200);
   });
 
-  it('allows a browser-attested same-origin POST even when CLIENT_URL is misconfigured', () => {
+  it('allows a browser-attested same-origin POST even when CLIENT_URL is misconfigured', async () => {
     vi.stubEnv('CLIENT_URL', 'https://wrong.example');
-    const next = invoke('POST', {
+    const status = await send('POST', {
       origin: 'https://sandwicheck.app',
       'sec-fetch-site': 'same-origin',
     });
-    expect(wasAllowed(next)).toBe(true);
+    expect(status).toBe(200);
   });
 
-  it('blocks a cross-site POST with 403 (login CSRF / forged form post)', () => {
+  it('blocks a cross-site POST with 403 (login CSRF / forged form post)', async () => {
     vi.stubEnv('CLIENT_URL', 'https://sandwicheck.app');
-    const next = invoke('POST', { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' });
-    expect(wasAllowed(next)).toBe(false);
-    expect(blockedStatus(next)).toBe(403);
+    const status = await send('POST', { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' });
+    expect(status).toBe(403);
   });
 
-  it('blocks cross-site PUT, PATCH, and DELETE too', () => {
+  it('blocks cross-site PUT, PATCH, and DELETE too', async () => {
     vi.stubEnv('CLIENT_URL', 'https://sandwicheck.app');
     for (const method of ['PUT', 'PATCH', 'DELETE']) {
-      expect(blockedStatus(invoke(method, { origin: 'https://evil.example' }))).toBe(403);
+      expect(await send(method, { origin: 'https://evil.example' })).toBe(403);
     }
   });
 
-  it('does not let a forgeable Sec-Fetch-Site value from a cross-site page bypass the check', () => {
+  it('does not let a forgeable Sec-Fetch-Site value from a cross-site page bypass the check', async () => {
     /*
      * Browsers own Sec-Fetch-Site (forbidden header) and never send 'same-origin'
      * for a cross-site request; only non-browser clients can spoof it, and those
@@ -117,8 +109,8 @@ describe('originCheck middleware', () => {
      */
     vi.stubEnv('CLIENT_URL', 'https://sandwicheck.app');
     for (const secFetchSite of ['cross-site', 'same-site', 'none']) {
-      const next = invoke('POST', { origin: 'https://evil.example', 'sec-fetch-site': secFetchSite });
-      expect(blockedStatus(next)).toBe(403);
+      const status = await send('POST', { origin: 'https://evil.example', 'sec-fetch-site': secFetchSite });
+      expect(status).toBe(403);
     }
   });
 });

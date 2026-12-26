@@ -1,4 +1,3 @@
-import type { Request, Response } from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#models/UserModel.ts', () => ({ default: { findOne: vi.fn() } }));
@@ -22,7 +21,7 @@ const { resetPassword } = await import('../authController.ts');
 const { default: User } = await import('#models/UserModel.ts');
 const { removeUserConnections } = await import('#utils/manageUserConnections.ts');
 
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+const INPUT = { newPassword: 'brandnew1' };
 
 describe('resetPassword recovers a resend-maxed unconfirmed account', () => {
   beforeEach(() => {
@@ -50,22 +49,8 @@ describe('resetPassword recovers a resend-maxed unconfirmed account', () => {
     };
     vi.mocked(User.findOne).mockResolvedValue(user as never);
 
-    const status = vi.fn();
-    const json = vi.fn();
-    const res = { status, json } as unknown as Response;
-    status.mockReturnValue(res);
-    json.mockReturnValue(res);
-    const req = {
-      body: { newPassword: 'brandnew1' },
-      params: { resetToken: 'raw' },
-      requestId: 'r1',
-    } as unknown as Request;
-    const next = vi.fn();
+    await resetPassword('raw', INPUT);
 
-    resetPassword(req, res, next);
-    await flush();
-
-    expect(next).not.toHaveBeenCalled();
     expect(user.emailConfirmed).toBe(true);
     expect(user.emailConfirmationResendCount).toBe(0);
     expect(user.emailConfirmationResendCooldown).toBeUndefined();
@@ -75,7 +60,6 @@ describe('resetPassword recovers a resend-maxed unconfirmed account', () => {
     // The reset replaced the unverified password through the inbox, so confirm no longer asks for it.
     expect(user.emailOwnerUnverified).toBeUndefined();
     expect(user.save).toHaveBeenCalledTimes(1);
-    expect(status).toHaveBeenCalledWith(200);
   });
 });
 
@@ -93,16 +77,9 @@ describe('resetPassword and parent links', () => {
     vi.clearAllMocks();
   });
 
-  const runReset = async (user: object): Promise<ReturnType<typeof vi.fn>> => {
+  const runReset = async (user: object): Promise<void> => {
     vi.mocked(User.findOne).mockResolvedValue(user as never);
-    const status = vi.fn();
-    const res = { status, json: vi.fn() } as unknown as Response;
-    status.mockReturnValue(res);
-    const req = { body: { newPassword: 'brandnew1' }, params: { resetToken: 'raw' } } as unknown as Request;
-    const next = vi.fn();
-    resetPassword(req, res, next);
-    await flush();
-    return next;
+    await resetPassword('raw', INPUT);
   };
 
   const makeLinkedUser = (emailOwnerUnverified?: boolean): LinkedUser => {
@@ -132,9 +109,8 @@ describe('resetPassword and parent links', () => {
     // A parent changed the account's email to the victim's address; the victim recovers it via reset.
     const user = makeLinkedUser(true);
 
-    const next = await runReset(user);
+    await runReset(user);
 
-    expect(next).not.toHaveBeenCalled();
     expect(removeUserConnections).toHaveBeenCalledWith(user, 'parents');
     expect(user.parents).toEqual([]);
     expect(user.roles).toEqual(['user']);
@@ -146,9 +122,8 @@ describe('resetPassword and parent links', () => {
     const user = makeLinkedUser();
     user.activationPending = true;
 
-    const next = await runReset(user);
+    await runReset(user);
 
-    expect(next).not.toHaveBeenCalled();
     expect(removeUserConnections).not.toHaveBeenCalled();
     expect(user.parents).toEqual(['parent-1']);
     expect(user.roles).toEqual(['user', 'child']);

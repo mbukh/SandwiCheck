@@ -1,5 +1,15 @@
-import express from 'express';
-import { ROLE } from '@sandwicheck/shared';
+import { Hono } from 'hono';
+import {
+  changePasswordSchema,
+  confirmEmailSchema,
+  createChildSchema,
+  emailSchema,
+  loginChildSchema,
+  loginSchema,
+  resetPasswordSchema,
+  ROLE,
+  signupSchema,
+} from '@sandwicheck/shared';
 import {
   createChildUser,
   createInvite,
@@ -12,20 +22,22 @@ import {
   confirmEmail,
   forgotPassword,
   login,
-  logout,
   resendConfirmation,
   resetPassword,
   signup,
 } from '#controllers/authController.ts';
 import { authorize, protect } from '#middleware/authMiddleware.ts';
 import { createRateLimit } from '#middleware/rateLimit.ts';
-
-const router = express.Router();
+import type { AppEnv } from '#types/app.ts';
+import { getRequestMeta } from '#utils/clientIp.ts';
+import { removeCookie, setTokenCookie } from '#utils/cookies.ts';
+import { reply } from '#utils/reply.ts';
+import { readJson } from '#utils/requestInput.ts';
 
 /*
  * Per-IP rate limiters for sensitive auth endpoints, stricter than the global API
  * limiter, to blunt credential-stuffing / signup & email-flooding abuse. See
- * middleware/rateLimit.ts for the shared factory and the trust-proxy / NAT notes.
+ * middleware/rateLimit.ts for the shared factory and the NAT notes.
  */
 const resendConfirmationRateLimit = createRateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
@@ -65,22 +77,67 @@ const tokenVerificationRateLimit = createRateLimit({
   message: 'Too many attempts, please try again later',
 });
 
-router.post('/signup', signupRateLimit, signup);
-router.post('/login', loginRateLimit, login);
-router.get('/session', protect, getSession);
+const router = new Hono<AppEnv>();
 
-router.post('/confirm-email/:token', tokenVerificationRateLimit, confirmEmail);
-router.post('/resend-confirmation', resendConfirmationRateLimit, resendConfirmation);
+router.post('/signup', signupRateLimit, async (c) =>
+  reply(c, await signup(await readJson(c, signupSchema), getRequestMeta(c))),
+);
 
-router.post('/create-child', protect, authorize(ROLE.parent), createChildUser);
-router.post('/create-invite', protect, authorize(ROLE.parent), createInvite);
-router.post('/login-child', protect, authorize(ROLE.parent), loginChildUser);
-router.post('/switch-to-parent', protect, authorize(ROLE.child), switchToParent);
+router.post('/login', loginRateLimit, async (c) => {
+  const { token, user } = await login(await readJson(c, loginSchema), getRequestMeta(c));
+  setTokenCookie(c, 'token', token);
+  return reply(c, { data: user });
+});
 
-router.put('/change-password', changePasswordRateLimit, protect, changePassword);
-router.post('/forgot-password', forgotPasswordRateLimit, forgotPassword);
-router.put('/reset-password/:resetToken', tokenVerificationRateLimit, resetPassword);
+router.get('/session', protect, async (c) => reply(c, { data: await getSession(c.get('actor')) }));
 
-router.post('/logout', protect, logout);
+router.post('/confirm-email/:token', tokenVerificationRateLimit, async (c) =>
+  reply(c, await confirmEmail(c.req.param('token'), await readJson(c, confirmEmailSchema), getRequestMeta(c))),
+);
+
+router.post('/resend-confirmation', resendConfirmationRateLimit, async (c) =>
+  reply(c, await resendConfirmation(await readJson(c, emailSchema), getRequestMeta(c))),
+);
+
+router.post('/create-child', protect, authorize(ROLE.parent), async (c) => {
+  const { token, user } = await createChildUser(c.get('actor').user, await readJson(c, createChildSchema));
+  setTokenCookie(c, 'childToken', token);
+  return reply(c, { data: user });
+});
+
+router.post('/create-invite', protect, authorize(ROLE.parent), async (c) =>
+  reply(c, { data: await createInvite(c.get('actor').user) }),
+);
+
+router.post('/login-child', protect, authorize(ROLE.parent), async (c) => {
+  const { token, user } = await loginChildUser(c.get('actor').user, await readJson(c, loginChildSchema));
+  setTokenCookie(c, 'childToken', token);
+  return reply(c, { data: user });
+});
+
+router.post('/switch-to-parent', protect, authorize(ROLE.child), async (c) => {
+  const { token, user } = await switchToParent(c.get('actor'));
+  removeCookie(c, 'childToken');
+  setTokenCookie(c, 'token', token);
+  return reply(c, { data: user });
+});
+
+router.put('/change-password', changePasswordRateLimit, protect, async (c) =>
+  reply(c, await changePassword(c.get('actor').user, await readJson(c, changePasswordSchema))),
+);
+
+router.post('/forgot-password', forgotPasswordRateLimit, async (c) =>
+  reply(c, await forgotPassword(await readJson(c, emailSchema), getRequestMeta(c))),
+);
+
+router.put('/reset-password/:resetToken', tokenVerificationRateLimit, async (c) =>
+  reply(c, await resetPassword(c.req.param('resetToken'), await readJson(c, resetPasswordSchema))),
+);
+
+router.post('/logout', protect, (c) => {
+  removeCookie(c, 'token');
+  removeCookie(c, 'childToken');
+  return reply(c, { message: 'User logged out' });
+});
 
 export default router;

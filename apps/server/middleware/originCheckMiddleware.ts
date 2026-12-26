@@ -1,6 +1,7 @@
-import type { RequestHandler } from 'express';
+import type { MiddlewareHandler } from 'hono';
 import createHttpError from 'http-errors';
-import logger from '#utils/logger.ts';
+import type { AppEnv } from '#types/app.ts';
+import logger, { maskPath } from '#utils/logger.ts';
 
 /*
  * CSRF defense-in-depth: reject state-changing requests from foreign web origins.
@@ -43,24 +44,24 @@ export const isAllowedOrigin = (origin: string | undefined): boolean => {
   return process.env.NODE_ENV === 'local' && isLocalhost;
 };
 
-export const originCheck: RequestHandler = (req, res, next) => {
-  if (!MUTATING_METHODS.has(req.method)) {
+export const originCheck: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!MUTATING_METHODS.has(c.req.method)) {
     return next();
   }
 
-  if (req.get('sec-fetch-site') === 'same-origin') {
+  if (c.req.header('sec-fetch-site') === 'same-origin') {
     return next();
   }
 
-  const origin = req.get('origin');
+  const origin = c.req.header('origin');
   if (isAllowedOrigin(origin)) {
     return next();
   }
 
   logger.warn('Blocked cross-origin state-changing request', {
     origin,
-    method: req.method,
-    path: req.path,
+    method: c.req.method,
+    path: maskPath(c.req.path),
   });
-  return next(createHttpError.Forbidden('Cross-origin request blocked'));
+  throw createHttpError.Forbidden('Cross-origin request blocked');
 };

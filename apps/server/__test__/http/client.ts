@@ -220,12 +220,12 @@ export const createSandwich = async (author?: TestUser): Promise<{ _id: Id; id: 
 };
 
 export const formData = (
-  fields: Record<string, string>,
+  fields: Record<string, string> | [string, string][],
   files: { field: string; content: Buffer; type?: string }[] = [],
 ): { body: Buffer; headers: Record<string, string> } => {
   const boundary = 'test-boundary';
   const parts = [
-    ...Object.entries(fields).map(([name, value]) =>
+    ...(Array.isArray(fields) ? fields : Object.entries(fields)).map(([name, value]) =>
       Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`),
     ),
     ...files.flatMap(({ field, content, type = 'image/png' }) => [

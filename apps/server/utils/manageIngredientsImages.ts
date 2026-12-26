@@ -1,12 +1,11 @@
-import type { NextFunction } from 'express';
 import createHttpError from 'http-errors';
 import sharp from 'sharp';
 import { INGREDIENTS_DIR } from '#config/dir.ts';
 import { ALL_IMAGE_FIELDS, imageFieldsByType } from '#constants/ingredientsConstants.ts';
+import type { UploadedImages } from '#types/app.ts';
 import { removeFilesInPath, saveBufferToFile } from '#utils/fileUtils.ts';
 import logger from './logger.ts';
 
-type ReqFiles = Record<string, Express.Multer.File[]>;
 type ImageField = { fieldName: string; title: string; suffix: string };
 
 export const removeAllIngredientImagesByImageBase = async (filenameBase: string): Promise<void> => {
@@ -18,51 +17,45 @@ export const removeAllIngredientImagesByImageBase = async (filenameBase: string)
 };
 
 export const saveIngredientImages = async ({
-  reqFiles,
+  images,
   type,
   areAllFieldsRequired,
   filenameBase,
-  next,
 }: {
-  reqFiles: ReqFiles;
+  images: UploadedImages;
   type: string;
   areAllFieldsRequired: boolean;
   filenameBase: string;
-  next: NextFunction;
-}): Promise<string[] | undefined> => {
-  const requiredFields = areAllFieldsRequired ? imageFieldsByType(type) : getUploadedImageFieldsByType(reqFiles, type);
+}): Promise<string[]> => {
+  const requiredFields = areAllFieldsRequired ? imageFieldsByType(type) : getUploadedImageFieldsByType(images, type);
 
   try {
-    await validateReqFiles(reqFiles, requiredFields);
+    await validateImages(images, requiredFields);
 
-    const savedFileNames = await saveFiles(reqFiles, requiredFields, filenameBase);
+    const savedFileNames = await saveFiles(images, requiredFields, filenameBase);
 
     return savedFileNames;
   } catch (error) {
-    if (error instanceof createHttpError.HttpError) {
-      next(error);
-    } else {
+    if (!(error instanceof createHttpError.HttpError)) {
       logger.error('Error saving file on server:', error);
 
       await removeAllIngredientImagesByImageBase(filenameBase);
-
-      next(error);
     }
 
-    return;
+    throw error;
   }
 };
 
 // === UTILS === //
 
-function getUploadedImageFieldsByType(reqFiles: ReqFiles, type: string): ImageField[] {
+function getUploadedImageFieldsByType(images: UploadedImages, type: string): ImageField[] {
   const imageFields = imageFieldsByType(type);
-  return imageFields.filter((imageField) => Object.prototype.hasOwnProperty.call(reqFiles, imageField.fieldName));
+  return imageFields.filter((imageField) => Object.prototype.hasOwnProperty.call(images, imageField.fieldName));
 }
 
-async function validateReqFiles(reqFiles: ReqFiles, requiredFields: ImageField[]): Promise<void> {
+async function validateImages(images: UploadedImages, requiredFields: ImageField[]): Promise<void> {
   for (const { fieldName, title } of requiredFields) {
-    const file = reqFiles[fieldName] && reqFiles[fieldName][0];
+    const file = images[fieldName];
 
     if (!file) {
       throw new createHttpError.BadRequest(`All images are required. Check image for ${title}`);
@@ -86,10 +79,14 @@ async function hasTransparency(pngFileBuffer: Buffer): Promise<boolean> {
   }
 }
 
-async function saveFiles(reqFiles: ReqFiles, requiredFields: ImageField[], filenameBase: string): Promise<string[]> {
+async function saveFiles(
+  images: UploadedImages,
+  requiredFields: ImageField[],
+  filenameBase: string,
+): Promise<string[]> {
   const savedFileNames = await Promise.all(
     requiredFields.map(async ({ fieldName, suffix }) => {
-      const file = reqFiles[fieldName]?.[0];
+      const file = images[fieldName];
 
       if (!file) {
         throw new Error('Save error');

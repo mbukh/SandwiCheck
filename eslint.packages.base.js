@@ -5,7 +5,7 @@ import appsBaseConfig from './eslint.apps.base.js';
  * ESLint config for shared packages (used by both client & server)
  * - No Node.js or browser globals
  * - No Node.js built-in modules
- * - No app/framework-specific imports (React, Express, etc.)
+ * - No app/framework-specific imports (React, Hono, etc.)
  * - Meant only for pure/top-level functions & constants
  */
 export default defineConfig([
@@ -70,7 +70,7 @@ export default defineConfig([
             'react-dom',
             '@tanstack/react-router',
             // Server-only
-            'express',
+            'hono',
             'mongoose',
             'nodemailer',
           ],
