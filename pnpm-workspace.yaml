@@ -20,8 +20,8 @@ catalog:
 
 # pnpm 11's allowBuilds is the single source of truth for dependency build-script
 # permission — it replaces the legacy onlyBuiltDependencies / ignoredBuiltDependencies,
-# which previously listed sharp in BOTH allow and ignore. sharp is allowed: its install
-# script just verifies the prebuilt @img/sharp-* binary (no source build).
+# which previously listed sharp in BOTH allow and ignore. sharp 0.35 has no install script,
+# but it stays allowed: without the entry pnpm refuses to update a folder that has 0.34.
 allowBuilds:
   core-js: false
   core-js-pure: false
