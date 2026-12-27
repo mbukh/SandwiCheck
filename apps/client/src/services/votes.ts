@@ -1,6 +1,6 @@
 import type { ApiResult } from '@/types/api';
 import type { CurrentUser, Sandwich } from '@/types/domain';
-import { addVoteToSandwich } from './api-sandwiches.ts';
+import { api, queryClient, refreshSandwichLists, toResult, trpc } from './trpc.ts';
 
 export const hasUserVotedForSandwich = (sandwich: Sandwich, user: CurrentUser): boolean => {
   // Voting requires an account; a logged-out visitor has never voted.
@@ -10,11 +10,20 @@ export const hasUserVotedForSandwich = (sandwich: Sandwich, user: CurrentUser): 
   return user.favoriteSandwiches?.includes(sandwich.id) ?? false;
 };
 
-export const voteForSandwich = async ({ sandwichId }: { sandwichId: string }): Promise<ApiResult<Sandwich>> => {
+export const voteForSandwich = async ({ sandwichId }: { sandwichId: string }): Promise<ApiResult<Sandwich | null>> => {
   /*
    * Casts an authenticated vote. The server couples voting to favorites: a single
    * call increments the sandwich's votesCount and adds it to the caller's favorites
    * (idempotent per user). Logged-out visitors are routed to signup by the caller.
    */
-  return await addVoteToSandwich(sandwichId);
+  const result = await toResult(api.sandwiches.vote.mutate({ sandwichId }));
+  if (result.success) {
+    refreshSandwichLists();
+    // The number of votes is right at once when the sandwich is opened again.
+    const votesCount = result.data?.votesCount;
+    queryClient.setQueryData(trpc.sandwiches.byId.queryKey({ sandwichId }), (known) =>
+      known && votesCount !== undefined ? { ...known, votesCount } : known,
+    );
+  }
+  return result;
 };

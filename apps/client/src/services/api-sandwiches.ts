@@ -1,72 +1,17 @@
-import type { CreateSandwichDto, DietaryPreference } from '@sandwicheck/shared';
+import type { CreateSandwichDto } from '@sandwicheck/shared';
 import { SANDWICH_CACHE_TIME_OUT_DAYS } from '@/constants/sandwich-constants';
 import type { ApiResult } from '@/types/api';
 import type { BuilderSandwich, Sandwich } from '@/types/domain';
-import { handleResponse } from '@/utils/api-utils';
-import { createFetchApi } from '@/utils/fetch-api';
 import { log } from '@/utils/log';
 import { readJsonFromStorage } from '@/utils/storage-utils';
 import { timeDifference } from '@/utils/utils';
+import { api, refreshSandwichLists, toResult } from './trpc.ts';
 
-const api = createFetchApi(`${import.meta.env.VITE_API_SERVER}/api/v1/sandwiches`, {
-  'Content-Type': 'application/json',
-});
-
-export interface SandwichQuery {
-  dietaryPreferences?: DietaryPreference[];
-  ingredients?: string[];
-  sortBy?: string;
-  page?: number;
-  limit?: number;
-}
-
-/**
- * Sandwiches API Service
- *
- * Implements all sandwich management endpoints from the server API: creation,
- * retrieval, updates, deletion, and voting, plus client caching utilities.
- *
- * Base URL: /api/v1/sandwiches
- */
-
-/** GET / — sandwiches with filtering and pagination (public). */
-export const fetchSandwiches = async (query: SandwichQuery): Promise<ApiResult<Sandwich[]>> => {
-  return await handleResponse<Sandwich[]>(async () => api.get('/', { params: { ...query } }));
-};
-
-/** GET /:sandwichId — single sandwich (public). */
-export const fetchSandwichById = async (sandwichId: string): Promise<ApiResult<Sandwich>> => {
-  return await handleResponse<Sandwich>(async () => api.get(`/${sandwichId}`));
-};
-
-/** POST / — create a sandwich (private). */
-export const createSandwich = async (parameters: BuilderSandwich): Promise<ApiResult<Sandwich>> => {
-  const payload = buildSandwichPayload(parameters);
-  return await handleResponse<Sandwich>(async () => api.post('/', payload));
-};
-
-/** POST /:sandwichId/vote — cast a vote (private; also adds the sandwich to the caller's favorites, idempotent). */
-export const addVoteToSandwich = async (sandwichId: string): Promise<ApiResult<Sandwich>> => {
-  return await handleResponse<Sandwich>(async () => api.post(`/${sandwichId}/vote`));
-};
-
-/**
- * PUT /:sandwichId — update a sandwich (private, owner).
- * @public
- */
-export const updateSandwich = async (
-  sandwichId: string,
-  updateData: CreateSandwichDto,
-): Promise<ApiResult<Sandwich>> => {
-  return await handleResponse<Sandwich>(async () => api.put(`/${sandwichId}`, updateData));
-};
-
-/**
- * DELETE /:sandwichId — delete a sandwich (private, owner).
- * @public
- */
-export const deleteSandwich = async (sandwichId: string): Promise<ApiResult> => {
-  return await handleResponse(async () => api.delete(`/${sandwichId}`));
+/** Save a new sandwich of the current user. */
+export const createSandwich = async (sandwich: BuilderSandwich): Promise<ApiResult<Sandwich>> => {
+  const result = await toResult(api.sandwiches.create.mutate(buildSandwichPayload(sandwich)));
+  if (result.success) refreshSandwichLists();
+  return result;
 };
 
 /** Read the in-progress builder sandwich from cache, or null if expired/missing. */
@@ -111,11 +56,7 @@ export const deleteSandwichFromCache = (): void => {
 };
 
 /** Normalize builder state into the API create/update payload. */
-const buildSandwichPayload = (sandwich: BuilderSandwich | null): CreateSandwichDto | null => {
-  if (!sandwich) {
-    return null;
-  }
-
+const buildSandwichPayload = (sandwich: BuilderSandwich): CreateSandwichDto => {
   const normalizedName = typeof sandwich.name === 'string' ? sandwich.name.trim() : sandwich.name;
   const normalizedComment =
     typeof sandwich.comment === 'string' && sandwich.comment.trim().length > 0 ? sandwich.comment.trim() : undefined;

@@ -30,11 +30,6 @@ export const fetchCurrentUser = async (): Promise<ApiResult<User>> => {
   return await handleResponse<User>(async () => api.get(`/current`));
 };
 
-/** GET /:userId — a user by id (private, self or parent). */
-export const fetchUserById = async (userId: string): Promise<ApiResult<User>> => {
-  return await handleResponse<User>(async () => api.get(`/${userId}`));
-};
-
 /** PUT /:userId — update a user profile (private, self or parent). */
 export const updateUserById = async (
   userId: string,

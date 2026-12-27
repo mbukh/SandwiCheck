@@ -43,7 +43,8 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --filter "@sandwicheck/client..."
+        # Of the server the client uses only types: its packages are not needed.
+        run: pnpm install --frozen-lockfile --filter "@sandwicheck/client..." --filter "!@sandwicheck/server"
 
       - name: Build
         run: pnpm --filter @sandwicheck/client run build

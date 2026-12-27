@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { type Answer, data, refusal, stubServer } from './fakeServer';
 
 const sandwich = { id: 's1', name: 'Turkey club', authorName: 'Moe', votesCount: 0, ingredients: [], image: 'a.png' };
 const rye = {
@@ -19,7 +20,7 @@ const parent = {
 };
 
 /** API answers by path; a test replaces the ones it cares about. */
-let answers: Record<string, (url: URL, body: unknown) => unknown>;
+let answers: Record<string, Answer>;
 
 const json = (status: number, body: object): Response =>
   Response.json(body, { status, headers: { 'content-type': 'application/json' } });
@@ -38,6 +39,8 @@ const logInAs = (user: object): void => {
   answers['/auth/session'] = () => json(200, { success: true, data: { activeUser: user, actingAsChild: false } });
 };
 
+const getAskedDiets = (input: unknown): string => (input as { dietaryPreferences: string }).dietaryPreferences;
+
 const currentUrl = (): string => globalThis.location.pathname + decodeURIComponent(globalThis.location.search);
 
 // Compiles the whole app once, so the first test does not run out of time on a slow machine.
@@ -46,22 +49,11 @@ beforeAll(() => import('@/App'), 60_000);
 beforeEach(() => {
   localStorage.clear();
   answers = {
-    '/ingredients': () => json(200, { success: true, data: [rye] }),
-    '/sandwiches/s1': () => json(200, { success: true, data: sandwich }),
-    '/sandwiches': () => json(200, { success: true, data: [sandwich] }),
+    '/ingredients.list': () => data([rye]),
+    '/sandwiches.byId': () => data(sandwich),
+    '/sandwiches.list': () => data([sandwich]),
   };
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string, init?: RequestInit) => {
-      const address = new URL(url, 'http://api.test');
-      const path = address.pathname.replace(/\/$/, '');
-      const answer = Object.entries(answers).find(([key]) => path.endsWith(key))?.[1];
-      const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-      return answer
-        ? answer(address, body)
-        : json(404, { success: false, error: { status: 404, message: 'Not found' } });
-    }),
-  );
+  stubServer(() => answers);
   vi.stubGlobal('scrollTo', vi.fn());
 });
 
@@ -350,16 +342,38 @@ describe('gallery', () => {
     await waitFor(() => expect(globalThis.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 })));
   });
 
+  it('shows the new number of votes when a sandwich is opened again', async () => {
+    logInAs(parent);
+    let votesCount = 0;
+    const voteForIt = vi.fn(() => {
+      votesCount = 1;
+      return data({ ...sandwich, votesCount });
+    });
+    answers['/sandwiches.vote'] = voteForIt;
+    answers['/sandwiches.byId'] = () => (votesCount ? new Promise(() => {}) : data(sandwich));
+    await openPage('/latest?sandwichId=s1');
+    const openSandwich = async (): Promise<HTMLElement> => screen.findByRole('dialog', { name: 'Turkey club' });
+
+    fireEvent.click(within(await openSandwich()).getByRole('button', { name: 'Add to favorites' }));
+    await waitFor(async () => expect(within(await openSandwich()).getByText('1')).toBeInTheDocument());
+    expect(voteForIt).toHaveBeenCalledWith(expect.anything(), { sandwichId: 's1' });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('link', { name: 'Open Turkey club' }));
+
+    expect(within(await openSandwich()).getByText('1')).toBeInTheDocument();
+  });
+
   it('does not call itself empty before the sandwiches arrive', async () => {
     let answer!: (value: Response) => void;
-    answers['/sandwiches'] = () => new Promise<Response>((resolve) => (answer = resolve));
+    answers['/sandwiches.list'] = () => new Promise<Response>((resolve) => (answer = resolve));
     await openPage('/latest');
     await screen.findByText('Latest sandwiches');
 
     expect(screen.queryByText('This menu is empty.')).not.toBeInTheDocument();
 
     await waitFor(() => expect(answer).toBeDefined());
-    await act(async () => answer(json(200, { success: true, data: [] })));
+    await act(async () => answer(data([])));
     expect(await screen.findByText('This menu is empty.')).toBeInTheDocument();
   });
 });
@@ -371,10 +385,10 @@ describe('gallery of a user with a diet', () => {
 
   beforeEach(() => {
     asked = [];
-    answers['/sandwiches'] = (url) => {
-      const diets = url.searchParams.get('dietaryPreferences') ?? '';
+    answers['/sandwiches.list'] = (_url, input) => {
+      const diets = getAskedDiets(input);
       asked.push(diets);
-      return json(200, { success: true, data: diets ? [veganSandwich] : [sandwich, veganSandwich] });
+      return data(diets ? [veganSandwich] : [sandwich, veganSandwich]);
     };
     logInAs({ ...parent, dietaryPreferences: ['vegan', 'vegetarian', 'fish'] });
   });
@@ -390,7 +404,8 @@ describe('gallery of a user with a diet', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Only my diet' }));
     await waitFor(() => expect(screen.queryByText('Turkey club')).not.toBeInTheDocument());
-    expect(asked).toEqual(['vegetarian,vegan', '', 'vegetarian,vegan']);
+    // The sandwiches for the diet are still known from the first time.
+    expect(asked).toEqual(['vegetarian,vegan', '']);
   });
 
   it('never leaves other sandwiches under the name of the diet', async () => {
@@ -398,15 +413,19 @@ describe('gallery of a user with a diet', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Show all' }));
     expect(await screen.findByText('Turkey club')).toBeInTheDocument();
 
-    answers['/sandwiches'] = () => json(500, { success: false, error: { status: 500, message: 'Not loaded' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Only my diet' }));
+    answers['/sandwiches.list'] = () => refusal(500, 'Not loaded');
+    answers['/users/u1'] = (_url, body) => json(200, { success: true, data: body });
+    fireEvent.click(screen.getByRole('button', { name: 'Change diet' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'My diet' }));
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Halal' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('Not loaded')).toBeInTheDocument();
     expect(screen.queryByText('Turkey club')).not.toBeInTheDocument();
   });
 
   it('says that nothing fits the diet instead of calling the gallery empty', async () => {
-    answers['/sandwiches'] = () => json(200, { success: true, data: [] });
+    answers['/sandwiches.list'] = () => data([]);
     await openPage('/best');
 
     expect(await screen.findByText('No sandwich here fits your diet yet.')).toBeInTheDocument();
@@ -426,7 +445,7 @@ describe('gallery of a user with a diet', () => {
   });
 
   it('leaves the own menu whole', async () => {
-    answers['/users/u1'] = () => json(200, { success: true, data: { ...parent, sandwiches: [sandwich] } });
+    answers['/users.byId'] = () => data({ ...parent, sandwiches: [sandwich] });
     await openPage('/menu');
 
     expect(await screen.findByText('Turkey club')).toBeInTheDocument();
@@ -446,9 +465,9 @@ describe('diet of a guest', () => {
 
   it('is set in the gallery, filters it, and is still there on the next visit', async () => {
     const asked: string[] = [];
-    answers['/sandwiches'] = (url) => {
-      asked.push(url.searchParams.get('dietaryPreferences') ?? '');
-      return json(200, { success: true, data: [sandwich] });
+    answers['/sandwiches.list'] = (_url, input) => {
+      asked.push(getAskedDiets(input));
+      return data([sandwich]);
     };
     await openPage('/latest');
     expect(await screen.findByText('For every diet')).toBeInTheDocument();
@@ -466,9 +485,9 @@ describe('diet of a guest', () => {
   it('filters the gallery again when it changes after "Show all"', async () => {
     localStorage.setItem('guestDiets', '["halal"]');
     const asked: string[] = [];
-    answers['/sandwiches'] = (url) => {
-      asked.push(url.searchParams.get('dietaryPreferences') ?? '');
-      return json(200, { success: true, data: [sandwich] });
+    answers['/sandwiches.list'] = (_url, input) => {
+      asked.push(getAskedDiets(input));
+      return data([sandwich]);
     };
     await openPage('/latest');
     fireEvent.click(await screen.findByRole('button', { name: 'Show all' }));
@@ -480,7 +499,7 @@ describe('diet of a guest', () => {
   });
 
   it('is set in the builder, which then offers only what fits', async () => {
-    answers['/ingredients'] = () => json(200, { success: true, data: [rye, wholewheat] });
+    answers['/ingredients.list'] = () => data([rye, wholewheat]);
     // The first bread is random: take the last one, which fits.
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.99);
     await openPage('/create');
@@ -583,7 +602,7 @@ describe('diet settings', () => {
 
   it.each(['/menu', '/latest'])('are out of reach on %s for a child nobody allowed to change them', async (path) => {
     logInAs({ ...parent, dietaryPreferences: ['kosher'], parents: [{ id: 'p1' }] });
-    answers['/users/u1'] = () => json(200, { success: true, data: { sandwiches: [sandwich] } });
+    answers['/users.byId'] = () => data({ sandwiches: [sandwich] });
     await openPage(path);
 
     expect(await screen.findByText('A parent sets your diet.')).toBeInTheDocument();
@@ -593,7 +612,7 @@ describe('diet settings', () => {
 
   it('show the diet in the builder, but locked, for a child nobody allowed to change it', async () => {
     logInAs({ ...parent, dietaryPreferences: ['kosher'], parents: [{ id: 'p1' }] });
-    answers['/ingredients'] = () => json(200, { success: true, data: [{ ...rye, dietaryPreferences: ['kosher'] }] });
+    answers['/ingredients.list'] = () => data([{ ...rye, dietaryPreferences: ['kosher'] }]);
     await openPage('/create');
 
     expect(await screen.findByRole('button', { name: /^Diet:\s*Kosher\s*\(a parent sets it\)$/ })).toBeDisabled();

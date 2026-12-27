@@ -1,12 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';
 import Modal from '@/components/Modal/Modal';
 import Panel from '@/components/Panel';
 import SandwichCard from '@/components/Sandwich/Card/SandwichCard';
 import { useIngredientsGlobalContext } from '@/context/IngredientsGlobalContext';
-import { fetchSandwichById } from '@/services/api-sandwiches';
-import type { Sandwich } from '@/types/domain';
-import { logResponse } from '@/utils/log';
+import { getApiError, trpc } from '@/services/trpc';
 
 interface SandwichModalProps {
   closeLink?: string;
@@ -14,60 +12,25 @@ interface SandwichModalProps {
   cardIndex?: number;
 }
 
-interface LoadResult {
-  /** `${sandwichId}:${reloadKey}` the result belongs to; lets us ignore results from a previous request. */
-  key: string;
-  sandwich: Sandwich | null;
-  error: { status?: number } | null;
-}
-
 const SandwichModal = ({ closeLink, cardIndex = 0 }: SandwichModalProps): React.JSX.Element | null => {
   const { areIngredientsReady } = useIngredientsGlobalContext();
-  /*
-   * Fetch the shared sandwich locally — never the builder draft. `useSandwich` seeds its reducer
-   * from the localStorage builder draft, so reading it here showed a stranger the visitor's own
-   * unsaved sandwich until (and unless) the fetch happened to overwrite it.
-   */
-  const [result, setResult] = useState<LoadResult | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
   // Get sandwichId from route params (for /sandwich/$sandwichId route) or query params (for gallery routes)
   const params = useParams({ strict: false });
   const search = useSearch({ strict: false });
   const sandwichId = params?.sandwichId || search?.sandwichId;
 
-  useEffect(() => {
-    if (!sandwichId) return;
-
-    const key = `${sandwichId}:${reloadKey}`;
-    let active = true;
-
-    void (async () => {
-      const res = await fetchSandwichById(sandwichId);
-      logResponse('🥪 Read sandwich', res);
-      // Ignore a stale response if the id/reloadKey changed or the modal unmounted mid-flight.
-      if (!active) return;
-
-      setResult({
-        key,
-        sandwich: res.success && res.data ? res.data : null,
-        error: res.success && res.data ? null : { status: res.error?.status },
-      });
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [sandwichId, reloadKey]);
+  // The sandwich the address names — never the builder draft, which `useSandwich` holds.
+  const {
+    data: sandwich,
+    error,
+    refetch,
+  } = useQuery(trpc.sandwiches.byId.queryOptions({ sandwichId: sandwichId ?? '' }, { enabled: Boolean(sandwichId) }));
 
   if (!sandwichId) {
     return null;
   }
 
-  // Only trust a result fetched for the current request; otherwise we're still loading.
-  const requestKey = `${sandwichId}:${reloadKey}`;
-  const activeResult = result?.key === requestKey ? result : null;
-  const sandwich = activeResult?.sandwich ?? null;
-  const loadError = activeResult?.error ?? null;
+  const loadError = error && !sandwich ? getApiError(error) : null;
 
   /*
    * Derive loading instead of tracking it in state: show the loader until the sandwich has
@@ -91,7 +54,7 @@ const SandwichModal = ({ closeLink, cardIndex = 0 }: SandwichModalProps): React.
       ) : loadError ? (
         <Panel icon="warning" title="Something went wrong">
           <p>We could not load this sandwich. Please try again.</p>
-          <button type="button" className="button button-primary" onClick={() => setReloadKey((key) => key + 1)}>
+          <button type="button" className="button button-primary" onClick={() => void refetch()}>
             Try again
           </button>
         </Panel>

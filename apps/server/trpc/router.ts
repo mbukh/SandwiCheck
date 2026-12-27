@@ -133,3 +133,6 @@ export const appRouter = router({
     }),
   }),
 });
+
+/** The client gets the types of all calls from this. */
+export type AppRouter = typeof appRouter;

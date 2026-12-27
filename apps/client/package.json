@@ -17,7 +17,10 @@
   },
   "dependencies": {
     "@sandwicheck/shared": "workspace:*",
+    "@tanstack/react-query": "^5.108.10",
     "@tanstack/react-router": "^1.172.1",
+    "@trpc/client": "^11.37.2",
+    "@trpc/tanstack-react-query": "^11.37.2",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "valibot": "^1.6.0"
@@ -25,6 +28,7 @@
   "devDependencies": {
     "@babel/core": "^7.29.7",
     "@rolldown/plugin-babel": "^0.2.3",
+    "@sandwicheck/server": "workspace:*",
     "@tailwindcss/vite": "^4.3.0",
     "@tanstack/react-router-devtools": "^1.167.7",
     "@tanstack/router-plugin": "^1.168.13",

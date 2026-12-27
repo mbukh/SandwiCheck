@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Link, useMatchRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import CardGrid from '@/components/CardGrid';
 import DietButton from '@/components/DietButton';
@@ -10,7 +10,7 @@ import SandwichCard from '@/components/Sandwich/Card/SandwichCard';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useIngredientsGlobalContext } from '@/context/IngredientsGlobalContext';
-import useGallery from '@/hooks/use-gallery';
+import useGallery, { type GallerySource } from '@/hooks/use-gallery';
 import { formatDiets } from '@/utils/diet-utils';
 import EmptyGallery from './EmptyGallery';
 import SandwichModal from './SandwichModal';
@@ -29,16 +29,6 @@ interface SandwichGalleryProps {
 const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): React.JSX.Element | null => {
   const { currentUser, isCurrentUserReady } = useAuthGlobalContext();
   const { areIngredientsReady, diets } = useIngredientsGlobalContext();
-  const {
-    gallerySandwiches,
-    setGallerySandwiches,
-    galleryError,
-    isGalleryLoading,
-    fetchSandwiches,
-    fetchUserSandwiches,
-  } = useGallery();
-  // Bumping this re-runs the data-fetching effect (the Retry button after a load failure).
-  const [reloadKey, setReloadKey] = useState(0);
   const [isDietIgnored, setIsDietIgnored] = useState(false);
   const chosenDiets = diets.join(',');
   const [previousDiets, setPreviousDiets] = useState(chosenDiets);
@@ -73,79 +63,22 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
     }
   }, [isCurrentUserReady, galleryType, currentUser, childId, navigate]);
 
-  /*
-   * Narrow the data-fetching effect to the fields it actually reads instead of the whole currentUser
-   * object: refreshSession hands back a new object identity on every call, which otherwise refetched
-   * the gallery on every auth tick.
-   */
   const { id: currentUserId, children: currentUserChildren } = currentUser;
+  const child = childId ? currentUserChildren?.find((candidate) => candidate.id === childId) : undefined;
 
   // A menu that belongs to someone shows everything in it.
   const isPublicGallery = !childId && galleryType !== 'personal';
   const isFilteredByDiet = isPublicGallery && diets.length > 0 && !isDietIgnored;
-  const shownDiets = isFilteredByDiet ? chosenDiets : '';
 
-  // Sandwiches picked for other diets must not stay while the new ones load, or fail to.
-  useEffect(() => {
-    setGallerySandwiches([]);
-  }, [shownDiets, setGallerySandwiches]);
+  const getSource = (): GallerySource | null => {
+    if (!areIngredientsReady || !isCurrentUserReady) return null;
+    // Someone else's child: the effect above leads away.
+    if (childId) return child ? { userId: child.id } : null;
+    if (galleryType === 'personal') return currentUserId ? { userId: currentUserId, isNewestFirst: true } : null;
+    return { diets: isFilteredByDiet ? diets : [], sortBy: galleryType === 'best' ? 'votesCount' : 'createdAt' };
+  };
+  const { gallerySandwiches, galleryError, isGalleryLoading, reloadGallery } = useGallery(getSource());
 
-  // Data fetching - use useEffect for async operations
-  useEffect(() => {
-    if (!areIngredientsReady || !isCurrentUserReady) {
-      return;
-    }
-
-    // Don't fetch data if we're redirecting (unauthenticated personal menu)
-    if (galleryType === 'personal' && !currentUserId) {
-      return;
-    }
-
-    // Don't fetch data if childId doesn't match
-    if (childId && !currentUserChildren?.some((child) => child.id === childId)) {
-      return;
-    }
-
-    const dietaryPreferences = isDietIgnored ? [] : diets;
-
-    void (async () => {
-      if (childId) {
-        await fetchUserSandwiches(childId);
-      } else if (galleryType === 'latest') {
-        await fetchSandwiches({ dietaryPreferences });
-      } else if (galleryType === 'best') {
-        await fetchSandwiches({ dietaryPreferences, sortBy: 'votesCount' });
-      } else if (currentUserId) {
-        /*
-         * For personal menu, fetch user sandwiches to ensure all fields (including images) are properly populated
-         * This prevents race conditions where currentUser.sandwiches might not have all fields after login
-         * Sort by createdAt (newest first) for personal menu
-         */
-        await fetchUserSandwiches(currentUserId, true);
-      }
-    })();
-  }, [
-    areIngredientsReady,
-    childId,
-    currentUserId,
-    currentUserChildren,
-    diets,
-    fetchSandwiches,
-    fetchUserSandwiches,
-    galleryType,
-    isCurrentUserReady,
-    isDietIgnored,
-    reloadKey,
-  ]);
-
-  // Clear gallery when user logs out (for personal menu)
-  useEffect(() => {
-    if (galleryType === 'personal' && isCurrentUserReady && !currentUser?.id) {
-      setGallerySandwiches([]);
-    }
-  }, [currentUser, galleryType, isCurrentUserReady, setGallerySandwiches]);
-
-  const child = childId ? currentUserChildren?.find((candidate) => candidate.id === childId) : undefined;
   const { title, path } = child
     ? { title: `${child.name}'s sandwich menu`, path: ROUTE_PATHS.FAMILY_CHILD.replace('$childId', child.id) }
     : GALLERIES[galleryType];
@@ -211,7 +144,7 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
       ) : galleryError ? (
         <Panel>
           <p>{galleryError}</p>
-          <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="button button-primary">
+          <button type="button" onClick={reloadGallery} className="button button-primary">
             Try again
           </button>
         </Panel>

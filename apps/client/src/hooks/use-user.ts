@@ -1,6 +1,7 @@
 import { type Dispatch, type SetStateAction, useCallback, useState } from 'react';
 import type { CreateChildDto, LoginChildDto, LoginDto, SignupDto, SignupPendingData } from '@sandwicheck/shared';
 import * as apiAuth from '@/services/api-auth';
+import { forgetPrivateData } from '@/services/trpc';
 import type { ApiResult } from '@/types/api';
 import type { Session, User } from '@/types/domain';
 import { logResponse } from '@/utils/log';
@@ -72,6 +73,7 @@ const useUser = (): UseUserResult => {
       return res;
     }
     localStorage.setItem('loggedIn', JSON.stringify(Date.now()));
+    forgetPrivateData();
     await refreshSession();
     return res;
   };
@@ -100,6 +102,7 @@ const useUser = (): UseUserResult => {
     const res = await apiAuth.logout();
     logResponse('🔓 Logout', res);
     applySession(null);
+    forgetPrivateData();
     localStorage.removeItem('loggedIn');
     return res;
   };
@@ -121,6 +124,7 @@ const useUser = (): UseUserResult => {
       return res;
     }
     localStorage.setItem('loggedIn', JSON.stringify(Date.now()));
+    forgetPrivateData();
     await refreshSession();
     return res;
   };
@@ -131,6 +135,7 @@ const useUser = (): UseUserResult => {
     if (!res?.success) {
       return res;
     }
+    forgetPrivateData();
     await refreshSession();
     return res;
   };

@@ -1,20 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import App from '@/App';
-import type * as ApiSandwichesModule from '@/services/api-sandwiches';
+import { data, stubServer } from './fakeServer';
 import { fakeLocalStorage } from './localStorageMock';
-
-vi.mock('../services/api-ingredients', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  getAllIngredients: vi.fn().mockResolvedValue({ data: [] }),
-}));
-
-vi.mock('../services/api-sandwiches', async (importOriginal) => {
-  const actual = await importOriginal<typeof ApiSandwichesModule>();
-  return {
-    ...actual,
-    fetchSandwiches: vi.fn().mockResolvedValue({ success: true, data: [] }),
-  };
-});
 
 describe('Render the App', () => {
   const originalLocalStorage = globalThis.localStorage;
@@ -27,6 +14,7 @@ describe('Render the App', () => {
   });
 
   afterAll(() => {
+    vi.unstubAllGlobals();
     Object.defineProperty(globalThis, 'localStorage', {
       value: originalLocalStorage,
       configurable: true,
@@ -35,6 +23,7 @@ describe('Render the App', () => {
 
   beforeEach(() => {
     globalThis.localStorage.clear();
+    stubServer(() => ({ '/ingredients.list': () => data([]), '/sandwiches.list': () => data([]) }));
   });
 
   it('renders the app', async () => {

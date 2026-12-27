@@ -79,7 +79,7 @@ const SandwichContext = createContext<SandwichContextValue | null>(null);
 const SandwichContextProvider = ({ children }: { children: ReactNode }): ReactNode => {
   const [draft, setDraft] = useState<LayerDraft | null>(null);
   const [history, setHistory] = useState<BuilderSandwich[]>([]);
-  const { ingredients, diets, areIngredientsReady, forceFetchIngredients } = useIngredientsGlobalContext();
+  const { ingredients, diets, areIngredientsReady } = useIngredientsGlobalContext();
   const { currentUser, setCurrentUser, isCurrentUserReady } = useAuthGlobalContext();
   const { sandwich, sandwichDispatch, isSavingSandwich, setIsSavingSandwich } = useSandwich();
 
@@ -90,10 +90,6 @@ const SandwichContextProvider = ({ children }: { children: ReactNode }): ReactNo
   const defaultName = buildDefaultSandwichName(currentUser.firstName);
   const isSandwichReady = sandwich.ingredients.length > 1;
   const hasToBeKosher = diets.includes(DIETARY_PREFERENCE.kosher);
-
-  useEffect(() => {
-    forceFetchIngredients();
-  }, [forceFetchIngredients]);
 
   // Initialize with random bread when sandwich is empty and ingredients are ready
   useEffect(() => {

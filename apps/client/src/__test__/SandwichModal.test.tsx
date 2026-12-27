@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import SandwichModal from '@/components/Sandwich/SandwichModal';
-import { fetchSandwichById } from '@/services/api-sandwiches';
-import type { ApiResult } from '@/types/api';
+import { queryClient } from '@/services/trpc';
 import type { Sandwich } from '@/types/domain';
+import { data, refusal, stubServer, WithQueries } from './fakeServer';
 
 const useParamsMock = vi.fn();
 const useSearchMock = vi.fn();
@@ -16,10 +16,6 @@ vi.mock('@/context/IngredientsGlobalContext', () => ({
   useIngredientsGlobalContext: () => ({ areIngredientsReady: true }),
 }));
 
-vi.mock('@/services/api-sandwiches', () => ({
-  fetchSandwichById: vi.fn(),
-}));
-
 // Isolate the modal: a passthrough Modal renders its children only once it is no longer loading.
 vi.mock('@/components/Modal/Modal', () => ({
   default: ({ children, isModalLoading }: { children: React.ReactNode; isModalLoading?: boolean }) =>
@@ -31,38 +27,38 @@ vi.mock('@/components/Sandwich/Card/SandwichCard', () => ({
   default: ({ sandwich }: { sandwich: Sandwich }) => <div>card:{sandwich.name}</div>,
 }));
 
-const fetchSandwichByIdMock = vi.mocked(fetchSandwichById);
-
-const fetched = (name: string): ApiResult<Sandwich> => ({ success: true, data: { name } as unknown as Sandwich });
-const failed = (status: number): ApiResult<Sandwich> => ({ success: false, error: { status, message: 'err' } });
+const getSandwich = vi.fn();
 
 describe('SandwichModal', () => {
   beforeEach(() => {
     useParamsMock.mockReturnValue({ sandwichId: 'shared-1' });
     useSearchMock.mockReturnValue({});
-    fetchSandwichByIdMock.mockReset();
+    queryClient.clear();
+    getSandwich.mockReset();
+    stubServer(() => ({ '/sandwiches.byId': getSandwich }));
     // A leftover builder draft in cache must never leak into the shared view.
     localStorage.setItem('sandwich', JSON.stringify({ name: 'DRAFT SANDWICH', ingredients: [] }));
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     localStorage.clear();
   });
 
   it('renders the fetched shared sandwich, not the cached builder draft', async () => {
-    fetchSandwichByIdMock.mockResolvedValue(fetched('Shared BLT'));
+    getSandwich.mockImplementation(() => data({ name: 'Shared BLT' }));
 
-    render(<SandwichModal />);
+    render(<SandwichModal />, { wrapper: WithQueries });
 
     expect(await screen.findByText('card:Shared BLT')).toBeInTheDocument();
     expect(screen.queryByText(/DRAFT SANDWICH/)).not.toBeInTheDocument();
-    expect(fetchSandwichByIdMock).toHaveBeenCalledWith('shared-1');
+    expect(getSandwich).toHaveBeenCalledWith(expect.anything(), { sandwichId: 'shared-1' });
   });
 
   it('shows a not-found message with no retry on a 404, never the draft', async () => {
-    fetchSandwichByIdMock.mockResolvedValue(failed(404));
+    getSandwich.mockImplementation(() => refusal(404, 'err'));
 
-    render(<SandwichModal />);
+    render(<SandwichModal />, { wrapper: WithQueries });
 
     expect(await screen.findByText("This sandwich doesn't exist or was removed.")).toBeInTheDocument();
     expect(screen.queryByText(/DRAFT SANDWICH/)).not.toBeInTheDocument();
@@ -70,11 +66,14 @@ describe('SandwichModal', () => {
   });
 
   it('shows a retryable error on a non-404 failure', async () => {
-    fetchSandwichByIdMock.mockResolvedValue(failed(500));
+    getSandwich.mockImplementation(() => refusal(500, 'err'));
 
-    render(<SandwichModal />);
+    render(<SandwichModal />, { wrapper: WithQueries });
 
     expect(await screen.findByText('We could not load this sandwich. Please try again.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+
+    getSandwich.mockImplementation(() => data({ name: 'Shared BLT' }));
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }));
+    expect(await screen.findByText('card:Shared BLT')).toBeInTheDocument();
   });
 });

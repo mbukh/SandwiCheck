@@ -18,12 +18,14 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
 COPY patches ./patches
 
 # Copy only the manifests this image needs: the client app and its workspace
-# dependency @sandwicheck/shared, so the workspace link resolves at install time.
+# dependencies, so the workspace links resolve at install time. Of the server
+# the client uses only types, which are gone from the build.
 COPY ./apps/client/package.json ./apps/client/
+COPY ./apps/server/package.json ./apps/server/
 COPY ./packages/shared/package.json ./packages/shared/
 
 # Install just the client subtree (client + shared); skips server-only native deps.
-RUN pnpm install --frozen-lockfile --filter "@sandwicheck/client..."
+RUN pnpm install --frozen-lockfile --filter "@sandwicheck/client..." --filter "!@sandwicheck/server"
 
 # Copy source for the client and the shared package it imports at build time.
 COPY ./apps/client ./apps/client
