@@ -39,8 +39,7 @@ const diets = v.optional(
 
 // ==== Auth ==== //
 
-/** `role` must be `child` or `parent`. */
-export const signupSchema = v.object({ name: text, email: text, password: text, role: text });
+export const signupSchema = v.object({ name: text, email: text, password: text });
 
 export const loginSchema = v.object({
   email: text,

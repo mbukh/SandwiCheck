@@ -1,6 +1,6 @@
 import { type Dispatch, type FormEvent, type SetStateAction, useState } from 'react';
 import { useMatchRoute, useNavigate } from '@tanstack/react-router';
-import { ERROR_CODE, ROLE } from '@sandwicheck/shared';
+import { ERROR_CODE } from '@sandwicheck/shared';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useModalContext } from '@/context/ModalContext';
@@ -37,7 +37,6 @@ interface UseFormResult {
   /** Whether the user consented to redeeming the parent invite token on login. */
   linkConsent: boolean;
   setLinkConsent: Dispatch<SetStateAction<boolean>>;
-  setRole: Dispatch<SetStateAction<string>>;
 }
 
 const useForm = (): UseFormResult => {
@@ -45,7 +44,6 @@ const useForm = (): UseFormResult => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [role, setRole] = useState('');
 
   const [errors, setErrors] = useState<string[]>([]);
   const [loginNeedsEmailConfirmation, setLoginNeedsEmailConfirmation] = useState(false);
@@ -156,20 +154,14 @@ const useForm = (): UseFormResult => {
     event.preventDefault();
     setErrors([]);
 
-    /*
-     * Invite links always create a dependent (child) account — the role select
-     * is not rendered in that flow, so the role must be derived here.
-     */
-    const effectiveRole = parentId ? ROLE.child : role;
-
-    const errorMessages = validateForm({ name, email, password, confirmPassword, role: effectiveRole });
+    const errorMessages = validateForm({ name, email, password, confirmPassword });
     if (errorMessages.length > 0) {
       setErrors(errorMessages);
       return;
     }
 
     // Signup never sends the invite token: it is redeemed at the first (consented) login instead.
-    const res = await signUp({ name, email, password, role: effectiveRole });
+    const res = await signUp({ name, email, password });
     if (res.error) {
       setErrors([res.error.message]);
       return;
@@ -217,7 +209,6 @@ const useForm = (): UseFormResult => {
     parentId,
     linkConsent,
     setLinkConsent,
-    setRole,
   };
 };
 

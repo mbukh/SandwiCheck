@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router';
+import { canManageFamily } from '@sandwicheck/shared';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import useReturnTo from '@/hooks/use-return-to';
 import useScrollLock from '@/hooks/use-scroll-lock';
@@ -45,7 +46,7 @@ const MobileMenu = ({
             <Link to={ROUTE_PATHS.MENU} className="nav-link" activeProps={{ className: 'active' }}>
               My menu
             </Link>
-            {user.roles?.includes('parent') && (
+            {canManageFamily(user) && (
               <Link to={ROUTE_PATHS.FAMILY} className="nav-link" activeProps={{ className: 'active' }}>
                 My family
               </Link>

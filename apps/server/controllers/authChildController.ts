@@ -1,4 +1,4 @@
-import type { CreateChildDto, CreateInviteData, LoginChildDto } from '@sandwicheck/shared';
+import { canManageFamily, type CreateChildDto, type CreateInviteData, type LoginChildDto } from '@sandwicheck/shared';
 import createHttpError from 'http-errors';
 import type mongoose from 'mongoose';
 import EXCLUDED_FIELDS from '#constants/excludeFields.ts';
@@ -26,15 +26,22 @@ const populateUserSessionData = async (userId?: mongoose.Types.ObjectId | string
     .populate('children', EXCLUDED_FIELDS);
 };
 
+const assertCanManageFamily = (user: UserDocument): void => {
+  if (!canManageFamily(user)) {
+    throw createHttpError.Forbidden('Not authorized to access this resource');
+  }
+};
+
 /*
  * @desc    Create a chid account
  * @route   POST /auth/create-child
- * @access  Private/Parent
+ * @access  Private, not for children
  */
 export const createChildUser = async (
   { user: parentUser, session }: Actor,
   input: CreateChildDto,
 ): Promise<UserDocument | null> => {
+  assertCanManageFamily(parentUser);
   const { name } = input;
 
   if (!name) {
@@ -119,7 +126,7 @@ export const getSession = async (actor: Actor): Promise<SessionData> => {
 /*
  * @desc    Create a parent invite token used to link children on signup/login
  * @route   POST /api/auth/create-invite
- * @access  Private/Parent
+ * @access  Private, not for children
  *
  * Replaces the previous flow where any raw parentId in the request body linked a
  * caller to an arbitrary user without consent. Only the (hashed) token is stored;
@@ -129,6 +136,7 @@ export const getSession = async (actor: Actor): Promise<SessionData> => {
  * live (one link onboards one child).
  */
 export const createInvite = async (parentUser: UserDocument): Promise<CreateInviteData> => {
+  assertCanManageFamily(parentUser);
   const rawToken = hashAndTokens.generateResetPasswordToken();
   const expiresInMs = Number.parseInt(process.env.INVITE_TOKEN_EXPIRES_IN || '604800000', 10); // default 7 days
 

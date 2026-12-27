@@ -127,14 +127,9 @@ export const signup = async (input: SignupDto, meta: RequestMeta): Promise<Pendi
   const name = input.name?.trim();
   const email = input.email?.trim().toLowerCase();
   const password = input.password;
-  const role = input.role?.trim();
 
-  if (!name || !email || !password || !role) {
+  if (!name || !email || !password) {
     throw createHttpError.BadRequest('All fields are required');
-  }
-
-  if (role !== ROLE.child && role !== ROLE.parent) {
-    throw createHttpError.BadRequest('Choose a valid user role: either child or parent');
   }
 
   // Mirror the schema checks here so an invalid field fails the same way whether or not the email is registered.
@@ -229,7 +224,7 @@ export const signup = async (input: SignupDto, meta: RequestMeta): Promise<Pendi
   const user = await User.create({
     name,
     email,
-    roles: [ROLE.user, role],
+    roles: [ROLE.user],
     password: await hashPassword(password),
     emailConfirmed: false,
     emailOwnerUnverified: true,

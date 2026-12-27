@@ -107,12 +107,10 @@ export const appRouter = router({
   /** Who is using the app: a person, or a parent as one of their children. */
   session: router({
     get: userProcedure.query(async ({ ctx }) => sent<Session>(await getSession(ctx.actor))),
-    createChild: roleProcedure(ROLE.parent)
+    createChild: userProcedure
       .input(as(createChildSchema))
       .mutation(async ({ ctx, input }) => sent<User>(await createChildUser(ctx.actor, input))),
-    createInvite: roleProcedure(ROLE.parent).mutation(
-      ({ ctx }): Promise<CreateInviteData> => createInvite(ctx.actor.user),
-    ),
+    createInvite: userProcedure.mutation(({ ctx }): Promise<CreateInviteData> => createInvite(ctx.actor.user)),
     loginChild: roleProcedure(ROLE.parent)
       .input(as(loginChildSchema))
       .mutation(async ({ ctx, input }) => sent<User>(await loginChildUser(ctx.actor, input))),

@@ -44,7 +44,7 @@ describe('useForm signUpHandler', () => {
     localStorage.clear();
   });
 
-  it('signs up as "child" through an invite link without sending the token, and keeps it for login', async () => {
+  it('signs up through an invite link without sending the token, and keeps it for login', async () => {
     // Simulate being on /signup/parent/$parentId
     matchRouteMock.mockImplementation(({ to }: { to: string }) =>
       to.includes('signup') ? { parentId: 'invite-token-123' } : false,
@@ -61,7 +61,6 @@ describe('useForm signUpHandler', () => {
       name: 'Kid Name',
       email: 'kid@example.com',
       password: 'secret-one',
-      role: 'child',
     });
     expect(readPendingInvite()).toEqual(
       expect.objectContaining({ token: 'invite-token-123', email: 'kid@example.com' }),
@@ -85,28 +84,11 @@ describe('useForm signUpHandler', () => {
     expect(readPendingInvite()).toBeNull();
   });
 
-  it('rejects a regular signup client-side when no role is selected', async () => {
+  it('keeps no invite after a regular signup', async () => {
     matchRouteMock.mockReturnValue(false);
 
     const { result } = renderHook(() => useForm());
     fillValidFields(result);
-
-    await act(async () => {
-      await result.current.signUpHandler(fakeSubmitEvent);
-    });
-
-    expect(signUpMock).not.toHaveBeenCalled();
-    expect(result.current.errors).toContain('Please select a valid role: either parent or child');
-  });
-
-  it('sends the selected role on a regular signup', async () => {
-    matchRouteMock.mockReturnValue(false);
-
-    const { result } = renderHook(() => useForm());
-    fillValidFields(result);
-    act(() => {
-      result.current.setRole('parent');
-    });
 
     await act(async () => {
       await result.current.signUpHandler(fakeSubmitEvent);
@@ -116,7 +98,6 @@ describe('useForm signUpHandler', () => {
       name: 'Kid Name',
       email: 'kid@example.com',
       password: 'secret-one',
-      role: 'parent',
     });
     expect(readPendingInvite()).toBeNull();
   });

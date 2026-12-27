@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useParams } from '@tanstack/react-router';
+import { canManageFamily } from '@sandwicheck/shared';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import useReturnTo from '@/hooks/use-return-to';
@@ -88,7 +89,7 @@ const Header = (): React.JSX.Element => {
                   <Link to={ROUTE_PATHS.MENU} className="nav-link mr-6 font-bold" activeProps={{ className: 'active' }}>
                     My menu
                   </Link>
-                  {user.roles?.includes('parent') && (
+                  {canManageFamily(user) && (
                     <Link
                       to={ROUTE_PATHS.FAMILY}
                       className="nav-link ml-6 xl:mx-10"

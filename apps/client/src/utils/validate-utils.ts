@@ -14,7 +14,6 @@ export interface ValidateFormParams {
   /** A new password. Do not check one for logging in here: it may be older than today's rules. */
   password?: string | null;
   confirmPassword?: string | null;
-  role?: string | null;
   sandwichName?: string | null;
   sandwichComment?: string | null;
 }
@@ -26,7 +25,6 @@ const validateForm = ({
   lastName = null,
   password = null,
   confirmPassword = null,
-  role = null,
   sandwichName = null,
   sandwichComment = null,
 }: ValidateFormParams = {}): string[] => {
@@ -61,10 +59,6 @@ const validateForm = ({
 
   if (confirmPassword != null && password != null && confirmPassword !== password) {
     errorMessages.push('The passwords do not match');
-  }
-
-  if (role != null && role !== 'parent' && role !== 'child') {
-    errorMessages.push('Please select a valid role: either parent or child');
   }
 
   if (sandwichName != null && sandwichName.length > 0 && sandwichName.length < 3) {

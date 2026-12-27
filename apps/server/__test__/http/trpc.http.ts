@@ -39,12 +39,17 @@ beforeAll(async () => {
 });
 
 const PUBLIC = ['ingredients.list', 'ingredients.byId', 'sandwiches.list', 'sandwiches.byId'];
-const ANY_USER = ['sandwiches.create', 'sandwiches.vote', 'users.current', 'session.get'];
+const ANY_USER = [
+  'sandwiches.create',
+  'sandwiches.vote',
+  'users.current',
+  'session.get',
+  'session.createChild',
+  'session.createInvite',
+];
 const WITH_ROLE: Record<string, Role> = {
   'ingredients.remove': ROLE.admin,
   'users.list': ROLE.admin,
-  'session.createChild': ROLE.parent,
-  'session.createInvite': ROLE.parent,
   'session.loginChild': ROLE.parent,
   'session.switchToParent': ROLE.child,
 };
@@ -93,6 +98,12 @@ describe('who may call a procedure', () => {
 
   it.each(Object.entries(WITH_ROLE))('%s: only the role %s', async (name) => {
     const cookie = await login(await createUser({ roles: ['user'] }));
+    expect((await call(name, strangersInput(), { cookie })).status).toBe(403);
+  });
+
+  it.each(['session.createChild', 'session.createInvite'])('%s: not a child', async (name) => {
+    const { parent } = await createFamily();
+    const cookie = await login(await createUser({ roles: ['user', 'child'], parents: [parent._id] }));
     expect((await call(name, strangersInput(), { cookie })).status).toBe(403);
   });
 

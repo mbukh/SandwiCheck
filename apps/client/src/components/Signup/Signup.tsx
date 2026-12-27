@@ -6,12 +6,10 @@ import Panel from '@/components/Panel';
 import ResendConfirmation from '@/components/ResendConfirmation';
 import TextField from '@/components/TextField';
 import { ROUTE_PATHS } from '@/constants/route-paths';
-import { SIGNUP_ROLES } from '@/constants/user-constants';
 import { useToast } from '@/context/ToastContext';
 import useForm from '@/hooks/use-form';
 import useResendConfirmation from '@/hooks/use-resend-confirmation';
 import useReturnTo from '@/hooks/use-return-to';
-import { capitalizeFirst } from '@/utils/utils';
 
 const Signup = (): React.JSX.Element => {
   const { showError } = useToast();
@@ -31,7 +29,6 @@ const Signup = (): React.JSX.Element => {
     confirmPassword,
     setConfirmPassword,
     signUpHandler,
-    setRole,
     parentId,
     errors,
   } = useForm();
@@ -61,7 +58,6 @@ const Signup = (): React.JSX.Element => {
         setEmail('');
         setPassword('');
         setConfirmPassword('');
-        setRole('');
       }
     } finally {
       setIsSubmitting(false);
@@ -147,27 +143,7 @@ const Signup = (): React.JSX.Element => {
           onChange={(event) => setConfirmPassword(event.target.value)}
         />
 
-        {parentId ? (
-          <FamilyConsent checked={tcAgreed} onChange={setTcAgreed} />
-        ) : (
-          <select
-            className="field"
-            name="role"
-            aria-label="Role"
-            defaultValue=""
-            onChange={(event) => setRole(event.target.value)}
-            required
-          >
-            <option value="" disabled>
-              Choose role
-            </option>
-            {SIGNUP_ROLES.map((role) => (
-              <option key={role} value={role}>
-                {capitalizeFirst(role)}
-              </option>
-            ))}
-          </select>
-        )}
+        {parentId && <FamilyConsent checked={tcAgreed} onChange={setTcAgreed} />}
 
         <button type="submit" className="button button-primary" disabled={isSubmitting}>
           {isSubmitting ? 'Creating account...' : 'Create an account'}
