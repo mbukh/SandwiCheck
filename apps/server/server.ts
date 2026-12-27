@@ -18,6 +18,8 @@ import authRoutes from './routes/authRoutes.ts';
 import ingredientsRoutes from './routes/ingredientsRoutes.ts';
 import sandwichesRoutes from './routes/sandwichesRoutes.ts';
 import usersRoutes from './routes/usersRoutes.ts';
+import { handleTrpc } from './trpc/init.ts';
+import { appRouter } from './trpc/router.ts';
 import type { AppEnv } from './types/app.ts';
 import logger, { generateRequestId, getLoggerLevel } from './utils/logger.ts';
 import { limitRequestBody } from './utils/requestInput.ts';
@@ -78,6 +80,8 @@ app.route('/api/v1/ingredients', ingredientsRoutes);
 app.route('/api/v1/sandwiches', sandwichesRoutes);
 app.route('/api/v1/auth', authRoutes);
 app.route('/api/v1/users', usersRoutes);
+
+app.all('/api/trpc/*', handleTrpc('/api/trpc', appRouter));
 
 app.all('/api/*', () => {
   throw createHttpError.NotFound('Route not found');

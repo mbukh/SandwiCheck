@@ -57,7 +57,7 @@ const findTokenOwner = async (token: string): Promise<UserDocument> => {
 };
 
 /** Find out who is asking, or throw a 401. */
-const authenticate = async (c: Context): Promise<Actor> => {
+export const authenticate = async (c: Context): Promise<Actor> => {
   const { token, parentToken } = readTokens(c);
 
   if (!token) {
