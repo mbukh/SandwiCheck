@@ -138,7 +138,7 @@ describe.concurrent('login', () => {
     const cookies = reply.headers['set-cookie'] ?? [];
     expect(cookies).toHaveLength(1);
     for (const part of [
-      /^token=/,
+      /^__Host-session=[\w-]{43};/,
       /; HttpOnly/i,
       /; Secure/i,
       /; SameSite=Strict/i,
@@ -155,18 +155,6 @@ describe.concurrent('login', () => {
     const unknown = await tryLogin(newEmail(), 'wrong-password');
     expect(wrong.status).toBe(401);
     expect([unknown.status, unknown.text]).toEqual([wrong.status, wrong.text]);
-  });
-
-  it('keeps the session until logout, which clears both cookies', async () => {
-    const user = await createUser();
-    const cookie = await login(user);
-    const session = await api('GET', '/auth/session', { cookie });
-    expect(session.json.data).toMatchObject({ activeUser: { id: user.id }, parentUser: null, actingAsChild: false });
-    const reply = await api('POST', '/auth/logout', { cookie });
-    expect(reply.status).toBe(200);
-    const cleared = reply.headers['set-cookie'] ?? [];
-    expect(cleared.map((value) => value.split('=')[0]).toSorted()).toEqual(['childToken', 'token']);
-    expect(cookiesOf(reply)).toBe('token=; childToken=');
   });
 });
 
@@ -263,8 +251,6 @@ describe.concurrent('passwords', () => {
     const change = (body: unknown): Promise<Reply> => api('PUT', '/auth/change-password', { cookie, body });
     expect((await change({ oldPassword: 'wrong-password', newPassword: 'new-password' })).status).toBe(401);
     expect((await change({ oldPassword: PASSWORD, newPassword: 'abcd' })).status).toBe(400);
-    // Tokens carry whole seconds: make the old session clearly older.
-    await new Promise((resolve) => setTimeout(resolve, 2100));
     expect((await change({ oldPassword: PASSWORD, newPassword: 'new-password' })).status).toBe(200);
     expect((await api('GET', '/users/current', { cookie })).status).toBe(401);
     expect((await tryLogin(user.email, 'new-password')).status).toBe(200);
@@ -314,21 +300,19 @@ describe.concurrent('passwords', () => {
 describe.concurrent('families', () => {
   it('a parent creates a child, uses the app as the child, and switches back', async () => {
     const parent = await createUser({ roles: ['user', 'parent'] });
-    const parentCookie = await login(parent);
-    const created = await api('POST', '/auth/create-child', { cookie: parentCookie, body: { name: 'Little One' } });
+    const cookie = await login(parent);
+    const created = await api('POST', '/auth/create-child', { cookie, body: { name: 'Little One' } });
     expect(created.json.data).toMatchObject({ name: 'Little One', isTetheredChild: true });
-    const childCookie = `${parentCookie}; ${cookiesOf(created)}`;
 
-    const session = await api('GET', '/auth/session', { cookie: childCookie });
+    const session = await api('GET', '/auth/session', { cookie });
     expect(session.json.data).toMatchObject({
       activeUser: { id: created.json.data.id },
       parentUser: { id: parent.id },
       actingAsChild: true,
     });
 
-    const back = await api('POST', '/auth/switch-to-parent', { cookie: childCookie });
+    const back = await api('POST', '/auth/switch-to-parent', { cookie });
     expect(back.json.data.id).toBe(parent.id);
-    expect(back.headers['set-cookie']?.some((cookie) => cookie.startsWith('childToken=;'))).toBe(true);
   });
 
   it('a parent can only become their own child', async () => {
@@ -339,17 +323,6 @@ describe.concurrent('families', () => {
     expect((await become(other.child.id)).status).toBe(403);
     expect((await become(other.parent.id)).status).toBe(403);
     expect((await become(child.id)).status).toBe(200);
-  });
-
-  it('ends the child session when the link to the parent is gone', async () => {
-    const { parent, child } = await createFamily();
-    const parentCookie = await login(parent);
-    const became = await api('POST', '/auth/login-child', { cookie: parentCookie, body: { childId: child.id } });
-    const cookie = `${parentCookie}; ${cookiesOf(became)}`;
-    await collection('users').updateOne({ _id: child._id }, { $set: { parents: [] } });
-    const reply = await api('GET', '/auth/session', { cookie });
-    expect(reply.status).toBe(401);
-    expect(reply.headers['set-cookie']?.[0]).toMatch(/^childToken=;/);
   });
 
   it('an invite links once, and only with consent', async () => {

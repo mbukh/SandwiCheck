@@ -21,7 +21,7 @@
 # HOST_PORT=5001
 # CONTAINER_PORT=5001
 
-# Production env file the container reads (Atlas MONGO_URI, JWT_SECRET, mail, ...).
+# Production env file the container reads (Atlas MONGO_URI, mail, ...).
 # Template: apps/server/config/.env.example
 # ENV_FILE=/app/sandwicheck/apps/server/config/.env
 

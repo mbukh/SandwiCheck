@@ -1,15 +1,11 @@
+import type { SessionDocument } from '#models/SessionModel.ts';
 import type { UserDocument } from '#models/UserModel.ts';
 
 /** Who is asking. `parentUser` is set while a parent uses the app as their child. */
 export interface Actor {
   user: UserDocument;
   parentUser?: UserDocument;
-}
-
-/** The user who is logged in from now on, and the token that proves it. */
-export interface NewSession {
-  token: string;
-  user: UserDocument | null;
+  session: SessionDocument;
 }
 
 /** What the auth log lines need to know about a request. */

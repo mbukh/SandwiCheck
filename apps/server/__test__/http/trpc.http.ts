@@ -265,32 +265,30 @@ describe('the answers', () => {
     expect((await call('sandwiches.byId', { sandwichId: id })).json.result.data.authorName).toBe('people');
   });
 
-  it('switch between a parent and a child, with safe cookies', async () => {
+  it('switch between a parent and a child', async () => {
     const { parent, child } = await createFamily();
     const cookie = await login(parent);
-    const sessionOf = async (cookies: string): Promise<Record<string, unknown>> =>
-      (await call('session.get', {}, { cookie: cookies })).json.result.data;
+    const getSession = async (): Promise<Record<string, unknown>> =>
+      (await call('session.get', {}, { cookie })).json.result.data;
 
-    const asChild = await call('session.loginChild', { childId: child.id }, { cookie });
-    for (const line of asChild.headers['set-cookie'] ?? []) {
-      expect(line).toMatch(/HttpOnly/);
-      expect(line).toMatch(/Secure/);
-      expect(line).toMatch(/SameSite=Strict/);
+    await call('session.loginChild', { childId: child.id }, { cookie });
+    expect(await getSession()).toMatchObject({ activeUser: { id: child.id }, actingAsChild: true });
+    await call('session.switchToParent', {}, { cookie });
+    expect(await getSession()).toMatchObject({ activeUser: { id: parent.id }, actingAsChild: false });
+    expect((await call('session.loginChild', { childId: stranger.id }, { cookie })).status).toBe(403);
+  });
+
+  it('move the end of a session along, with a safe cookie', async () => {
+    const user = await createUser();
+    const cookie = await login(user);
+    const expiresAt = new Date(Date.now() + 60_000);
+    await collection('sessions').updateOne({ userId: user._id }, { $set: { expiresAt } });
+    const reply = await call('session.get', {}, { cookie });
+    expect(reply.headers['set-cookie']).toHaveLength(1);
+    for (const part of [/HttpOnly/, /Secure/, /SameSite=Strict/, /^__Host-session=/]) {
+      expect(reply.headers['set-cookie']?.[0]).toMatch(part);
     }
-    const both = `${cookie}; ${cookiesOf(asChild)}`;
-    expect(await sessionOf(both)).toMatchObject({ activeUser: { id: child.id }, actingAsChild: true });
-
-    const back = await call('session.switchToParent', {}, { cookie: both });
-    expect(back.headers['set-cookie']).toHaveLength(2);
-    expect(back.headers['set-cookie']?.join(',')).toMatch(/childToken=;/);
-    expect(await sessionOf(cookiesOf(back))).toMatchObject({ activeUser: { id: parent.id }, actingAsChild: false });
-
-    // The link to the parent is gone: the child session ends and its cookie is removed.
-    await collection('users').updateOne({ _id: child._id }, { $set: { parents: [] } });
-    const ended = await call('session.get', {}, { cookie: both });
-    expect(ended.status).toBe(401);
-    expect(ended.headers['set-cookie']?.join(',')).toMatch(/childToken=;/);
-    expect((await call('session.loginChild', { childId: stranger.id }, { cookie })).status).toBeGreaterThanOrEqual(400);
+    expect(cookiesOf(reply)).toBe(cookie);
   });
 
   it('create a child and an invite, and change a profile', async () => {
@@ -298,7 +296,7 @@ describe('the answers', () => {
     const cookie = await login(parent);
     const created = await call('session.createChild', { name: 'Kid' }, { cookie });
     expect(created.json.result.data).toMatchObject({ name: 'Kid' });
-    expect(cookiesOf(created)).toMatch(/childToken=./);
+    await call('session.switchToParent', {}, { cookie });
     expect((await call('session.createInvite', {}, { cookie })).json.result.data.token).toMatch(/./);
 
     const change = { userId: created.json.result.data.id, dietaryPreferences: ['kosher'], roles: ['admin'] };

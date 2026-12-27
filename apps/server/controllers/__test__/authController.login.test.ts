@@ -11,7 +11,6 @@ vi.mock('#utils/delay.ts', () => ({ default: vi.fn(async () => {}) }));
 vi.mock('#utils/hashAndTokens.ts', () => ({
   generateResetPasswordToken: vi.fn(() => 'raw-token'),
   hashToken: vi.fn(() => 'hashed-token'),
-  generatePasswordToken: vi.fn(() => 'jwt'),
 }));
 vi.mock('#constants/mailing.ts', () => ({
   generateEmailConfirmationHtml: vi.fn(() => '<html>'),
@@ -84,7 +83,7 @@ describe('login invite-token consent gate', () => {
   const CREDENTIALS = { email: 'victim@example.com', password: 'secret1', inviteToken: 'raw-invite' };
 
   it('does not redeem the invite token when acceptInvite is missing', async () => {
-    expect(await login(CREDENTIALS, META)).toMatchObject({ token: 'jwt' });
+    expect(await login(CREDENTIALS, META)).toMatchObject({ _id: 'victim-id' });
 
     expect(User.findOneAndUpdate).not.toHaveBeenCalled();
     expect(createUserParentsConnections).not.toHaveBeenCalled();
@@ -93,7 +92,7 @@ describe('login invite-token consent gate', () => {
   it('redeems the invite token once when acceptInvite is true (token consumed, link made)', async () => {
     vi.mocked(User.findOneAndUpdate).mockResolvedValue({ _id: 'parent-id' });
 
-    expect(await login({ ...CREDENTIALS, acceptInvite: true }, META)).toMatchObject({ token: 'jwt' });
+    expect(await login({ ...CREDENTIALS, acceptInvite: true }, META)).toMatchObject({ _id: 'victim-id' });
 
     // The token is found-and-cleared in a single operation (single-use).
     expect(User.findOneAndUpdate).toHaveBeenCalledTimes(1);

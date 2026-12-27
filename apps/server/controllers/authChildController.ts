@@ -3,9 +3,10 @@ import createHttpError from 'http-errors';
 import type mongoose from 'mongoose';
 import EXCLUDED_FIELDS from '#constants/excludeFields.ts';
 import User, { type UserDocument } from '#models/UserModel.ts';
-import type { Actor, NewSession } from '#types/app.ts';
+import type { Actor } from '#types/app.ts';
 import * as hashAndTokens from '#utils/hashAndTokens.ts';
 import { createUserParentsConnections } from '#utils/manageUserConnections.ts';
+import { setActiveChild } from '#utils/sessions.ts';
 
 interface SessionData {
   activeUser: UserDocument;
@@ -30,7 +31,10 @@ const populateUserSessionData = async (userId?: mongoose.Types.ObjectId | string
  * @route   POST /auth/create-child
  * @access  Private/Parent
  */
-export const createChildUser = async (parentUser: UserDocument, input: CreateChildDto): Promise<NewSession> => {
+export const createChildUser = async (
+  { user: parentUser, session }: Actor,
+  input: CreateChildDto,
+): Promise<UserDocument | null> => {
   const { name } = input;
 
   if (!name) {
@@ -45,9 +49,9 @@ export const createChildUser = async (parentUser: UserDocument, input: CreateChi
 
   await createUserParentsConnections(childUser, parentUser._id);
 
-  const token = hashAndTokens.generatePasswordToken({ id: childUser._id });
+  await setActiveChild(session, childUser._id);
 
-  return { token, user: await populateUserSessionData(childUser._id) };
+  return populateUserSessionData(childUser._id);
 };
 
 /*
@@ -55,24 +59,14 @@ export const createChildUser = async (parentUser: UserDocument, input: CreateChi
  * @route   POST /auth/switch-to-parent
  * @access  Private/Child
  */
-export const switchToParent = async ({ user, parentUser }: Actor): Promise<NewSession> => {
+export const switchToParent = async ({ parentUser, session }: Actor): Promise<UserDocument | null> => {
   if (!parentUser) {
     throw createHttpError.BadRequest('A logged-in parent required to switch back');
   }
 
-  /*
-   * Defense-in-depth: parentUser already derives from a verified parentToken, but assert the current
-   * child is still linked to that parent (the link could have been removed mid-session) before
-   * minting a parent session.
-   */
-  const stillLinked = user.parents.some((parentId) => parentId.equals(parentUser._id));
-  if (!stillLinked) {
-    throw createHttpError.Forbidden('Not authorized to switch to this parent');
-  }
+  await setActiveChild(session);
 
-  const token = hashAndTokens.generatePasswordToken({ id: parentUser._id });
-
-  return { token, user: await populateUserSessionData(parentUser._id) };
+  return populateUserSessionData(parentUser._id);
 };
 
 /*
@@ -80,7 +74,10 @@ export const switchToParent = async ({ user, parentUser }: Actor): Promise<NewSe
  * @route   POST /api/auth/login-child
  * @access  Private/Parent
  */
-export const loginChildUser = async (parentUser: UserDocument, input: LoginChildDto): Promise<NewSession> => {
+export const loginChildUser = async (
+  { user: parentUser, session }: Actor,
+  input: LoginChildDto,
+): Promise<UserDocument | null> => {
   const { childId } = input;
 
   if (!childId) {
@@ -97,9 +94,9 @@ export const loginChildUser = async (parentUser: UserDocument, input: LoginChild
     throw createHttpError.NotFound('Child account not found');
   }
 
-  const token = hashAndTokens.generatePasswordToken({ id: childUser._id });
+  await setActiveChild(session, childUser._id);
 
-  return { token, user: await populateUserSessionData(childUser._id) };
+  return populateUserSessionData(childUser._id);
 };
 
 /*

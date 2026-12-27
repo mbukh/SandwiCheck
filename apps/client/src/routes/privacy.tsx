@@ -26,6 +26,7 @@ function Privacy(): React.JSX.Element {
         <li>Your password, only as a hash, never as plain text: to log you in.</li>
         <li>Your sandwiches, menu and votes: to show them to you and to others, as described below.</li>
         <li>Who is in your family: so that parents can plan for their children.</li>
+        <li>When you logged in: to keep you logged in.</li>
         <li>
           Your diet, if you or a parent set one: to show the sandwiches that fit. It is optional. A diet can say
           something about religion or health, so leave it empty if you do not want us to store it.
@@ -92,14 +93,14 @@ function Privacy(): React.JSX.Element {
 
       <h2>Cookies and your browser</h2>
       <p>
-        We set only cookies that the login needs. They end when you log out, or by themselves after some time. Your
-        browser also keeps a few things for you, such as an unsaved sandwich.
+        We set only cookies that the login needs. A login ends when you log out, after 30 days without a visit, and
+        after 180 days at the latest. Your browser also keeps a few things for you, such as an unsaved sandwich.
       </p>
 
       <h2>How we protect it</h2>
       <p>
-        The connection between you and SandwiCheck is encrypted. Passwords and the links in our mails are stored only as
-        hashes.
+        The connection between you and SandwiCheck is encrypted. Passwords, logins and the links in our mails are stored
+        only as hashes.
       </p>
 
       <h2>How long we keep it, and how to delete it</h2>

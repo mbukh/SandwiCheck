@@ -33,7 +33,6 @@ import {
 } from '#controllers/sandwichesController.ts';
 import { deleteUser, getUser, getUsers, updateUser } from '#controllers/usersController.ts';
 import { addSandwichToWeekMenu, removeSandwichFromWeekMenu } from '#controllers/userWeekMenuController.ts';
-import { removeCookie, setTokenCookie } from '#utils/cookies.ts';
 import {
   as,
   idOf,
@@ -110,27 +109,14 @@ export const appRouter = router({
     get: userProcedure.query(async ({ ctx }) => sent<Session>(await getSession(ctx.actor))),
     createChild: roleProcedure(ROLE.parent)
       .input(as(createChildSchema))
-      .mutation(async ({ ctx, input }) => {
-        const { token, user } = await createChildUser(ctx.actor.user, input);
-        setTokenCookie(ctx.c, 'childToken', token);
-        return sent<User>(user);
-      }),
+      .mutation(async ({ ctx, input }) => sent<User>(await createChildUser(ctx.actor, input))),
     createInvite: roleProcedure(ROLE.parent).mutation(
       ({ ctx }): Promise<CreateInviteData> => createInvite(ctx.actor.user),
     ),
     loginChild: roleProcedure(ROLE.parent)
       .input(as(loginChildSchema))
-      .mutation(async ({ ctx, input }) => {
-        const { token, user } = await loginChildUser(ctx.actor.user, input);
-        setTokenCookie(ctx.c, 'childToken', token);
-        return sent<User>(user);
-      }),
-    switchToParent: roleProcedure(ROLE.child).mutation(async ({ ctx }) => {
-      const { token, user } = await switchToParent(ctx.actor);
-      removeCookie(ctx.c, 'childToken');
-      setTokenCookie(ctx.c, 'token', token);
-      return sent<User>(user);
-    }),
+      .mutation(async ({ ctx, input }) => sent<User>(await loginChildUser(ctx.actor, input))),
+    switchToParent: roleProcedure(ROLE.child).mutation(async ({ ctx }) => sent<User>(await switchToParent(ctx.actor))),
   }),
 });
 

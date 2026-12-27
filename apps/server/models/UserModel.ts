@@ -226,14 +226,9 @@ userSchema.pre('save', async function () {
   this.dietaryPreferences = [...new Set(this.dietaryPreferences)];
   this.favoriteSandwiches = [...new Set(this.favoriteSandwiches)];
 
-  /*
-   * Stamp password changes so protect() can reject JWTs issued before them —
-   * this is what makes change/reset-password actually evict stolen sessions.
-   * Skipped on creation (the signup token is issued right after the first save)
-   * and backdated 1s so a token signed within the same second stays valid.
-   */
+  // Sessions that started before this time are refused: a new password throws out whoever stole one.
   if (this.isModified('password') && !this.isNew) {
-    this.passwordChangedAt = new Date(Date.now() - 1000);
+    this.passwordChangedAt = new Date();
   }
 
   // update tethered child if a child gets an email

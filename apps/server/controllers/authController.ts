@@ -26,7 +26,7 @@ import {
 } from '#constants/mailing.ts';
 import { EMAIL_PATTERN } from '#constants/usersConstants.ts';
 import User, { type UserDocument } from '#models/UserModel.ts';
-import type { NewSession, RequestMeta } from '#types/app.ts';
+import type { RequestMeta } from '#types/app.ts';
 import delay from '#utils/delay.ts';
 import { countLoginAttempt, countMail, forgetLoginAttempts } from '#utils/emailLimits.ts';
 import * as hashAndTokens from '#utils/hashAndTokens.ts';
@@ -291,7 +291,7 @@ export const signup = async (input: SignupDto, meta: RequestMeta): Promise<Pendi
  * @route   POST /api/auth/login
  * @access  Public
  */
-export const login = async (input: LoginDto, meta: RequestMeta): Promise<NewSession> => {
+export const login = async (input: LoginDto, meta: RequestMeta): Promise<UserDocument> => {
   // Sanitize and trim inputs
   const email = input.email?.trim().toLowerCase();
   const password = input.password;
@@ -353,7 +353,10 @@ export const login = async (input: LoginDto, meta: RequestMeta): Promise<NewSess
    */
   const userData = await User.findById(user._id).select(EXCLUDED_FIELDS);
 
-  return { token: hashAndTokens.generatePasswordToken({ id: user._id }), user: userData };
+  if (!userData) {
+    throw createHttpError.Unauthorized('Invalid email or password');
+  }
+  return userData;
 };
 
 /*

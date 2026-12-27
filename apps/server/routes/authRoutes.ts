@@ -30,9 +30,9 @@ import { authorize, protect } from '#middleware/authMiddleware.ts';
 import { createRateLimit } from '#middleware/rateLimit.ts';
 import type { AppEnv } from '#types/app.ts';
 import { getRequestMeta } from '#utils/clientIp.ts';
-import { removeCookie, setTokenCookie } from '#utils/cookies.ts';
 import { reply } from '#utils/reply.ts';
 import { readJson } from '#utils/requestInput.ts';
+import { endSession, startSession } from '#utils/sessions.ts';
 
 /*
  * Per-IP rate limiters for sensitive auth endpoints, stricter than the global API
@@ -84,8 +84,8 @@ router.post('/signup', signupRateLimit, async (c) =>
 );
 
 router.post('/login', loginRateLimit, async (c) => {
-  const { token, user } = await login(await readJson(c, loginSchema), getRequestMeta(c));
-  setTokenCookie(c, 'token', token);
+  const user = await login(await readJson(c, loginSchema), getRequestMeta(c));
+  await startSession(c, user._id);
   return reply(c, { data: user });
 });
 
@@ -99,28 +99,21 @@ router.post('/resend-confirmation', resendConfirmationRateLimit, async (c) =>
   reply(c, await resendConfirmation(await readJson(c, emailSchema), getRequestMeta(c))),
 );
 
-router.post('/create-child', protect, authorize(ROLE.parent), async (c) => {
-  const { token, user } = await createChildUser(c.get('actor').user, await readJson(c, createChildSchema));
-  setTokenCookie(c, 'childToken', token);
-  return reply(c, { data: user });
-});
+router.post('/create-child', protect, authorize(ROLE.parent), async (c) =>
+  reply(c, { data: await createChildUser(c.get('actor'), await readJson(c, createChildSchema)) }),
+);
 
 router.post('/create-invite', protect, authorize(ROLE.parent), async (c) =>
   reply(c, { data: await createInvite(c.get('actor').user) }),
 );
 
-router.post('/login-child', protect, authorize(ROLE.parent), async (c) => {
-  const { token, user } = await loginChildUser(c.get('actor').user, await readJson(c, loginChildSchema));
-  setTokenCookie(c, 'childToken', token);
-  return reply(c, { data: user });
-});
+router.post('/login-child', protect, authorize(ROLE.parent), async (c) =>
+  reply(c, { data: await loginChildUser(c.get('actor'), await readJson(c, loginChildSchema)) }),
+);
 
-router.post('/switch-to-parent', protect, authorize(ROLE.child), async (c) => {
-  const { token, user } = await switchToParent(c.get('actor'));
-  removeCookie(c, 'childToken');
-  setTokenCookie(c, 'token', token);
-  return reply(c, { data: user });
-});
+router.post('/switch-to-parent', protect, authorize(ROLE.child), async (c) =>
+  reply(c, { data: await switchToParent(c.get('actor')) }),
+);
 
 router.put('/change-password', changePasswordRateLimit, protect, async (c) =>
   reply(c, await changePassword(c.get('actor').user, await readJson(c, changePasswordSchema), getRequestMeta(c))),
@@ -134,9 +127,9 @@ router.put('/reset-password/:resetToken', tokenVerificationRateLimit, async (c) 
   reply(c, await resetPassword(c.req.param('resetToken'), await readJson(c, resetPasswordSchema), getRequestMeta(c))),
 );
 
-router.post('/logout', protect, (c) => {
-  removeCookie(c, 'token');
-  removeCookie(c, 'childToken');
+// Open to everybody: a browser with an ended session has to get rid of its cookie too.
+router.post('/logout', async (c) => {
+  await endSession(c);
   return reply(c, { message: 'User logged out' });
 });
 
