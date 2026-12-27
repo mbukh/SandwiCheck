@@ -72,6 +72,9 @@ data/
 **/uploads/*
 !**/uploads/.gitkeep
 
+# Raw pictures that no page uses
+resources
+
 # Misc
 .cache
 *.pem
