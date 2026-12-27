@@ -26,8 +26,8 @@ const fillValidFields = (result: { current: ReturnType<typeof useForm> }): void 
   act(() => {
     result.current.setName('Kid Name');
     result.current.setEmail('kid@example.com');
-    result.current.setPassword('secret1');
-    result.current.setConfirmPassword('secret1');
+    result.current.setPassword('secret-one');
+    result.current.setConfirmPassword('secret-one');
   });
 };
 
@@ -60,7 +60,7 @@ describe('useForm signUpHandler', () => {
     expect(signUpMock).toHaveBeenCalledWith({
       name: 'Kid Name',
       email: 'kid@example.com',
-      password: 'secret1',
+      password: 'secret-one',
       role: 'child',
     });
     expect(readPendingInvite()).toEqual(
@@ -115,7 +115,7 @@ describe('useForm signUpHandler', () => {
     expect(signUpMock).toHaveBeenCalledWith({
       name: 'Kid Name',
       email: 'kid@example.com',
-      password: 'secret1',
+      password: 'secret-one',
       role: 'parent',
     });
     expect(readPendingInvite()).toBeNull();
@@ -133,7 +133,7 @@ describe('useForm LoginHandler', () => {
   const fillLogin = (result: { current: ReturnType<typeof useForm> }): void => {
     act(() => {
       result.current.setEmail('user@example.com');
-      result.current.setPassword('secret1');
+      result.current.setPassword('secret-one');
     });
   };
 
@@ -204,7 +204,7 @@ describe('useForm LoginHandler', () => {
 
     expect(logInMock).toHaveBeenCalledWith({
       email: 'user@example.com',
-      password: 'secret1',
+      password: 'secret-one',
       inviteToken: undefined,
       acceptInvite: undefined,
     });
@@ -228,7 +228,7 @@ describe('useForm LoginHandler', () => {
 
     expect(logInMock).toHaveBeenCalledWith({
       email: 'user@example.com',
-      password: 'secret1',
+      password: 'secret-one',
       inviteToken: 'parent-invite-1',
       acceptInvite: true,
     });

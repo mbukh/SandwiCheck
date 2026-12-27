@@ -119,8 +119,8 @@ describe('invite token survives signup → confirm email → login', () => {
     act(() => {
       signup.result.current.setName('Kid Name');
       signup.result.current.setEmail('kid@example.com');
-      signup.result.current.setPassword('secret1');
-      signup.result.current.setConfirmPassword('secret1');
+      signup.result.current.setPassword('secret-one');
+      signup.result.current.setConfirmPassword('secret-one');
     });
     await act(async () => {
       await signup.result.current.signUpHandler(fakeSubmitEvent);
@@ -133,7 +133,7 @@ describe('invite token survives signup → confirm email → login', () => {
       .mockResolvedValueOnce(PASSWORD_REQUIRED)
       .mockResolvedValueOnce({ success: true, message: 'Email confirmed', data: { email: 'kid@example.com' } });
     renderConfirmPage();
-    await submitSignupPassword('secret1');
+    await submitSignupPassword('secret-one');
     const link = await screen.findByRole('link', { name: 'Log In' });
     const parentId = link.getAttribute('href')!.replace('/login/parent/', '');
     expect(parentId).toBe('invite-xyz');
@@ -144,7 +144,7 @@ describe('invite token survives signup → confirm email → login', () => {
     const login = renderHook(() => useForm());
     act(() => {
       login.result.current.setEmail('kid@example.com');
-      login.result.current.setPassword('secret1');
+      login.result.current.setPassword('secret-one');
       login.result.current.setLinkConsent(true);
     });
     await act(async () => {
@@ -153,7 +153,7 @@ describe('invite token survives signup → confirm email → login', () => {
 
     expect(logInMock).toHaveBeenCalledWith({
       email: 'kid@example.com',
-      password: 'secret1',
+      password: 'secret-one',
       inviteToken: 'invite-xyz',
       acceptInvite: true,
     });
@@ -177,11 +177,11 @@ describe('confirm-email page: account password step', () => {
     await screen.findByLabelText('Enter your account password');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
-    await submitSignupPassword('secret1');
+    await submitSignupPassword('secret-one');
 
     expect(await screen.findByText('Email Confirmed Successfully!')).toBeInTheDocument();
     expect(apiAuth.confirmEmail).toHaveBeenNthCalledWith(1, 'email-confirm-token');
-    expect(apiAuth.confirmEmail).toHaveBeenNthCalledWith(2, 'email-confirm-token', 'secret1');
+    expect(apiAuth.confirmEmail).toHaveBeenNthCalledWith(2, 'email-confirm-token', 'secret-one');
   });
 
   it('keeps the account unconfirmed on a wrong password and points to password reset', async () => {

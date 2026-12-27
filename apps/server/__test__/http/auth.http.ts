@@ -88,7 +88,7 @@ describe.concurrent('sign-up and email confirmation', () => {
       { email, name: 'ab' },
       { email, name: 'x'.repeat(200) },
       { email, password: 'abcd' },
-      { email, password: 'x'.repeat(31) },
+      { email, password: 'x'.repeat(129) },
       { email, role: 'admin' },
       { email, role: '' },
     ];
@@ -152,7 +152,7 @@ describe.concurrent('login', () => {
   it('answers the same for an unknown email and a wrong password', async () => {
     const user = await createUser();
     const wrong = await tryLogin(user.email, 'wrong-password');
-    const unknown = await tryLogin('nobody@example.com', 'wrong-password');
+    const unknown = await tryLogin(newEmail(), 'wrong-password');
     expect(wrong.status).toBe(401);
     expect([unknown.status, unknown.text]).toEqual([wrong.status, wrong.text]);
   });
@@ -186,17 +186,75 @@ describe.concurrent('passwords', () => {
     }
   });
 
-  // The old server cleaned HTML out of passwords before saving them.
-  it.each([
-    ['salt&pepper1', 'salt&amp;pepper1'],
-    ['hello<world99', 'hello'],
-  ])('%s, saved in its old form, still works', async (password, oldForm) => {
-    const user = await createUser({ password: await bcrypt.hash(oldForm, 4) });
-    const cookie = await login(user, password);
-    expect((await tryLogin(user.email, oldForm)).status).toBe(401);
-    // Replacing the old hash must not end the sessions of other devices.
-    expect((await api('GET', '/users/current', { cookie })).status).toBe(200);
-    expect(await readUser(user)).not.toHaveProperty('passwordChangedAt');
+  it('saved in the old way are right only for getting a new one', async () => {
+    const user = await createUser({ password: await bcrypt.hash(PASSWORD, 4) });
+    const right = await tryLogin(user.email, PASSWORD);
+    expect([right.status, right.json.error.code]).toEqual([403, ERROR_CODE.passwordResetRequired]);
+    expect(right.headers).not.toHaveProperty('set-cookie');
+    const wrong = await tryLogin(user.email, 'wrong-password');
+    const unknown = await tryLogin(newEmail(), 'wrong-password');
+    expect(wrong.text).toBe(unknown.text);
+
+    expect((await resetPassword(user, 'new-password')).status).toBe(200);
+    expect((await tryLogin(user.email, PASSWORD)).status).toBe(401);
+    expect((await tryLogin(user.email, 'new-password')).status).toBe(200);
+  });
+
+  it('are refused with a reason when they are easy to guess', async () => {
+    const refused = async (password: string, email = newEmail()): Promise<string> => {
+      const reply = await signup({ email, password });
+      expect(reply.status).toBe(400);
+      return reply.json.error.message;
+    };
+    expect(await refused('seven77')).toMatch(/at least 8/);
+    expect(await refused('x'.repeat(129))).toMatch(/at most 128/);
+    expect(await refused('correct-horse-leaked')).toMatch(/leak/);
+    expect(await refused('SandwiCheck')).toMatch(/guess/);
+    const email = newEmail();
+    expect(await refused(email.toUpperCase(), email)).toMatch(/guess/);
+    // The reply must not depend on whether the address has an account.
+    const { email: taken } = await createUser();
+    expect(await refused('correct-horse-leaked', taken)).toMatch(/leak/);
+  });
+
+  it('can be long, and are allowed when the leak check gives no answer', async () => {
+    expect((await signup({ email: newEmail(), password: '🥪'.repeat(128) })).status).toBe(200);
+    expect((await signup({ email: newEmail(), password: 'leak-check-is-down' })).status).toBe(200);
+  });
+
+  it('can be guessed only 30 times an hour for one email, from any address', async () => {
+    const user = await createUser();
+    for (const email of [user.email, newEmail()]) {
+      const guesses = await Promise.all(Array.from({ length: 31 }, () => tryLogin(email, 'wrong-password')));
+      expect(guesses.filter(({ status }) => status === 401)).toHaveLength(30);
+      expect(guesses.filter(({ status }) => status === 429)).toHaveLength(1);
+    }
+    expect((await tryLogin(user.email, PASSWORD)).status).toBe(429);
+    expect((await resetPassword(user, 'new-password')).status).toBe(200);
+    expect((await tryLogin(user.email, 'new-password')).status).toBe(200);
+  });
+
+  it('can be reset with three mails to one address, from any IP, and the newest link still works', async () => {
+    const user = await createUser();
+    const forgot = async (email: string): Promise<number> =>
+      (await api('POST', '/auth/forgot-password', { body: { email } })).status;
+    expect(await Promise.all([forgot(user.email), forgot(user.email)])).toEqual([200, 200]);
+    expect(await forgot(user.email)).toBe(200);
+    const mail = await mailTo(user.email);
+    expect(await forgot(user.email.toUpperCase())).toBe(429);
+    expect(await mailTo(user.email)).toBe(mail);
+    const url = `/auth/reset-password/${tokenIn(mail, 'reset-password')}`;
+    expect((await api('PUT', url, { body: { newPassword: 'new-password' } })).status).toBe(200);
+    // The same for an address without an account.
+    const email = newEmail();
+    const replies = await Promise.all(Array.from({ length: 4 }, () => forgot(email)));
+    expect(replies.toSorted()).toEqual([200, 200, 200, 429]);
+  });
+
+  it('tell their owner by mail when they change', async ({ expect }) => {
+    const user = await createUser();
+    await resetPassword(user, 'new-password');
+    await expect.poll(() => mailTo(user.email), { timeout: 3000 }).toMatch(/Subject: Your password was changed/);
   });
 
   it('change only with the old one, and end all other sessions', async () => {

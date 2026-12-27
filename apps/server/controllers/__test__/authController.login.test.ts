@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('#models/UserModel.ts', () => ({
   default: { findOne: vi.fn(), findOneAndUpdate: vi.fn(), findById: vi.fn() },
 }));
-vi.mock('bcryptjs', () => ({ default: { compare: vi.fn() } }));
+vi.mock('#utils/passwords.ts', () => ({ checkPassword: vi.fn() }));
 vi.mock('#utils/logger.ts', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('#utils/mailer.ts', () => ({ default: vi.fn(async () => {}) }));
 vi.mock('#utils/delay.ts', () => ({ default: vi.fn(async () => {}) }));
@@ -23,7 +23,7 @@ vi.mock('#utils/manageUserConnections.ts', () => ({ createUserParentsConnections
 
 const { login } = await import('../authController.ts');
 const { default: User } = await import('#models/UserModel.ts');
-const { default: bcrypt } = await import('bcryptjs');
+const { checkPassword } = await import('#utils/passwords.ts');
 const { createUserParentsConnections } = await import('#utils/manageUserConnections.ts');
 
 const META = { requestId: 'r1', ip: '127.0.0.1' };
@@ -47,7 +47,7 @@ describe('login email-confirmation rejection', () => {
           isTetheredChild: false,
         }),
     } as never);
-    vi.mocked(bcrypt.compare).mockResolvedValue(true as never);
+    vi.mocked(checkPassword).mockResolvedValue('right');
 
     await expect(login({ email: 'user@example.com', password: 'secret1' }, META)).rejects.toMatchObject({
       status: 401,
@@ -70,7 +70,7 @@ describe('login invite-token consent gate', () => {
           isTetheredChild: false,
         }),
     } as never);
-    vi.mocked(bcrypt.compare).mockResolvedValue(true as never);
+    vi.mocked(checkPassword).mockResolvedValue('right');
     // Final response fetch (user data without sensitive fields).
     vi.mocked(User.findById).mockReturnValue({
       select: () => Promise.resolve({ _id: 'victim-id', email: 'victim@example.com' }),

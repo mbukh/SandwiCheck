@@ -1,5 +1,4 @@
 import { ROLE, type UpdateUserDto } from '@sandwicheck/shared';
-import bcrypt from 'bcryptjs';
 import createHttpError from 'http-errors';
 import type mongoose from 'mongoose';
 import { PROFILE_PICTURES_DIR } from '#config/dir.ts';
@@ -14,11 +13,13 @@ import { NO_USER_SANDWICH_USERNAME } from '#constants/sandwichConstants.ts';
 import Sandwich from '#models/SandwichModel.ts';
 import User, { type UserDocument } from '#models/UserModel.ts';
 import type { Actor } from '#types/app.ts';
+import { countMail } from '#utils/emailLimits.ts';
 import { removeFile, saveBufferToFile } from '#utils/fileUtils.ts';
 import * as hashAndTokens from '#utils/hashAndTokens.ts';
 import logger from '#utils/logger.ts';
 import sendEmail from '#utils/mailer.ts';
 import { removeUserConnections } from '#utils/manageUserConnections.ts';
+import { hashPassword } from '#utils/passwords.ts';
 
 /*
  * @desc    Get all users
@@ -112,6 +113,7 @@ export const updateUser = async (
     if (emailTaken) {
       throw createHttpError.BadRequest('Unable to update to that email address');
     }
+    await countMail('addressChange', normalizedEmail);
 
     user.email = normalizedEmail;
     // Email changed - require re-confirmation
@@ -130,9 +132,8 @@ export const updateUser = async (
     const confirmationURL = `${process.env.CLIENT_URL}/confirm-email/${confirmationToken}`;
 
     if (needsActivation) {
-      const saltRounds = Number.parseInt(process.env.BCRYPT_SALT_ROUNDS || '10', 10);
-      const temporaryPasswordSeed = hashAndTokens.generateResetPasswordToken();
-      user.password = await bcrypt.hash(temporaryPasswordSeed, saltRounds);
+      // Nobody knows it: the child chooses the real one through the mail link.
+      user.password = await hashPassword(hashAndTokens.generateResetPasswordToken());
       user.isTetheredChild = undefined;
       user.activationPending = true;
 

@@ -29,6 +29,8 @@ interface UseFormResult {
   errors: string[];
   /** True after a login was rejected because the account's email is not yet confirmed. */
   loginNeedsEmailConfirmation: boolean;
+  /** True after a login with the right password that has to be replaced through the mail link. */
+  loginNeedsNewPassword: boolean;
   LoginHandler: (event: FormEvent, returnTo?: string | null) => Promise<void>;
   signUpHandler: (event: FormEvent, returnTo?: string | null) => Promise<SignUpResult | void>;
   parentId: string | undefined;
@@ -47,6 +49,7 @@ const useForm = (): UseFormResult => {
 
   const [errors, setErrors] = useState<string[]>([]);
   const [loginNeedsEmailConfirmation, setLoginNeedsEmailConfirmation] = useState(false);
+  const [loginNeedsNewPassword, setLoginNeedsNewPassword] = useState(false);
   // Consent to be linked as a dependent when logging in through a parent invite link.
   const [linkConsent, setLinkConsent] = useState(false);
   const { showToast } = useToast();
@@ -104,7 +107,10 @@ const useForm = (): UseFormResult => {
     event.preventDefault();
     setErrors([]);
 
-    const errorMessages = validateForm({ email, password });
+    const errorMessages = validateForm({ email });
+    if (!password) {
+      errorMessages.push('Enter your password');
+    }
     if (errorMessages.length > 0) {
       setErrors(errorMessages);
       return;
@@ -121,6 +127,7 @@ const useForm = (): UseFormResult => {
       inviteToken: linkConsent ? parentId : undefined,
       acceptInvite: linkConsent ? true : undefined,
     });
+    setLoginNeedsNewPassword(res.error?.code === ERROR_CODE.passwordResetRequired);
     if (res.error) {
       // The server stamps EMAIL_NOT_CONFIRMED so we can offer the resend UI without parsing prose.
       if (res.error.code === ERROR_CODE.emailNotConfirmed) {
@@ -129,6 +136,10 @@ const useForm = (): UseFormResult => {
         return;
       }
       setLoginNeedsEmailConfirmation(false);
+      // The page itself explains this one and offers the link.
+      if (res.error.code === ERROR_CODE.passwordResetRequired) {
+        return;
+      }
       setErrors([res.error.status === 401 ? 'Wrong email or password' : res.error.message]);
       return;
     }
@@ -200,6 +211,7 @@ const useForm = (): UseFormResult => {
     setConfirmPassword,
     errors,
     loginNeedsEmailConfirmation,
+    loginNeedsNewPassword,
     LoginHandler,
     signUpHandler,
     parentId,

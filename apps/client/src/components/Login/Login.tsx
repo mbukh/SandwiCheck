@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import FamilyConsent from '@/components/FamilyConsent';
+import NewPasswordNeeded from '@/components/NewPasswordNeeded';
 import Panel from '@/components/Panel';
 import ResendConfirmation from '@/components/ResendConfirmation';
 import TextField from '@/components/TextField';
@@ -28,6 +29,7 @@ const Login = (): React.JSX.Element => {
     setLinkConsent,
     errors,
     loginNeedsEmailConfirmation,
+    loginNeedsNewPassword,
   } = useForm();
   const { currentUser, isCurrentUserReady } = useAuthGlobalContext();
 
@@ -114,6 +116,8 @@ const Login = (): React.JSX.Element => {
             confirmation={confirmation}
           />
         )}
+
+        {loginNeedsNewPassword && <NewPasswordNeeded key={email} email={email} />}
 
         <button type="submit" className="button button-primary" disabled={isLoggingIn}>
           {isLoggingIn ? 'Logging in...' : 'Log in'}

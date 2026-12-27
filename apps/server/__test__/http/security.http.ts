@@ -17,7 +17,9 @@ import {
   send,
 } from './client.ts';
 
-const WRONG_LOGIN = { email: 'nobody@example.com', password: 'wrong-password' };
+// Every try for an email of its own: only the limits per IP are tested here.
+let wrongLogins = 0;
+const wrongLogin = (): object => ({ email: `nobody-${++wrongLogins}@example.com`, password: 'wrong-password' });
 
 const expectSecurityHeaders = ({ headers }: Reply): void => {
   expect(headers).toMatchObject({ 'x-content-type-options': 'nosniff' });
@@ -63,7 +65,7 @@ describe('requests from other websites', () => {
     '/API/v1/auth/login',
     '/%61pi/v1/auth/login',
   ])('never lets %s reach the login', async (url) => {
-    const reply = await send('POST', url, { body: WRONG_LOGIN, headers: { Origin: FOREIGN_ORIGIN } });
+    const reply = await send('POST', url, { body: wrongLogin(), headers: { Origin: FOREIGN_ORIGIN } });
     expect([403, 404]).toContain(reply.status);
   });
 
@@ -75,7 +77,7 @@ describe('requests from other websites', () => {
     ];
     const statuses = [];
     for (const headers of allowed) {
-      statuses.push((await api('POST', '/auth/login', { body: WRONG_LOGIN, headers })).status);
+      statuses.push((await api('POST', '/auth/login', { body: wrongLogin(), headers })).status);
     }
     expect(statuses).toEqual([401, 401, 401]);
   });
@@ -118,7 +120,9 @@ describe('request bodies', () => {
     expect([413, 415]).toContain(reply.status);
     for (const type of ['application/x-www-form-urlencoded', 'text/plain', 'multipart/form-data; boundary=x']) {
       const headers = { 'Content-Type': type };
-      expect((await api('POST', '/auth/login', { body: JSON.stringify(WRONG_LOGIN), headers })).status, type).toBe(415);
+      expect((await api('POST', '/auth/login', { body: JSON.stringify(wrongLogin()), headers })).status, type).toBe(
+        415,
+      );
     }
   });
 
@@ -139,7 +143,7 @@ describe('request bodies', () => {
   });
 
   it('refuses database operators and missing bodies with a 4xx', async () => {
-    const bodies = [{ ...WRONG_LOGIN, email: { $gt: '' } }, { ...WRONG_LOGIN, password: { $gt: '' } }, undefined];
+    const bodies = [{ ...wrongLogin(), email: { $gt: '' } }, { ...wrongLogin(), password: { $gt: '' } }, undefined];
     for (const body of bodies) {
       const { status } = await api('POST', '/auth/login', { body });
       expect(status).toBeGreaterThanOrEqual(400);
@@ -214,7 +218,7 @@ describe('request limits', () => {
   };
 
   it.each([
-    ['POST', '/auth/login', WRONG_LOGIN, 20],
+    ['POST', '/auth/login', wrongLogin(), 20],
     ['POST', '/auth/signup', {}, 15],
     ['POST', '/auth/forgot-password', {}, 10],
     ['PUT', '/auth/change-password', {}, 10],
@@ -235,7 +239,7 @@ describe('request limits', () => {
   });
 
   it('cannot be dodged with a faked address or another address of the same IPv6 home', async () => {
-    const tryLogin = (ip: string): Promise<Reply> => api('POST', '/auth/login', { body: WRONG_LOGIN, ip });
+    const tryLogin = (ip: string): Promise<Reply> => api('POST', '/auth/login', { body: wrongLogin(), ip });
     expect(await firstBlocked(21, (attempt) => tryLogin(`10.9.${attempt}.1, 198.51.100.50`))).toBe(21);
     expect(await firstBlocked(21, (attempt) => tryLogin(`2001:db8:1:100::${attempt.toString(16)}`))).toBe(21);
   });

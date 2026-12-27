@@ -10,7 +10,7 @@ export const Route = createFileRoute('/privacy')({
 function Privacy(): React.JSX.Element {
   return (
     <TextPage title="Privacy policy">
-      <p>Last updated: 28 December 2026</p>
+      <p>Last updated: 29 December 2026</p>
       <p>
         SandwiCheck (sandwicheck.app) is a free personal project that helps families plan their sandwiches. It has no
         ads, no tracking and no statistics, and we do not sell or rent your data. For any question about your data write
@@ -84,6 +84,10 @@ function Privacy(): React.JSX.Element {
         <li>GitHub Pages: this website</li>
         <li>Brevo: mails about your account, such as a new password</li>
         <li>Google: only if you log in with Google</li>
+        <li>
+          Have I Been Pwned: tells us whether a new password is known from a leak. It gets only the first 5 characters
+          of a hash, never the password or who you are.
+        </li>
       </ul>
 
       <h2>Cookies and your browser</h2>

@@ -1,26 +1,14 @@
+import { argon2Sync, createHash } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserDocument } from '#models/UserModel.ts';
 
-const stored = { _id: 'user-id', password: '' };
+vi.mock('#utils/logger.ts', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
-vi.mock('#models/UserModel.ts', () => ({
-  default: {
-    updateOne: vi.fn(async (filter: { password: string }, update: { $set: { password: string } }) => {
-      if (filter.password === stored.password) {
-        stored.password = update.$set.password;
-      }
-    }),
-  },
-}));
+const { default: logger } = await import('#utils/logger.ts');
+const { assertGoodPassword, checkPassword, hashPassword } = await import('../passwords.ts');
 
-const { default: User } = await import('#models/UserModel.ts');
-const { verifyPassword } = await import('../passwords.ts');
-
-const user = stored as unknown as UserDocument;
-const saveHashOf = async (text: string): Promise<void> => {
-  stored.password = await bcrypt.hash(text, 4);
-};
+const withHash = (password?: string): UserDocument => ({ _id: 'user-id', password }) as unknown as UserDocument;
 
 beforeEach(() => {
   vi.stubEnv('BCRYPT_SALT_ROUNDS', '4');
@@ -28,65 +16,109 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  vi.clearAllMocks();
 });
 
-describe('verifyPassword', () => {
-  it('accepts the right password and keeps its hash', async () => {
-    stored.password = await bcrypt.hash('salt&pepper1', 4);
-    const before = stored.password;
-
-    expect(await verifyPassword(user, 'salt&pepper1')).toBe(true);
-    expect(await verifyPassword(user, 'salt&pepper2')).toBe(false);
-    expect(stored.password).toBe(before);
-  });
-
-  // The second text is what the HTML cleaning of the old server made of the first.
-  it.each([
-    ['salt&pepper1', 'salt&amp;pepper1'],
-    ['a > b < c', 'a &gt; b &lt; c'],
-    ['hello<world99', 'hello'],
-  ])('accepts %s saved in its old form, then keeps a hash of the full text', async (typed, oldForm) => {
-    await saveHashOf(oldForm);
-
-    expect(await verifyPassword(user, typed)).toBe(true);
-    expect(await bcrypt.compare(typed, stored.password)).toBe(true);
-    expect(await verifyPassword(user, typed)).toBe(true);
-    expect(User.updateOne).toHaveBeenCalledTimes(1);
-  });
-
-  it('stops accepting a cut password once its owner has logged in', async () => {
-    await saveHashOf('hello');
-    await verifyPassword(user, 'hello<world99');
-
-    expect(await verifyPassword(user, 'hello')).toBe(false);
-    expect(await verifyPassword(user, 'hello<anything')).toBe(false);
-  });
-
-  it('never accepts a different ending of a password that was saved in full', async () => {
-    stored.password = await bcrypt.hash('hello<world99', 4);
-
-    expect(await verifyPassword(user, 'hello<anything')).toBe(false);
-    expect(await verifyPassword(user, 'hello')).toBe(false);
-  });
-
-  it.each(['plain-password', 'salt&pepper1', 'hello<world99'])(
-    'does the same work for %s whether or not the account exists or has a password',
-    async (typed) => {
-      stored.password = await bcrypt.hash('something else', 4);
-      const compare = vi.spyOn(bcrypt, 'compare');
-      const costs: string[][] = [];
-
-      for (const account of [user, null, { _id: 'no-password' } as unknown as UserDocument]) {
-        compare.mockClear();
-        expect(await verifyPassword(account, typed)).toBe(false);
-        costs.push(compare.mock.calls.map(([, hash]) => hash.slice(0, 7)));
+describe('checkPassword', () => {
+  it.each(['correct horse', 'salt&pepper1', 'hello<world99', 'пароль-סיסמה-🥪', ' spaces kept '])(
+    'accepts only the full text of %s',
+    async (password) => {
+      const user = withHash(await hashPassword(password));
+      expect(await checkPassword(user, password)).toBe('right');
+      for (const other of [password.slice(0, -1), `${password}x`, password.trim().toUpperCase(), '']) {
+        expect(await checkPassword(user, other), other).toBe('wrong');
       }
+    },
+  );
 
-      expect(costs[1]).toEqual(costs[0]);
-      expect(costs[2]).toEqual(costs[0]);
-      expect(costs[0]?.every((prefix) => prefix === '$2b$04$')).toBe(true);
+  it('does not cut long passwords', async () => {
+    const user = withHash(await hashPassword(`${'x'.repeat(100)}1`));
+    expect(await checkPassword(user, `${'x'.repeat(100)}2`)).toBe('wrong');
+  });
+
+  it('accepts the same letter typed in another way', async () => {
+    const user = withHash(await hashPassword('caf\u00E9-password'));
+    expect(await checkPassword(user, 'cafe\u0301-password')).toBe('right');
+  });
+
+  it('saves the same password differently every time', async () => {
+    expect(await hashPassword('correct horse')).not.toBe(await hashPassword('correct horse'));
+  });
+
+  it('reads hashes with other settings, in case ours change', async () => {
+    const nonce = Buffer.from('sixteen byte slt');
+    const settings = { message: 'correct horse', nonce, memory: 8192, passes: 1, parallelism: 1, tagLength: 32 };
+    const [salt, hash] = [nonce, argon2Sync('argon2id', settings)].map((bytes) =>
+      bytes.toString('base64').replaceAll('=', ''),
+    );
+    const user = withHash(`$argon2id$v=19$m=8192,t=1,p=1$${salt}$${hash}`);
+    expect(await checkPassword(user, 'correct horse')).toBe('right');
+    expect(await checkPassword(user, 'wrong horse')).toBe('wrong');
+  });
+
+  it('costs one bcrypt check for every kind of account', async () => {
+    const compare = vi.spyOn(bcrypt, 'compare');
+    const accounts = [null, withHash(), withHash(await hashPassword('x')), withHash(await bcrypt.hash('x', 4))];
+    for (const account of accounts) {
+      compare.mockClear();
+      await checkPassword(account, 'anything');
+      expect(compare.mock.calls.map(([, hash]) => hash.slice(0, 7))).toEqual(['$2b$04$']);
+    }
+  });
+
+  it('calls a right password with a bcrypt hash outdated', async () => {
+    const user = withHash(await bcrypt.hash('correct horse', 4));
+    expect(await checkPassword(user, 'correct horse')).toBe('outdated');
+    expect(await checkPassword(user, 'wrong horse')).toBe('wrong');
+  });
+
+  it('is wrong without an account or a password, also for what the placeholder hashes could hide', async () => {
+    for (const typed of ['', 'anything', '\0'.repeat(16)]) {
+      expect(await checkPassword(null, typed)).toBe('wrong');
+      expect(await checkPassword(withHash(), typed)).toBe('wrong');
+    }
+  });
+});
+
+describe('assertGoodPassword', () => {
+  const OWNER = { name: 'Moe Sandwich', email: 'moe.sandwich@example.com' };
+  const sha1 = (text: string): string => createHash('sha1').update(text).digest('hex').toUpperCase();
+  const answer = (body: string): ReturnType<typeof vi.fn> => {
+    const fetch = vi.fn(async (_url: string) => new Response(body));
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+  };
+
+  it('sends only the first 5 characters of the hash', async () => {
+    const fetch = answer('');
+    await assertGoodPassword('a-good-password', OWNER);
+    const hash = sha1('a-good-password');
+    expect(fetch.mock.calls[0]?.[0]).toBe(`https://api.pwnedpasswords.com/range/${hash.slice(0, 5)}`);
+    expect(JSON.stringify(fetch.mock.calls)).not.toContain(hash.slice(5));
+  });
+
+  it('refuses a leaked password, but not a made-up entry of the answer', async () => {
+    const rest = sha1('a-good-password').slice(5);
+    answer(`0000:7\r\n${rest}:3\r\n`);
+    await expect(assertGoodPassword('a-good-password', OWNER)).rejects.toMatchObject({ status: 400 });
+    answer(`0000:7\r\n${rest}:0\r\n`);
+    await expect(assertGoodPassword('a-good-password', OWNER)).resolves.toBeUndefined();
+  });
+
+  it('allows a password when the check fails, and logs that without the password', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('timeout')));
+    await expect(assertGoodPassword('a-good-password', OWNER)).resolves.toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain('a-good-password');
+  });
+
+  it.each(['moe sandwich', 'MOE.SANDWICH', 'moe.sandwich@example.com', 'sandwicheck'])(
+    'refuses %s without asking anybody',
+    async (password) => {
+      const fetch = answer('');
+      await expect(assertGoodPassword(password, OWNER)).rejects.toMatchObject({ status: 400 });
+      expect(fetch).not.toHaveBeenCalled();
     },
   );
 });

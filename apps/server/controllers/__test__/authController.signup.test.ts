@@ -5,7 +5,10 @@ vi.mock('#models/UserModel.ts', () => ({
 }));
 vi.mock('#utils/mailer.ts', () => ({ default: vi.fn(async () => {}) }));
 vi.mock('#utils/delay.ts', () => ({ default: vi.fn(async () => {}) }));
-vi.mock('bcryptjs', () => ({ default: { hash: vi.fn().mockResolvedValue('hashed-password') } }));
+vi.mock('#utils/passwords.ts', () => ({
+  assertGoodPassword: vi.fn(async () => {}),
+  hashPassword: vi.fn(async () => 'hashed'),
+}));
 vi.mock('#utils/hashAndTokens.ts', () => ({
   generateResetPasswordToken: vi.fn(() => 'raw-token'),
   hashToken: vi.fn(() => 'hashed-token'),

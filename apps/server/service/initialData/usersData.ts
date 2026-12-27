@@ -1,10 +1,13 @@
 /*
  * DEV / DEMO SEED DATA ONLY — do NOT run against a real database.
- * Every account below shares the same placeholder bcrypt hash (a single known password), so seeding
+ * Every account below shares the same password, demo-sandwiches, so seeding
  * a production environment would create real, trivially-loginable accounts. The seed script
  * (initDatabase.ts) refuses to run when NODE_ENV=production as a guard.
  */
 import { DIETARY_PREFERENCE as D_P, ROLE } from '@sandwicheck/shared';
+
+const DEMO_PASSWORD_HASH =
+  '$argon2id$v=19$m=19456,t=2,p=1$ajfYFNP8In+ooi5zLBSr6w$TY+Ecq70xMO1VFy+0nLKKw4SO0w1s/El5ElqfkeK1zc';
 
 /*
  * Family 1: Greek Orthodox family (2 parents + 2 children)
@@ -14,7 +17,7 @@ const papadopoulosFamily = [
   {
     name: 'Dimitri Papadopoulos',
     email: 'dimitri.papadopoulos@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6', // Should be hashed before saving
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.kosher, D_P.vegetarian], // Prefers kosher-compatible, loves Mediterranean vegetables
     // Nationality: Greek | Tastes: Feta cheese, olives, fresh vegetables, Mediterranean flavors
@@ -22,7 +25,7 @@ const papadopoulosFamily = [
   {
     name: 'Elena Papadopoulos',
     email: 'elena.papadopoulos@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6',
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.kosher, D_P.vegetarian, D_P.fish], // Mediterranean diet with fish
     // Nationality: Greek | Tastes: Fresh seafood, feta, olive oil, Greek salads
@@ -55,7 +58,7 @@ const alRashidFamily = [
   {
     name: 'Fatima Al-Rashid',
     email: 'fatima.alrashid@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6',
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.halal, D_P.meat], // Strict halal, prefers halal-certified meats
     // Nationality: Middle Eastern | Tastes: Hummus, halal chicken, traditional spices, no pork
@@ -79,7 +82,7 @@ const johnsonFamily = [
   {
     name: 'Michael Johnson',
     email: 'michael.johnson@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6',
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.meat], // Classic American tastes, loves deli meats
     // Nationality: American | Tastes: Roast beef, turkey, classic deli sandwiches
@@ -87,7 +90,7 @@ const johnsonFamily = [
   {
     name: 'Jennifer Johnson',
     email: 'jennifer.johnson@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6',
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.vegetarian], // Prefers lighter, vegetarian options
     // Nationality: American | Tastes: Fresh vegetables, avocado, healthy options
@@ -111,7 +114,7 @@ const cohenFamily = [
   {
     name: 'Yitzhak Cohen',
     email: 'yitzhak.cohen@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6',
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.kosher, D_P.meat], // Strict kosher, traditional Israeli deli
     // Nationality: Israeli | Tastes: Pastrami, corned beef, kosher deli meats, no mixing meat/dairy
@@ -119,7 +122,7 @@ const cohenFamily = [
   {
     name: 'Rivka Cohen',
     email: 'rivka.cohen@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6',
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.kosher, D_P.vegetarian], // Strict kosher, prefers vegetarian to avoid meat/dairy mixing
     // Nationality: Israeli | Tastes: Fresh vegetables, hummus, tahini, kosher-compliant options
@@ -167,7 +170,7 @@ const singleAdults = [
   {
     name: 'Marco Rossi',
     email: 'marco.rossi@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6',
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.meat], // Italian-American deli lover
     // Nationality: Italian-American | Tastes: Prosciutto, capocollo, Italian cold cuts, strong flavors
@@ -175,7 +178,7 @@ const singleAdults = [
   {
     name: 'David Goldstein',
     email: 'david.goldstein@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6',
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.kosher, D_P.meat], // Observant Jewish, strict kosher
     // Nationality: Jewish-American | Tastes: Pastrami, corned beef, kosher deli meats, no mixing meat/dairy
@@ -183,7 +186,7 @@ const singleAdults = [
   {
     name: 'Sarah Mitchell',
     email: 'sarah.mitchell@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6',
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.vegetarian, D_P.vegan], // Health-conscious vegan
     // Nationality: American | Tastes: Plant-based options, avocado, fresh vegetables, no animal products
@@ -191,7 +194,7 @@ const singleAdults = [
   {
     name: 'Yusuf Hassan',
     email: 'yusuf.hassan@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6',
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.halal, D_P.meat], // Observant Muslim, halal only
     // Nationality: Middle Eastern | Tastes: Halal chicken, turkey, hummus, no pork or alcohol
@@ -199,7 +202,7 @@ const singleAdults = [
   {
     name: 'Isabella Martinez',
     email: 'isabella.martinez@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6',
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.vegetarian], // Vegetarian with Mediterranean influence
     // Nationality: Hispanic-American | Tastes: Fresh vegetables, cheese, Mediterranean flavors
@@ -207,7 +210,7 @@ const singleAdults = [
   {
     name: 'James Thompson',
     email: 'james.thompson@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6',
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.meat], // Classic American, no restrictions
     // Nationality: American | Tastes: All deli meats, bacon, hearty sandwiches
@@ -222,7 +225,7 @@ const duboisFamily = [
   {
     name: 'Pierre Dubois',
     email: 'pierre.dubois@sandwicheck.app',
-    password: '$2b$10$IXTxCshR90WS74MaZsfz3.qezwppCCRAKDwsv.a..bk5P11SzW7S6',
+    password: DEMO_PASSWORD_HASH,
     roles: [ROLE.user, ROLE.parent],
     dietaryPreferences: [D_P.meat], // Classic French tastes, loves quality meats and cheeses
     // Nationality: French | Tastes: Brie, prosciutto, Dijon mustard, croissant, traditional French flavors
