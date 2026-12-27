@@ -82,7 +82,7 @@ describe('useUser readiness', () => {
     signupMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     let signup!: Promise<unknown>;
     act(() => {
-      signup = result.current.signUp({ name: 'New Parent', email: 'a@b.co', password: 'secret1', role: 'parent' });
+      signup = result.current.signUp({ name: 'New Parent', email: 'a@b.co', password: 'secret1' });
     });
     expect(result.current.isCurrentUserReady).toBe(true);
 

@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { Outlet, useLocation, useMatchRoute, useNavigate } from '@tanstack/react-router';
-import { MAX_USER_NAME_LENGTH } from '@sandwicheck/shared';
+import { canManageFamily, MAX_USER_NAME_LENGTH } from '@sandwicheck/shared';
 import CardGrid from '@/components/CardGrid';
 import FieldDialog from '@/components/FieldDialog';
 import Icon from '@/components/Icon';
@@ -144,7 +144,7 @@ const Family = (): React.JSX.Element | null => {
     );
   }
 
-  if (!currentUser.roles?.includes('parent')) {
+  if (!canManageFamily(currentUser)) {
     return (
       <Page title={PAGE_TITLE}>
         <Panel>

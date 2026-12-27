@@ -80,8 +80,8 @@ const useUser = (): UseUserResult => {
     return res;
   };
 
-  const signUp = async ({ email, password, name, role }: SignupDto): Promise<ApiResult<SignupPendingData>> => {
-    const res = await apiAuth.signup({ email, password, name, role });
+  const signUp = async ({ email, password, name }: SignupDto): Promise<ApiResult<SignupPendingData>> => {
+    const res = await apiAuth.signup({ email, password, name });
     logResponse('🎊 Signing up', res);
     if (!res?.success) {
       return res;

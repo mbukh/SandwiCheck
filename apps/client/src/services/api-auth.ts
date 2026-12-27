@@ -26,9 +26,9 @@ const api = createFetchApi(`${import.meta.env.VITE_API_SERVER}/api/v1/auth`, {
  */
 
 /** POST /signup — register a new user. Invites are redeemed on login only, never here. */
-export const signup = async ({ email, password, name, role }: SignupDto): Promise<ApiResult<SignupPendingData>> => {
+export const signup = async ({ email, password, name }: SignupDto): Promise<ApiResult<SignupPendingData>> => {
   return await handleResponse<SignupPendingData>(async () => {
-    return api.post('/signup', { email, password, name, role });
+    return api.post('/signup', { email, password, name });
   });
 };
 

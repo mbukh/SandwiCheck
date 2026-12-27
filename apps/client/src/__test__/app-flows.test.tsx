@@ -276,13 +276,23 @@ describe('family', () => {
     expect(getChild).toHaveBeenCalledWith(expect.anything(), { userId: 'c1' });
   });
 
-  it('is only managed by a parent', async () => {
-    logInAs({ ...parent, roles: ['user', 'child'], children: [] });
+  it('is not managed by a child', async () => {
+    logInAs({ ...parent, roles: ['user', 'child'], parents: [{ id: 'p1', name: 'Pat' }], children: [] });
 
     await openPage('/family');
 
     expect(await screen.findByText(/Only a parent/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add child' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'My family' })).not.toBeInTheDocument();
+  });
+
+  it('is open to a person without one', async () => {
+    logInAs({ ...parent, roles: ['user'], parents: [], children: [] });
+
+    await openPage('/family');
+
+    expect(await screen.findByRole('button', { name: 'Add child' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'My family' }).length).toBeGreaterThan(0);
   });
 });
 

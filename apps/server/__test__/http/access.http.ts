@@ -43,8 +43,8 @@ const PUBLIC_ENDPOINTS: [Method, string][] = [
 const PRIVATE_ENDPOINTS: Endpoint[] = [
   { method: 'GET', url: '/auth/session' },
   { method: 'PUT', url: '/auth/change-password' },
-  { method: 'POST', url: '/auth/create-child', role: ROLE.parent },
-  { method: 'POST', url: '/auth/create-invite', role: ROLE.parent },
+  { method: 'POST', url: '/auth/create-child' },
+  { method: 'POST', url: '/auth/create-invite' },
   { method: 'POST', url: '/auth/login-child', role: ROLE.parent },
   { method: 'POST', url: '/auth/switch-to-parent', role: ROLE.child },
   { method: 'POST', url: '/ingredients', role: ROLE.admin },
@@ -147,10 +147,9 @@ describe('with a login that is not enough', () => {
     expect(await readUser(user)).toEqual({ ...before, name: 'Changed', updatedAt: expect.any(Date) });
 
     const email = `wishes-${user.id}@example.com`;
-    expect((await api('POST', '/auth/signup', { body: { ...wishes, name: 'New', email } })).status).toBe(400);
-    await api('POST', '/auth/signup', { body: { ...wishes, name: 'New', email, role: 'parent' } });
+    await api('POST', '/auth/signup', { body: { ...wishes, name: 'New', email } });
     const added = await collection('users').findOne({ email });
-    expect(added).toMatchObject({ roles: ['user', 'parent'], parents: [], children: [], emailConfirmed: false });
+    expect(added).toMatchObject({ roles: ['user'], parents: [], children: [], emailConfirmed: false });
 
     const layers = [await createBread(), await createIngredient()];
     const ingredients = layers.map(({ id }) => ({ ingredientId: id, portion: 'full' }));
@@ -184,7 +183,6 @@ describe('fields of the wrong type', () => {
     oldPassword: 'some-password',
     newPassword: 'new-password',
     name: 'Some Name',
-    role: 'parent',
   };
   const VALUES = [5, true, { $gt: '' }, ['x', { $ne: 1 }], null];
 
@@ -202,7 +200,7 @@ describe('fields of the wrong type', () => {
   };
 
   it.each([
-    ['POST', '/auth/signup', ['name', 'role']],
+    ['POST', '/auth/signup', ['name']],
     ['POST', '/auth/login', ['email', 'password', 'inviteToken']],
     ['POST', '/auth/forgot-password', ['email']],
     ['POST', '/auth/resend-confirmation', ['email']],

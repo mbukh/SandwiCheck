@@ -28,7 +28,7 @@ const { default: sendEmail } = await import('#utils/mailer.ts');
 const { default: delay } = await import('#utils/delay.ts');
 const { createUserParentsConnections } = await import('#utils/manageUserConnections.ts');
 
-const VALID_BODY = { name: 'Test User', email: 'user@example.com', password: 'secret1', role: 'parent' };
+const VALID_BODY = { name: 'Test User', email: 'user@example.com', password: 'secret1' };
 
 /** The masked body that every "pending account" branch must return byte-for-byte. */
 const MASKED_PENDING = {
@@ -106,7 +106,7 @@ describe('signup masking and resend rate-limiting', () => {
   it('re-signup never overwrites the unconfirmed account (name, password, roles)', async () => {
     const existing = makeExisting({ name: 'Owner', password: 'owner-hash', roles: ['user', 'parent'] });
 
-    await runSignup(existing, undefined, { name: 'Attacker', password: 'attacker1', role: 'child' });
+    await runSignup(existing, undefined, { name: 'Attacker', password: 'attacker1' });
 
     expect(existing.name).toBe('Owner');
     expect(existing.password).toBe('owner-hash');
@@ -167,11 +167,9 @@ describe('signup masking and resend rate-limiting', () => {
       save: vi.fn(async () => {}),
     };
 
-    const reply = await runSignup(null, created, { role: 'child', inviteToken: 'attacker-invite' });
+    const reply = await runSignup(null, created, { inviteToken: 'attacker-invite' });
 
-    expect(User.create).toHaveBeenCalledWith(
-      expect.objectContaining({ roles: ['user', 'child'], emailOwnerUnverified: true }),
-    );
+    expect(User.create).toHaveBeenCalledWith(expect.objectContaining({ roles: ['user'], emailOwnerUnverified: true }));
     expect(User.findOneAndUpdate).not.toHaveBeenCalled();
     expect(createUserParentsConnections).not.toHaveBeenCalled();
     expect(reply).toEqual(MASKED_PENDING);

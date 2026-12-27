@@ -99,13 +99,11 @@ router.post('/resend-confirmation', resendConfirmationRateLimit, async (c) =>
   reply(c, await resendConfirmation(await readJson(c, emailSchema), getRequestMeta(c))),
 );
 
-router.post('/create-child', protect, authorize(ROLE.parent), async (c) =>
+router.post('/create-child', protect, async (c) =>
   reply(c, { data: await createChildUser(c.get('actor'), await readJson(c, createChildSchema)) }),
 );
 
-router.post('/create-invite', protect, authorize(ROLE.parent), async (c) =>
-  reply(c, { data: await createInvite(c.get('actor').user) }),
-);
+router.post('/create-invite', protect, async (c) => reply(c, { data: await createInvite(c.get('actor').user) }));
 
 router.post('/login-child', protect, authorize(ROLE.parent), async (c) =>
   reply(c, { data: await loginChildUser(c.get('actor'), await readJson(c, loginChildSchema)) }),

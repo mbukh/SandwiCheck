@@ -19,7 +19,7 @@ import {
 let signups = 0;
 const newEmail = (): string => `new-${process.pid}-${++signups}@example.com`;
 const signup = (fields: Record<string, unknown>): Promise<Reply> =>
-  api('POST', '/auth/signup', { body: { name: 'New Person', password: PASSWORD, role: 'parent', ...fields } });
+  api('POST', '/auth/signup', { body: { name: 'New Person', password: PASSWORD, ...fields } });
 const tryLogin = (email: string, password: string, more = {}): Promise<Reply> =>
   api('POST', '/auth/login', { body: { email, password, ...more } });
 const resetPassword = async (user: Pick<TestUser, 'email'>, newPassword: string): Promise<Reply> => {
@@ -89,8 +89,6 @@ describe.concurrent('sign-up and email confirmation', () => {
       { email, name: 'x'.repeat(200) },
       { email, password: 'abcd' },
       { email, password: 'x'.repeat(129) },
-      { email, role: 'admin' },
-      { email, role: '' },
     ];
     for (const fields of bad) {
       expect((await signup(fields)).status, JSON.stringify(fields)).toBe(400);
@@ -298,8 +296,8 @@ describe.concurrent('passwords', () => {
 });
 
 describe.concurrent('families', () => {
-  it('a parent creates a child, uses the app as the child, and switches back', async () => {
-    const parent = await createUser({ roles: ['user', 'parent'] });
+  it('anybody becomes a parent with the first child, uses the app as the child, and switches back', async () => {
+    const parent = await createUser();
     const cookie = await login(parent);
     const created = await api('POST', '/auth/create-child', { cookie, body: { name: 'Little One' } });
     expect(created.json.data).toMatchObject({ name: 'Little One', isTetheredChild: true });
@@ -312,7 +310,22 @@ describe.concurrent('families', () => {
     });
 
     const back = await api('POST', '/auth/switch-to-parent', { cookie });
-    expect(back.json.data.id).toBe(parent.id);
+    expect(back.json.data).toMatchObject({ id: parent.id, roles: ['user', 'parent'] });
+  });
+
+  it('a child with a login of their own starts no family, unless they are a parent too', async () => {
+    const { parent } = await createFamily();
+    const child = await createUser({ roles: ['user', 'child'], parents: [parent._id] });
+    const both = await createUser({ roles: ['user', 'child', 'parent'], parents: [parent._id] });
+    const start = async (user: TestUser): Promise<number[]> => {
+      const cookie = await login(user);
+      const invite = await api('POST', '/auth/create-invite', { cookie });
+      const created = await api('POST', '/auth/create-child', { cookie, body: { name: 'Little One' } });
+      return [invite.status, created.status];
+    };
+    expect(await start(child)).toEqual([403, 403]);
+    expect(await readUser(child)).toMatchObject({ children: [], roles: ['user', 'child'] });
+    expect(await start(both)).toEqual([200, 200]);
   });
 
   it('a parent can only become their own child', async () => {
