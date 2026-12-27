@@ -31,7 +31,10 @@ export const limitForm = (imageCount: number): MiddlewareHandler =>
   limitBody(imageCount * MAX_IMAGE_SIZE + 10 * MAX_JSON_SIZE);
 
 /** Let only the shape of the schema in, so an object with a database operator never reaches a query. */
-const parseInput = <TSchema extends v.GenericSchema>(schema: TSchema, value: unknown): v.InferOutput<TSchema> => {
+export const parseInput = <TSchema extends v.GenericSchema>(
+  schema: TSchema,
+  value: unknown,
+): v.InferOutput<TSchema> => {
   const result = v.safeParse(schema, value);
   if (!result.success) {
     const field = v.getDotPath(result.issues[0]);
@@ -41,7 +44,7 @@ const parseInput = <TSchema extends v.GenericSchema>(schema: TSchema, value: unk
 };
 
 /** HTML forms can reach us from any website, JSON cannot without the browser asking first (CORS). */
-const requireJson = (c: Context): void => {
+export const requireJson = (c: Context): void => {
   if (!/^application\/json\b/i.test(c.req.header('content-type') ?? '')) {
     throw createHttpError.UnsupportedMediaType('Send the data as JSON');
   }

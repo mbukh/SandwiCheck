@@ -1,4 +1,5 @@
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { ApiErrorResponse } from '@sandwicheck/shared';
 import type { Context } from 'hono';
 import createHttpError from 'http-errors';
 import type { AppEnv } from '#types/app.ts';
@@ -12,8 +13,8 @@ interface AppError extends Error {
   cooldownRemainingMs?: number;
 }
 
-const errorHandler = (err: AppError, c: Context<AppEnv>): Response => {
-  // Log error with context (requestId, userId, request details). Error object is automatically sanitized by logger.
+/** Log an error with its request. The logger masks personal data. */
+export const logError = (err: AppError, c: Context<AppEnv>): void => {
   logger.error('Request error', {
     requestId: c.get('requestId'),
     userId: c.get('actor')?.user._id.toString(),
@@ -27,7 +28,10 @@ const errorHandler = (err: AppError, c: Context<AppEnv>): Response => {
       stack: err.stack,
     },
   });
+};
 
+/** What the person who asked may know about an error. */
+export const toPublicError = (err: AppError): ApiErrorResponse['error'] => {
   let error: AppError = { ...err, message: err.message, status: err.status };
 
   // Mongoose bad ObjectId
@@ -39,7 +43,7 @@ const errorHandler = (err: AppError, c: Context<AppEnv>): Response => {
    * Mongoose duplicate key — never reflect the offending field/value back to the client. The old
    * `Duplicate data {email: ...}` message was an enumeration oracle: any authenticated user could
    * probe arbitrary emails via a profile update. The duplicated value is still captured in the
-   * logger.error call above for debugging.
+   * log for debugging.
    */
   if (err.code === 11_000) {
     error = createHttpError.BadRequest('A record with these details already exists');
@@ -52,43 +56,28 @@ const errorHandler = (err: AppError, c: Context<AppEnv>): Response => {
     error = createHttpError.BadRequest(message);
   }
 
-  const finalStatus = error.status || 500;
-
   /*
    * Never return the internal message/code on a server error (5xx): unrecognized errors fall
    * through here carrying their raw err.message/err.code, which would leak implementation details.
-   * The full detail is already captured in the logger.error call above. 4xx responses keep their
+   * The full detail is already captured in the log. 4xx responses keep their
    * message and structured code (e.g. emailNotConfirmed) — the client keys UX on those.
    */
-  const isServerError = finalStatus >= 500;
+  const isServerError = (error.status || 500) >= 500;
 
-  const errorResponse: {
-    success: boolean;
-    error: {
-      status?: number;
-      message: string;
-      cooldownRemainingMs?: number;
-      code?: string | number;
-    };
-  } = {
-    success: false,
-    error: {
-      status: error.status,
-      message: isServerError ? 'Internal Server Error' : error.message || 'Server Error',
-    },
+  return {
+    status: error.status,
+    message: isServerError ? 'Internal Server Error' : error.message || 'Server Error',
+    // Cooldown time if present (for email resend cooldown)
+    ...(error.cooldownRemainingMs !== undefined && { cooldownRemainingMs: error.cooldownRemainingMs }),
+    // 4xx only — never expose an internal code on a 5xx
+    ...(!isServerError && error.code !== undefined && { code: error.code }),
   };
+};
 
-  // Include cooldown time if present (for email resend cooldown)
-  if (error.cooldownRemainingMs !== undefined) {
-    errorResponse.error.cooldownRemainingMs = error.cooldownRemainingMs;
-  }
-
-  // Include error code if present (4xx only — never expose an internal code on a 5xx)
-  if (!isServerError && error.code !== undefined) {
-    errorResponse.error.code = error.code;
-  }
-
-  return c.json(errorResponse, finalStatus as ContentfulStatusCode);
+const errorHandler = (err: AppError, c: Context<AppEnv>): Response => {
+  logError(err, c);
+  const error = toPublicError(err);
+  return c.json({ success: false, error }, (error.status || 500) as ContentfulStatusCode);
 };
 
 export default errorHandler;
