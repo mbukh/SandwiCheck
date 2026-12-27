@@ -1,7 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ROUTE_PATHS } from '@/constants/route-paths';
-import { SANDWICH_IMAGES_PATH } from '@/constants/sandwich-constants';
 import type { Sandwich } from '@/types/domain';
+import { getPictureUrl, getSandwichPictureSrcSet } from '@/utils/picture-utils';
 
 interface SandwichImageProps {
   sandwich: Sandwich;
@@ -12,12 +12,16 @@ interface SandwichImageProps {
 const SandwichImage = ({ sandwich, galleryPath, isModal }: SandwichImageProps): React.JSX.Element => {
   const navigate = useNavigate();
 
-  const image = sandwich.image && (
+  const pictureName = sandwich.image?.replace(/\.png$/, '');
+  const image = pictureName && (
     <img
-      src={`${import.meta.env.VITE_API_SERVER}/${SANDWICH_IMAGES_PATH}${sandwich.image}`}
+      loading="lazy"
+      // How wide the picture is on the page.
+      sizes={isModal ? '(min-width: 768px) 24rem, 19rem' : '(min-width: 640px) 250px, 40vw'}
+      srcSet={getSandwichPictureSrcSet(pictureName)}
+      src={getPictureUrl('sandwiches', pictureName, 500)}
       className="size-full object-contain drag-none"
       alt={sandwich.name}
-      loading="lazy"
     />
   );
 

@@ -1,12 +1,10 @@
 /*
- * CLIENT-ONLY ingredient UI helpers: add-layer type ordering, image paths
+ * CLIENT-ONLY ingredient UI helpers: add-layer type ordering
  * and cache TTL. The ingredient domain vocabulary (TYPE, PORTION,
  * DIETARY_PREFERENCE, isBreadType, …) lives in @sandwicheck/shared — import it
  * from there directly.
  */
 import { type IngredientCategory, type IngredientType, PORTION, TYPE } from '@sandwicheck/shared';
-
-export const INGREDIENTS_IMAGES_PATH = 'uploads/ingredients/';
 
 /** Order for "next type" when adding a layer: bread → protein → cheese → toppings → condiments */
 const TYPE_ORDER: IngredientCategory[] = [TYPE.bread, TYPE.protein, TYPE.cheese, TYPE.toppings, TYPE.condiments];
@@ -22,7 +20,5 @@ export const getNextIngredientType = (topType: IngredientType): IngredientType =
 };
 
 export const DEFAULT_PORTION = PORTION.full;
-
-export const EXTENSION = 'png';
 
 export const INGREDIENTS_CACHE_TIME_OUT_MINS = 5;
