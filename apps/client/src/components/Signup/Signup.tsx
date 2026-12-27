@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { MAX_USER_NAME_LENGTH } from '@sandwicheck/shared';
 import FamilyConsent from '@/components/FamilyConsent';
+import GoogleLogin from '@/components/GoogleLogin';
 import Panel from '@/components/Panel';
 import ResendConfirmation from '@/components/ResendConfirmation';
 import TextField from '@/components/TextField';
@@ -10,6 +11,8 @@ import { useToast } from '@/context/ToastContext';
 import useForm from '@/hooks/use-form';
 import useResendConfirmation from '@/hooks/use-resend-confirmation';
 import useReturnTo from '@/hooks/use-return-to';
+
+const CONSENT_MISSING = 'Please agree to be added as a dependent to continue';
 
 const Signup = (): React.JSX.Element => {
   const { showError } = useToast();
@@ -44,7 +47,7 @@ const Signup = (): React.JSX.Element => {
      * enforce the dependent-account consent here.
      */
     if (parentId && !tcAgreed) {
-      showError('Please agree to be added as a dependent to continue');
+      showError(CONSENT_MISSING);
       return;
     }
     setIsSubmitting(true);
@@ -149,6 +152,11 @@ const Signup = (): React.JSX.Element => {
           {isSubmitting ? 'Creating account...' : 'Create an account'}
         </button>
       </form>
+
+      <GoogleLogin
+        wish={{ inviteToken: parentId, acceptInvite: tcAgreed }}
+        problem={parentId && !tcAgreed ? CONSENT_MISSING : undefined}
+      />
 
       <p className="text-sm">
         Already have an account?{' '}

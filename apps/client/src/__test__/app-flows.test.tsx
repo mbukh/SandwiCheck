@@ -1,4 +1,4 @@
-import { ERROR_CODE } from '@sandwicheck/shared';
+import { ERROR_CODE, GOOGLE_RESULT } from '@sandwicheck/shared';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { type Answer, data, refusal, stubServer } from './fakeServer';
 
@@ -750,6 +750,64 @@ describe('logging in with an old password', () => {
     expect(field).toHaveAttribute('type', 'text');
     fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
     expect(field).toHaveAttribute('type', 'password');
+  });
+});
+
+describe('logging in with Google', () => {
+  const NAME = 'Continue with Google';
+
+  it('is offered only when the server can do it', async () => {
+    await openPage('/login');
+    await screen.findByLabelText('Password');
+    expect(screen.queryByRole('button', { name: NAME })).not.toBeInTheDocument();
+    cleanup();
+
+    answers['/session.canUseGoogle'] = () => data(true);
+    await openPage('/login');
+    expect(await screen.findByRole('button', { name: NAME })).toBeInTheDocument();
+  });
+
+  it('goes to the address from the server without asking anything', async () => {
+    const asked: unknown[] = [];
+    answers['/session.canUseGoogle'] = () => data(true);
+    answers['/session.startGoogleLogin'] = (_url, input) => {
+      asked.push(input);
+      return data({ url: '#at-google' });
+    };
+    await openPage('/signup?returnTo=%2Fmenu');
+    fireEvent.click(await screen.findByRole('button', { name: NAME }));
+    await waitFor(() => expect(globalThis.location.hash).toBe('#at-google'));
+    expect(asked).toEqual([{ acceptInvite: false, returnTo: '/menu' }]);
+  });
+
+  it('joins a family only after the consent', async () => {
+    const asked: unknown[] = [];
+    answers['/session.canUseGoogle'] = () => data(true);
+    answers['/session.startGoogleLogin'] = (_url, input) => {
+      asked.push(input);
+      return data({ url: '#at-google' });
+    };
+    await openPage('/signup/parent/invite1');
+    fireEvent.click(await screen.findByRole('button', { name: NAME }));
+    expect(await screen.findByText(/agree to be added as a dependent to continue/)).toBeInTheDocument();
+    expect(asked).toEqual([]);
+
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: NAME }));
+    await waitFor(() => expect(asked).toEqual([{ inviteToken: 'invite1', acceptInvite: true }]));
+  });
+
+  it('opens the page the person came from when they are back', async () => {
+    answers['/session.get'] = () => data({ activeUser: parent, actingAsChild: false });
+    await openPage(`/login?google=${GOOGLE_RESULT.done}&returnTo=%2Ffamily`);
+
+    await waitFor(() => expect(currentUrl()).toBe('/family'));
+    expect(localStorage.getItem('loggedIn')).not.toBeNull();
+  });
+
+  it('says why it did not work', async () => {
+    await openPage(`/login?google=${GOOGLE_RESULT.unconfirmed}`);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/not confirmed yet/);
   });
 });
 

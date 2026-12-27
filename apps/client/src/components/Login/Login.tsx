@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import FamilyConsent from '@/components/FamilyConsent';
+import GoogleLogin from '@/components/GoogleLogin';
 import NewPasswordNeeded from '@/components/NewPasswordNeeded';
 import Panel from '@/components/Panel';
 import ResendConfirmation from '@/components/ResendConfirmation';
@@ -123,6 +124,8 @@ const Login = (): React.JSX.Element => {
           {isLoggingIn ? 'Logging in...' : 'Log in'}
         </button>
       </form>
+
+      <GoogleLogin wish={{ inviteToken: parentId, acceptInvite: linkConsent }} />
 
       <p className="text-sm">
         Don&apos;t have an account?{' '}

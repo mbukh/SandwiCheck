@@ -38,7 +38,14 @@ beforeAll(async () => {
   strangersSandwich = await createSandwich(stranger);
 });
 
-const PUBLIC = ['ingredients.list', 'ingredients.byId', 'sandwiches.list', 'sandwiches.byId'];
+const PUBLIC = [
+  'ingredients.list',
+  'ingredients.byId',
+  'sandwiches.list',
+  'sandwiches.byId',
+  'session.canUseGoogle',
+  'session.startGoogleLogin',
+];
 const ANY_USER = [
   'sandwiches.create',
   'sandwiches.vote',

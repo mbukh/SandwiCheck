@@ -2,6 +2,7 @@ import {
   createChildSchema,
   type CreateInviteData,
   type DayMenuItem,
+  googleLoginSchema,
   type Ingredient,
   ingredientFilterSchema,
   loginChildSchema,
@@ -22,6 +23,7 @@ import {
   loginChildUser,
   switchToParent,
 } from '#controllers/authChildController.ts';
+import { startGoogleLogin } from '#controllers/googleLoginController.ts';
 import { deleteIngredient, getIngredient, getIngredients } from '#controllers/ingredientsController.ts';
 import {
   createSandwich,
@@ -33,6 +35,7 @@ import {
 } from '#controllers/sandwichesController.ts';
 import { deleteUser, getUser, getUsers, updateUser } from '#controllers/usersController.ts';
 import { addSandwichToWeekMenu, removeSandwichFromWeekMenu } from '#controllers/userWeekMenuController.ts';
+import { getGoogleSettings } from '#utils/google.ts';
 import {
   as,
   idOf,
@@ -106,6 +109,10 @@ export const appRouter = router({
 
   /** Who is using the app: a person, or a parent as one of their children. */
   session: router({
+    canUseGoogle: publicProcedure.query(() => Boolean(getGoogleSettings())),
+    startGoogleLogin: publicProcedure
+      .input(as(googleLoginSchema))
+      .mutation(({ ctx, input }) => ({ url: startGoogleLogin(ctx.c, input) })),
     get: userProcedure.query(async ({ ctx }) => sent<Session>(await getSession(ctx.actor))),
     createChild: userProcedure
       .input(as(createChildSchema))

@@ -295,6 +295,74 @@ describe.concurrent('passwords', () => {
   });
 });
 
+describe.concurrent('a mail link for an address that the account no longer has', () => {
+  const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+  const moveTo = async (user: TestUser, cookie: string): Promise<string> => {
+    const email = newEmail();
+    expect((await api('PUT', `/users/${user.id}`, { cookie, body: { email } })).status).toBe(200);
+    return email;
+  };
+  const expectUnproven = async (user: TestUser, email: string): Promise<void> =>
+    expect(await readUser(user)).toMatchObject({ email, emailConfirmed: false, emailOwnerUnverified: true });
+
+  it('resets no password', async () => {
+    const user = await createUser();
+    const cookie = await login(user);
+    await api('POST', '/auth/forgot-password', { body: { email: user.email } });
+    const token = tokenIn(await mailTo(user.email), 'reset-password');
+    const email = await moveTo(user, cookie);
+    const reply = await api('PUT', `/auth/reset-password/${token}`, { body: { newPassword: 'other-password' } });
+    expect(reply.status).toBe(401);
+    await expectUnproven(user, email);
+  });
+
+  it('resets no password when the address changes in the middle of it', async () => {
+    const { parent } = await createFamily();
+    const user = await createUser({ emailOwnerUnverified: true, parents: [parent._id] });
+    const cookie = await login(user);
+    await api('POST', '/auth/forgot-password', { body: { email: user.email } });
+    const token = tokenIn(await mailTo(user.email), 'reset-password');
+    const reset = api('PUT', `/auth/reset-password/${token}`, { body: { newPassword: 'leak-check-is-slow' } });
+    await pause(400);
+    const email = await moveTo(user, cookie);
+    expect((await reset).status).toBe(409);
+    await expectUnproven(user, email);
+  });
+
+  it('confirms nothing when the address changes while the mail is on its way', async () => {
+    for (const path of ['/auth/resend-confirmation', '/auth/signup']) {
+      const old = `slow-${newEmail()}`;
+      const user = await createUser({ email: old });
+      const cookie = await login(user);
+      await collection('users').updateOne(
+        { _id: user._id },
+        { $set: { emailConfirmed: false, emailOwnerUnverified: true } },
+      );
+      const sending = api('POST', path, { body: { name: 'New Person', email: old, password: PASSWORD } });
+      const token = tokenIn(await mailTo(old), 'confirm-email');
+      const email = await moveTo(user, cookie);
+      await sending;
+      const reply = await api('POST', `/auth/confirm-email/${token}`, { body: { password: PASSWORD } });
+      expect(reply.status, path).toBe(401);
+      await expectUnproven(user, email);
+      // The link to the new address still works.
+      const link = tokenIn(await mailTo(email), 'confirm-email');
+      expect((await api('POST', `/auth/confirm-email/${link}`, { body: { password: PASSWORD } })).status).toBe(200);
+    }
+  });
+
+  it('an invite from before it does not outlive the reset by the owner', async () => {
+    const user = await createUser();
+    const cookie = await login(user);
+    const inviteToken = (await api('POST', '/auth/create-invite', { cookie })).json.data.token;
+    const email = await moveTo(user, cookie);
+    expect((await resetPassword({ email }, 'owner-password')).status).toBe(200);
+    const late = await createUser();
+    await tryLogin(late.email, PASSWORD, { inviteToken, acceptInvite: true });
+    expect((await readUser(late)).parents).toEqual([]);
+  });
+});
+
 describe.concurrent('families', () => {
   it('anybody becomes a parent with the first child, uses the app as the child, and switches back', async () => {
     const parent = await createUser();

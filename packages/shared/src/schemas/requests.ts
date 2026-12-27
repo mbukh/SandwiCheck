@@ -54,6 +54,13 @@ export const loginSchema = v.object({
   acceptInvite: v.optional(v.boolean()),
 });
 
+/** Before leaving for Google. The invite counts as at login. */
+export const googleLoginSchema = v.object({
+  inviteToken: text,
+  acceptInvite: v.optional(v.boolean()),
+  returnTo: text,
+});
+
 /** Body for POST /auth/confirm-email/:token. Required after signup or an email change. */
 export const confirmEmailSchema = v.object({ password: text });
 

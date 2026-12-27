@@ -119,6 +119,9 @@ export const updateUser = async (
     user.email = normalizedEmail;
     // Email changed - require re-confirmation
     user.emailConfirmed = false;
+    // A reset link in the old mailbox must not prove the new address
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpire = undefined;
     // Reset resend count and cooldown when email changes
     user.emailConfirmationResendCount = 0;
     user.emailConfirmationResendCooldown = undefined;

@@ -21,6 +21,8 @@ export interface IUser {
   name: string;
   email?: string;
   password?: string;
+  /** The `sub` of the Google account that may log in here. */
+  googleId?: string;
   isTetheredChild?: boolean;
   roles: Role[];
   profilePicture?: string;
@@ -103,9 +105,10 @@ const userSchema = new Schema<IUser, UserModelType, Record<string, never>, Recor
     },
     password: {
       type: String,
-      required: [checkChildWithoutEmail, 'Password is required '],
+      required: [checkNeedsPassword, 'Password is required '],
       select: false, // never loaded by default; auth paths opt in via .select('+password')
     },
+    googleId: { type: String, unique: true, sparse: true },
     isTetheredChild: {
       type: Boolean,
       default: undefined,
@@ -156,8 +159,9 @@ const userSchema = new Schema<IUser, UserModelType, Record<string, never>, Recor
     ],
     passwordChangedAt: Date,
     /*
-     * Set by signup and by an email change: the password predates proof of the inbox. confirmEmail
-     * re-checks it, and a reset while set drops parent links the address owner never agreed to.
+     * Set by signup, by an email change and by Google for a mailbox it does not run: the login predates proof of the
+     * inbox. confirmEmail re-checks the password, and a reset while set drops parent links the address owner never
+     * agreed to.
      */
     emailOwnerUnverified: Boolean,
     // A parent gave this child an email, but the child has not set a password yet (cleared by resetPassword).
@@ -200,6 +204,7 @@ const userSchema = new Schema<IUser, UserModelType, Record<string, never>, Recor
         delete ret.__v;
         delete ret.__t;
         delete ret.password;
+        delete ret.googleId;
         delete ret.passwordChangedAt;
         delete ret.emailOwnerUnverified;
         delete ret.activationPending;
@@ -226,6 +231,18 @@ userSchema.pre('save', async function () {
   this.dietaryPreferences = [...new Set(this.dietaryPreferences)];
   this.favoriteSandwiches = [...new Set(this.favoriteSandwiches)];
 
+  // A new address starts without proof. Written even if it looks unchanged: a link may have been used meanwhile.
+  if (!this.isNew && this.isModified('email')) {
+    for (const path of ['emailConfirmed', 'emailOwnerUnverified', 'resetPasswordToken', 'resetPasswordExpire']) {
+      this.markModified(path);
+    }
+  }
+  // A mail link proves one address only, and that may have changed since this user was read.
+  const isProof = ['emailConfirmed', 'emailConfirmationToken', 'resetPasswordToken'].some((path) =>
+    this.isModified(path),
+  );
+  this.$where = isProof && !this.isNew && !this.isModified('email') ? { email: this.email } : {};
+
   // Sessions that started before this time are refused: a new password throws out whoever stole one.
   if (this.isModified('password') && !this.isNew) {
     this.passwordChangedAt = new Date();
@@ -251,6 +268,10 @@ userSchema.pre('save', async function () {
 
 function checkChildWithoutEmail(this: IUser): boolean {
   return !this.isTetheredChild;
+}
+
+function checkNeedsPassword(this: IUser): boolean {
+  return !this.isTetheredChild && !this.googleId;
 }
 
 function validateDailyMenu(value: IDayMenuItem[]): boolean {

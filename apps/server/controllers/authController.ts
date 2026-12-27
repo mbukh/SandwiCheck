@@ -101,10 +101,10 @@ const tellPasswordChanged = (user: UserDocument, meta: RequestMeta): void => {
  * (and a concurrent double-redeem resolves to a single winner). Returns true when a
  * link is made. Best-effort by design: login does not fail on a missing/expired/
  * already-used token — the user is still logged in and the parent can issue a new invite.
- * Only login calls this (with explicit consent): signup proves no control of the email, so
+ * Only logins call this (with explicit consent): signup proves no control of the email, so
  * redeeming there would let anyone pre-link a victim's address to their own invite.
  */
-const linkParentByInviteToken = async (user: UserDocument, rawToken: string): Promise<boolean> => {
+export const linkParentByInviteToken = async (user: UserDocument, rawToken: string): Promise<boolean> => {
   const inviteToken = hashAndTokens.hashToken(rawToken);
   const parent = await User.findOneAndUpdate(
     { inviteToken, inviteTokenExpire: { $gt: Date.now() } },
@@ -449,6 +449,18 @@ export const forgotPassword = async (input: ForgotPasswordDto, meta: RequestMeta
   };
 };
 
+/** The person has shown that the mailbox is theirs. The confirmation link stays, to say so when it is opened late. */
+export const markEmailProven = (user: UserDocument): void => {
+  user.emailConfirmed = true;
+  user.emailConfirmationResendCount = 0;
+  user.emailConfirmationResendCooldown = undefined;
+  user.resetPasswordToken = undefined;
+  user.resetPasswordExpire = undefined;
+  user.emailOwnerUnverified = undefined;
+  // From now on a later email change is a regular (flagged) one.
+  user.activationPending = undefined;
+};
+
 /*
  * @desc    Request reset password
  * @route   PUT /api/auth/reset-password/:resetToken
@@ -480,21 +492,9 @@ export const resetPassword = async (
   await assertGoodPassword(newPassword, user);
 
   user.password = await hashPassword(newPassword);
-  user.resetPasswordToken = undefined;
-  user.resetPasswordExpire = undefined;
-
-  /*
-   * Completing a password reset proves control of the inbox — strictly stronger evidence than a
-   * confirmation-link click. So confirm the email here and reset the resend budget. This is the
-   * only self-service recovery for an account that exhausted its confirmation-email resends
-   * (forgotPassword already serves unconfirmed accounts), which would otherwise be permanently
-   * unable to activate.
-   */
-  user.emailConfirmed = true;
-  user.emailConfirmationResendCount = 0;
-  user.emailConfirmationResendCooldown = undefined;
   user.emailConfirmationToken = undefined;
   user.emailConfirmationExpire = undefined;
+
   /*
    * Still flagged: whoever set the password and the parent links may not be the address owner now
    * recovering the account, so drop those links (a parent can edit a child's profile and email).
@@ -505,9 +505,20 @@ export const resetPassword = async (
     user.set('parents', []);
     (user.roles as mongoose.Types.Array<string>).pull(ROLE.child);
   }
-  user.emailOwnerUnverified = undefined;
-  // The child has now set a password, so a later email change is a regular (flagged) one.
-  user.activationPending = undefined;
+  // The same goes for their Google login and their invite.
+  if (user.emailOwnerUnverified) {
+    user.googleId = undefined;
+    user.inviteToken = undefined;
+    user.inviteTokenExpire = undefined;
+  }
+  /*
+   * Completing a password reset proves control of the inbox — strictly stronger evidence than a
+   * confirmation-link click. So confirm the email here and reset the resend budget. This is the
+   * only self-service recovery for an account that exhausted its confirmation-email resends
+   * (forgotPassword already serves unconfirmed accounts), which would otherwise be permanently
+   * unable to activate.
+   */
+  markEmailProven(user);
 
   await user.save();
   await forgetLoginAttempts(user.email!);
@@ -523,7 +534,12 @@ export const resetPassword = async (
  * @route   POST /api/auth/confirm-email/:token
  * @access  Public
  */
-export const confirmEmail = async (token: string, input: ConfirmEmailDto, meta: RequestMeta): Promise<ConfirmReply> => {
+export const confirmEmail = async (
+  token: string,
+  input: ConfirmEmailDto,
+  meta: RequestMeta,
+  loggedIn?: UserDocument,
+): Promise<ConfirmReply> => {
   const confirmationToken = hashAndTokens.hashToken(token);
   const MAX_RESEND_COUNT = MAX_EMAIL_CONFIRMATION_RESENDS;
 
@@ -604,6 +620,15 @@ export const confirmEmail = async (token: string, input: ConfirmEmailDto, meta: 
    * be an attacker squatting the victim's address. Confirm only when the link holder also knows that
    * password; otherwise the owner recovers via forgot-password, which replaces it.
    */
+  if (user.emailOwnerUnverified && !user.password) {
+    // Only Google opens this account, so a running login takes the place of the password.
+    if (!loggedIn?._id.equals(user._id)) {
+      throw createHttpError.Unauthorized(
+        'Log in with Google first, then open this link again. If the account is not yours, use "Forgot password?"',
+      );
+    }
+    user.emailOwnerUnverified = undefined;
+  }
   if (user.emailOwnerUnverified) {
     const { password } = input;
     const passwordMatches =
@@ -784,6 +809,7 @@ export const resendConfirmation = async (input: ResendConfirmationDto, meta: Req
     const updateResult = await User.findOneAndUpdate(
       {
         _id: user._id,
+        email: user.email, // The mail went there: its link must not confirm another address
         emailConfirmationResendCount: { $lt: MAX_RESEND_COUNT }, // Double-check count hasn't changed
       },
       {
@@ -819,12 +845,15 @@ export const resendConfirmation = async (input: ResendConfirmationDto, meta: Req
        * Invalidate the token we just sent since count was already at max
        * This prevents the user from using a token sent after limit was reached
        */
-      await User.findByIdAndUpdate(user._id, {
-        $set: {
-          emailConfirmationToken: undefined,
-          emailConfirmationExpire: undefined,
+      await User.updateOne(
+        { _id: user._id, email: user.email },
+        {
+          $set: {
+            emailConfirmationToken: undefined,
+            emailConfirmationExpire: undefined,
+          },
         },
-      });
+      );
 
       /*
        * Still return success since email was sent, but token is now invalid
