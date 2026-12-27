@@ -1,6 +1,7 @@
 import { type IngredientType, SHAPE, TYPE } from '@sandwicheck/shared';
-import { DEFAULT_PORTION, EXTENSION, INGREDIENTS_IMAGES_PATH } from '@/constants/ingredients-constants';
+import { DEFAULT_PORTION } from '@/constants/ingredients-constants';
 import type { Ingredient, SandwichLayer } from '@/types/domain';
+import { getPictureUrl } from '@/utils/picture-utils';
 
 interface GenerateIngredientImageSrcArgs {
   ingredient: SandwichLayer;
@@ -9,8 +10,6 @@ interface GenerateIngredientImageSrcArgs {
 
 export const generateIngredientImageSrc = ({ ingredient, sandwich }: GenerateIngredientImageSrcArgs): string => {
   const { imageBase, type, portion = DEFAULT_PORTION } = ingredient;
-
-  const path = `${import.meta.env.VITE_API_SERVER}/${INGREDIENTS_IMAGES_PATH}`;
 
   const breadShape = sandwich.ingredients[0]?.shape || SHAPE.long;
 
@@ -24,9 +23,7 @@ export const generateIngredientImageSrc = ({ ingredient, sandwich }: GenerateIng
     [TYPE.condiments]: `_${breadShape}_${portion}`,
   };
 
-  const extension = `.${EXTENSION}`;
-
-  return path + imageBase + suffix[type] + extension;
+  return getPictureUrl('ingredients', `${imageBase}${suffix[type]}`, 650);
 };
 
 export const groupIngredientsByTypes = (ingredients: Ingredient[]): Record<string, Ingredient[]> => {
