@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   user: { firstName: 'Dana', dietaryPreferences: [] as string[] },
   catalog: {},
   outsideDiet: [] as object[],
-  forceFetchIngredients: vi.fn(),
   setCurrentUser: vi.fn(),
 }));
 
@@ -34,7 +33,6 @@ vi.mock('@/context/IngredientsGlobalContext', () => ({
     ingredientsRawList: [...Object.values(mocks.catalog).flat(), ...mocks.outsideDiet],
     diets: mocks.user.dietaryPreferences,
     areIngredientsReady: true,
-    forceFetchIngredients: mocks.forceFetchIngredients,
   }),
 }));
 

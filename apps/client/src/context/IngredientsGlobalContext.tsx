@@ -1,9 +1,9 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { filterIngredientsByDietaryPreferences, getAllIngredients } from '@/services/api-ingredients';
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { filterIngredientsByDietaryPreferences, ingredientsQuery } from '@/services/api-ingredients';
 import type { Ingredient } from '@/types/domain';
 import { type Diet, getDiets, readGuestDiets, saveGuestDiets } from '@/utils/diet-utils';
 import { groupIngredientsByTypes } from '@/utils/ingredients-utils';
-import { log } from '@/utils/log';
 import { useAuthGlobalContext } from './AuthGlobalContext.tsx';
 
 interface IngredientsGlobalContextValue {
@@ -13,71 +13,25 @@ interface IngredientsGlobalContextValue {
   diets: Diet[];
   changeGuestDiets: (diets: Diet[]) => void;
   areIngredientsReady: boolean;
-  /** True when the ingredient load failed; the app shows a retry banner instead of an eternal loader. */
-  ingredientsLoadFailed: boolean;
-  forceFetchIngredients: () => void;
-  retryLoadIngredients: () => void;
 }
 
 const IngredientsGlobalContext = createContext<IngredientsGlobalContextValue | null>(null);
 
-const IngredientsGlobalContextProvider = ({ children }: { children: ReactNode }): ReactNode => {
-  const [areIngredientsReady, setAreIngredientsReady] = useState(false);
-  const [ingredientsRawList, setIngredientsRawList] = useState<Ingredient[]>([]);
-  const [ingredientsLoadFailed, setIngredientsLoadFailed] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
-  const [guestDiets, setGuestDiets] = useState(readGuestDiets);
-  const { currentUser, isCurrentUserReady } = useAuthGlobalContext();
+const NO_INGREDIENTS: Ingredient[] = [];
 
-  const forceFetchIngredients = useCallback(() => {
-    log('Forcing fetch ingredients');
-    setAreIngredientsReady(false);
-  }, []);
+const IngredientsGlobalContextProvider = ({ children }: { children: ReactNode }): ReactNode => {
+  const [guestDiets, setGuestDiets] = useState(readGuestDiets);
+  const { currentUser } = useAuthGlobalContext();
+  const { data, isError, refetch } = useQuery(ingredientsQuery);
+  const ingredientsRawList = data ?? NO_INGREDIENTS;
+  const areIngredientsReady = data !== undefined;
+  // The app shows a retry banner instead of an eternal loader.
+  const ingredientsLoadFailed = isError && !areIngredientsReady;
 
   const changeGuestDiets = useCallback((diets: Diet[]) => {
     saveGuestDiets(diets);
     setGuestDiets(diets);
   }, []);
-
-  const retryLoadIngredients = useCallback(() => {
-    // areIngredientsReady is already false after a failure, so bump a counter to re-run the effect.
-    setIngredientsLoadFailed(false);
-    setRetryCount((count) => count + 1);
-  }, []);
-
-  useEffect(() => {
-    if (areIngredientsReady || !isCurrentUserReady) {
-      return;
-    }
-
-    void (async () => {
-      try {
-        /*
-         * Always fetch the FULL catalog. ingredientsRawList must stay unfiltered so hydrating other
-         * users' sandwiches (and copying them) never drops layers that fall outside the viewer's diet.
-         */
-        const res = await getAllIngredients({});
-
-        if (res.error) {
-          /*
-           * A real failure: keep areIngredientsReady false and let the retry banner take over,
-           * instead of marking ready with an empty catalog (which dead-ends the builder).
-           */
-          log('Failed to load ingredients', res.error);
-          setIngredientsLoadFailed(true);
-          return;
-        }
-
-        setIngredientsRawList(res.data);
-        setIngredientsLoadFailed(false);
-        setAreIngredientsReady(true);
-      } catch (error) {
-        // A thrown hydration error must surface as a retryable failure, not a silent eternal loader.
-        log('Failed to load ingredients', error);
-        setIngredientsLoadFailed(true);
-      }
-    })();
-  }, [areIngredientsReady, isCurrentUserReady, retryCount]);
 
   /*
    * The builder picker (grouped list) follows the viewer's current diet so they only build conforming
@@ -101,9 +55,6 @@ const IngredientsGlobalContextProvider = ({ children }: { children: ReactNode })
         diets,
         changeGuestDiets,
         areIngredientsReady,
-        ingredientsLoadFailed,
-        forceFetchIngredients,
-        retryLoadIngredients,
       }}
     >
       {ingredientsLoadFailed && (
@@ -111,7 +62,7 @@ const IngredientsGlobalContextProvider = ({ children }: { children: ReactNode })
           <span>We couldn&apos;t load the ingredients.</span>
           <button
             type="button"
-            onClick={retryLoadIngredients}
+            onClick={() => void refetch()}
             className="rounded bg-white/20 px-3 py-1 font-bold uppercase transition-colors hover:bg-white/30"
           >
             Retry

@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
-import useUser from '@/hooks/use-user';
+import useUser, { type UseUserResult } from '@/hooks/use-user';
+import { queryClient, trpc } from '@/services/trpc';
 
 const getSessionMock = vi.fn();
 const signupMock = vi.fn();
@@ -7,6 +8,10 @@ const signupMock = vi.fn();
 vi.mock('@/services/api-auth', () => ({
   getSession: () => getSessionMock(),
   signup: () => signupMock(),
+  login: async () => ({ success: true }),
+  logout: async () => ({ success: true }),
+  loginChild: async () => ({ success: true }),
+  switchToParent: async () => ({ success: true }),
 }));
 
 describe('useUser refreshSession failure handling', () => {
@@ -61,5 +66,28 @@ describe('useUser readiness', () => {
       await signup;
     });
     expect(result.current.isCurrentUserReady).toBe(true);
+  });
+});
+
+describe('what is known about a person', () => {
+  it.each<[string, (user: UseUserResult) => Promise<unknown>]>([
+    ['logs in', (user) => user.logIn({ email: 'a@b.co', password: 'secret1' })],
+    ['logs out', (user) => user.logOut()],
+    ['switches to a child', (user) => user.loginChild({ childId: 'c1' })],
+    ['switches back from a child', (user) => user.switchToParent()],
+  ])('is forgotten when somebody %s, and public data stays', async (_when, change) => {
+    getSessionMock.mockResolvedValue({ success: true, data: { activeUser: { id: 'u2' }, actingAsChild: false } });
+    const menuKey = trpc.users.byId.queryKey({ userId: 'u1' });
+    const galleryKey = trpc.sandwiches.list.queryKey({});
+    queryClient.setQueryData(menuKey, { id: 'u1', name: 'Moe', sandwiches: [] } as never);
+    queryClient.setQueryData(galleryKey, []);
+    const { result } = renderHook(() => useUser());
+
+    await act(async () => {
+      await change(result.current);
+    });
+
+    expect(queryClient.getQueryData(menuKey)).toBeUndefined();
+    expect(queryClient.getQueryData(galleryKey)).toEqual([]);
   });
 });

@@ -4,6 +4,9 @@
   "description": "SandwiCheck server application",
   "main": "./server.ts",
   "type": "module",
+  "exports": {
+    "./trpc": "./trpc/router.ts"
+  },
   "imports": {
     "#config/*": "./config/*",
     "#constants/*": "./constants/*",
