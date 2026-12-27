@@ -14,6 +14,7 @@ import { useToast } from '@/context/ToastContext';
 import useSwitchToParent from '@/hooks/use-switch-to-parent';
 import * as apiAuth from '@/services/api-auth';
 import * as apiUsers from '@/services/api-users';
+import { api, toResult } from '@/services/trpc';
 import type { User } from '@/types/domain';
 import { logResponse } from '@/utils/log';
 import { buildWhatsAppShareUrl, copyToClipboard } from '@/utils/share-utils';
@@ -52,7 +53,7 @@ const Family = (): React.JSX.Element | null => {
    */
   const generateInvite = async (): Promise<void> => {
     setIsGeneratingInvite(true);
-    const res = await apiAuth.createInvite();
+    const res = await toResult(api.session.createInvite.mutate());
     setIsGeneratingInvite(false);
     if (!res.success || !res.data?.token) {
       showError(res.error?.message || 'Unable to generate an invite link right now.');

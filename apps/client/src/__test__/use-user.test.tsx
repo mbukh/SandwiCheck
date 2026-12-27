@@ -1,27 +1,37 @@
 import { act, renderHook } from '@testing-library/react';
 import useUser, { type UseUserResult } from '@/hooks/use-user';
 import { queryClient, trpc } from '@/services/trpc';
+import { data, refusal, stubServer } from './fakeServer';
 
 const getSessionMock = vi.fn();
 const signupMock = vi.fn();
 
 vi.mock('@/services/api-auth', () => ({
-  getSession: () => getSessionMock(),
   signup: () => signupMock(),
   login: async () => ({ success: true }),
   logout: async () => ({ success: true }),
-  loginChild: async () => ({ success: true }),
-  switchToParent: async () => ({ success: true }),
 }));
+
+beforeEach(() => {
+  getSessionMock.mockReset();
+  stubServer(() => ({
+    '/session.get': getSessionMock,
+    '/session.loginChild': () => data({ id: 'c1' }),
+    '/session.switchToParent': () => data({ id: 'u1' }),
+  }));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('useUser refreshSession failure handling', () => {
   beforeEach(() => {
-    getSessionMock.mockReset();
     localStorage.setItem('loggedIn', JSON.stringify(Date.now()));
   });
 
   it('clears the loggedIn flag when the session check returns 401', async () => {
-    getSessionMock.mockResolvedValue({ success: false, error: { status: 401, message: 'Not authenticated' } });
+    getSessionMock.mockImplementation(() => refusal(401, 'Not authenticated'));
 
     const { result } = renderHook(() => useUser());
     await act(async () => {
@@ -33,7 +43,7 @@ describe('useUser refreshSession failure handling', () => {
   });
 
   it('keeps the loggedIn flag on a transient network failure (status 0)', async () => {
-    getSessionMock.mockResolvedValue({ success: false, error: { status: 0, message: 'Network error' } });
+    getSessionMock.mockRejectedValue(new TypeError('Failed to fetch'));
 
     const { result } = renderHook(() => useUser());
     await act(async () => {
@@ -46,7 +56,7 @@ describe('useUser refreshSession failure handling', () => {
 
 describe('useUser readiness', () => {
   it('stays ready while signing up, so the page and the form on it are not replaced by a loader', async () => {
-    getSessionMock.mockResolvedValue({ success: false, error: { status: 401, message: 'Not authenticated' } });
+    getSessionMock.mockImplementation(() => refusal(401, 'Not authenticated'));
     const { result } = renderHook(() => useUser());
     await act(async () => {
       await result.current.refreshSession();
@@ -75,8 +85,8 @@ describe('what is known about a person', () => {
     ['logs out', (user) => user.logOut()],
     ['switches to a child', (user) => user.loginChild({ childId: 'c1' })],
     ['switches back from a child', (user) => user.switchToParent()],
-  ])('is forgotten when somebody %s, and public data stays', async (_when, change) => {
-    getSessionMock.mockResolvedValue({ success: true, data: { activeUser: { id: 'u2' }, actingAsChild: false } });
+  ])('is forgotten when somebody %s, and public data stays', async (when, change) => {
+    getSessionMock.mockImplementation(() => data({ activeUser: { id: 'u2' }, actingAsChild: false }));
     const menuKey = trpc.users.byId.queryKey({ userId: 'u1' });
     const galleryKey = trpc.sandwiches.list.queryKey({});
     queryClient.setQueryData(menuKey, { id: 'u1', name: 'Moe', sandwiches: [] } as never);
@@ -87,6 +97,7 @@ describe('what is known about a person', () => {
       await change(result.current);
     });
 
+    expect(result.current.currentUser).toEqual(when === 'logs out' ? {} : { id: 'u2' });
     expect(queryClient.getQueryData(menuKey)).toBeUndefined();
     expect(queryClient.getQueryData(galleryKey)).toEqual([]);
   });

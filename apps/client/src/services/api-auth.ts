@@ -2,16 +2,13 @@ import type {
   ChangePasswordDto,
   ConfirmEmailData,
   ConfirmEmailDto,
-  CreateChildDto,
-  CreateInviteData,
   ForgotPasswordDto,
-  LoginChildDto,
   LoginDto,
   SignupDto,
   SignupPendingData,
 } from '@sandwicheck/shared';
 import type { ApiResult } from '@/types/api';
-import type { Session, User } from '@/types/domain';
+import type { User } from '@/types/domain';
 import { handleResponse } from '@/utils/api-utils';
 import { createFetchApi } from '@/utils/fetch-api';
 
@@ -22,9 +19,8 @@ const api = createFetchApi(`${import.meta.env.VITE_API_SERVER}/api/v1/auth`, {
 /**
  * Authentication API Service
  *
- * Implements all authentication-related endpoints from the server API.
- * Handles user registration, login, email confirmation, password management,
- * and parent-child user relationships.
+ * Handles user registration, login, email confirmation and password management.
+ * Who is using the app, and parents acting for children: `api.session`.
  *
  * Base URL: /api/v1/auth
  */
@@ -40,18 +36,6 @@ export const signup = async ({ email, password, name, role }: SignupDto): Promis
 export const login = async ({ email, password, inviteToken, acceptInvite }: LoginDto): Promise<ApiResult<User>> => {
   return await handleResponse<User>(async () => {
     return api.post('/login', { email, password, inviteToken, acceptInvite });
-  });
-};
-
-/** POST /create-invite — issue a parent invite token (parent only). */
-export const createInvite = async (): Promise<ApiResult<CreateInviteData>> => {
-  return await handleResponse<CreateInviteData>(async () => api.post('/create-invite'));
-};
-
-/** GET /session — active authenticated session details. */
-export const getSession = async (): Promise<ApiResult<Session>> => {
-  return await handleResponse<Session>(async () => {
-    return api.get('/session');
   });
 };
 
@@ -73,27 +57,6 @@ export const confirmEmail = async (token: string, password?: string): Promise<Ap
 export const resendConfirmation = async (email: string): Promise<ApiResult> => {
   return await handleResponse(async () => {
     return api.post('/resend-confirmation', { email });
-  });
-};
-
-/** POST /create-child — create a tethered child account (parent only). */
-export const createChild = async ({ name }: CreateChildDto): Promise<ApiResult<User>> => {
-  return await handleResponse<User>(async () => {
-    return api.post('/create-child', { name });
-  });
-};
-
-/** POST /switch-to-parent — switch a child session back to the parent. */
-export const switchToParent = async (): Promise<ApiResult<User>> => {
-  return await handleResponse<User>(async () => {
-    return api.post('/switch-to-parent');
-  });
-};
-
-/** POST /login-child — log in as one of the parent's children (parent only). */
-export const loginChild = async ({ childId }: LoginChildDto): Promise<ApiResult<User>> => {
-  return await handleResponse<User>(async () => {
-    return api.post('/login-child', { childId });
   });
 };
 
