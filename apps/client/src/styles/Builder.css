@@ -630,6 +630,15 @@ div > .builder-choices {
   animation: none;
 }
 
+/* Messages stay on top: a layer covers the whole page picture, whatever the z-index inside it. */
+:active-view-transition .toast-portal {
+  view-transition-name: toasts;
+}
+
+::view-transition-group(toasts) {
+  z-index: 2;
+}
+
 ::view-transition-group(.layer) {
   animation-delay: var(--dialog-delay);
   animation-duration: 450ms;

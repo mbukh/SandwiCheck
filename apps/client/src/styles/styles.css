@@ -527,15 +527,15 @@ input[type='checkbox'] {
   z-index: -1;
 }
 
-/* A dialog that takes the place of another one finds the page already dark. */
-.modal[data-replacing='true'] {
-  --backdrop-in: none;
-  --dialog-delay: 0ms;
-}
-
 .modal__stage,
 .modal__close {
   animation: scale 300ms var(--ease-spring) var(--dialog-delay) backwards;
+}
+
+/* A dialog that takes the place of another one finds the page already dark: only its content comes in. */
+.modal[data-replacing='true']::before,
+.modal[data-replacing='true'] > * {
+  animation: none;
 }
 
 /* A click next to the content lands on the dialog and closes it. */
