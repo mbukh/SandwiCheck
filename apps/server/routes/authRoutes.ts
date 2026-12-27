@@ -26,7 +26,8 @@ import {
   resetPassword,
   signup,
 } from '#controllers/authController.ts';
-import { authorize, protect } from '#middleware/authMiddleware.ts';
+import { finishGoogleLogin } from '#controllers/googleLoginController.ts';
+import { authenticate, authorize, protect } from '#middleware/authMiddleware.ts';
 import { createRateLimit } from '#middleware/rateLimit.ts';
 import type { AppEnv } from '#types/app.ts';
 import { getRequestMeta } from '#utils/clientIp.ts';
@@ -70,7 +71,7 @@ const changePasswordRateLimit = createRateLimit({
   message: 'Too many password change requests, please try again later',
 });
 
-// Token-gated endpoints (email confirmation, password reset) — defense-in-depth atop the high-entropy tokens.
+// Token-gated endpoints (email confirmation, password reset, codes from Google) — defense-in-depth atop the high-entropy tokens.
 const tokenVerificationRateLimit = createRateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 30,
@@ -89,11 +90,18 @@ router.post('/login', loginRateLimit, async (c) => {
   return reply(c, { data: user });
 });
 
+// Google sends the browser here. The login starts with `session.startGoogleLogin` of tRPC.
+router.get('/google/callback', tokenVerificationRateLimit, async (c) => c.redirect(await finishGoogleLogin(c)));
+
 router.get('/session', protect, async (c) => reply(c, { data: await getSession(c.get('actor')) }));
 
-router.post('/confirm-email/:token', tokenVerificationRateLimit, async (c) =>
-  reply(c, await confirmEmail(c.req.param('token'), await readJson(c, confirmEmailSchema), getRequestMeta(c))),
-);
+router.post('/confirm-email/:token', tokenVerificationRateLimit, async (c) => {
+  // Works without a login too. A parent who uses the app as a child does not count as the child.
+  const actor = await authenticate(c).catch(() => null);
+  const loggedIn = actor?.parentUser ? undefined : actor?.user;
+  const input = await readJson(c, confirmEmailSchema);
+  return reply(c, await confirmEmail(c.req.param('token'), input, getRequestMeta(c), loggedIn));
+});
 
 router.post('/resend-confirmation', resendConfirmationRateLimit, async (c) =>
   reply(c, await resendConfirmation(await readJson(c, emailSchema), getRequestMeta(c))),

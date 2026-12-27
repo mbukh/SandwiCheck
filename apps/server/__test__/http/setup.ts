@@ -32,7 +32,7 @@ const getFreePort = async (): Promise<number> => {
   return port;
 };
 
-// The smallest mail server the app can talk to: every message becomes a file.
+// The smallest mail server the app can talk to: every message becomes a file. It takes its time for `slow-...`.
 const createMailServer = (mailDir: string): net.Server => {
   let count = 0;
   return net.createServer((socket) => {
@@ -51,9 +51,10 @@ const createMailServer = (mailDir: string): net.Server => {
         buffer = buffer.slice(end + (inMessage ? 5 : 2));
         if (inMessage) {
           inMessage = false;
+          const reply = (): unknown => socket.write('250 ok\r\n');
           void fs
             .writeFile(path.join(mailDir, `${String(++count).padStart(5, '0')}.eml`), text)
-            .then(() => socket.write('250 ok\r\n'));
+            .then(() => (/^to: slow-/im.test(text) ? setTimeout(reply, 1000) : reply()));
         } else if (/^DATA/i.test(text)) {
           inMessage = true;
           socket.write('354 go\r\n');
@@ -118,6 +119,9 @@ export default async function setup(project: TestProject): Promise<() => Promise
       UPLOADS_DIR: uploadsDir,
       CLIENT_URL: 'https://sandwicheck.app',
       BCRYPT_SALT_ROUNDS: '4',
+      GOOGLE_CLIENT_ID: 'test-client',
+      GOOGLE_CLIENT_SECRET: 'test-client-password',
+      GOOGLE_REDIRECT_URI: 'https://api.sandwicheck.app/api/v1/auth/google/callback',
       LOG_LEVEL: 'debug',
       MAIL_HOST: '127.0.0.1',
       MAIL_PORT: String(mailPort),

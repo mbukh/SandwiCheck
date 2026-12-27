@@ -48,6 +48,10 @@ export const toPublicError = (err: AppError): ApiErrorResponse['error'] => {
   if (err.code === 11_000) {
     error = createHttpError.BadRequest('A record with these details already exists');
   }
+  // It was deleted or changed in the meantime (see also the save hook of UserModel)
+  if (err.name === 'DocumentNotFoundError' || err.name === 'VersionError') {
+    error = createHttpError.Conflict('This has just been changed. Please try again');
+  }
   // Mongoose validation error
   if (err.name === 'ValidationError') {
     const message = Object.values(error.errors ?? {})

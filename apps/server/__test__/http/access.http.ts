@@ -80,7 +80,8 @@ describe('without a login', () => {
     const files = await fs.readdir(folder);
     const code = await Promise.all(files.map((file) => fs.readFile(path.join(folder, file), 'utf8')));
     const endpoints = code.join('\n').match(/(?<=router|\)|^ +)\.(?:get|post|put|patch|delete)\(/gm);
-    expect(PUBLIC_ENDPOINTS.length + PRIVATE_ENDPOINTS.length).toBe(endpoints?.length);
+    // The way back from Google answers with a redirect: google.http.ts covers it.
+    expect(PUBLIC_ENDPOINTS.length + PRIVATE_ENDPOINTS.length + 1).toBe(endpoints?.length);
   });
 
   it.each(PUBLIC_ENDPOINTS)('%s %s answers, but never with a server error', async (method, url) => {

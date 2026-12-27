@@ -59,6 +59,39 @@ export const generatePasswordChangedText = ({ user, forgotPasswordURL }: Passwor
     `;
 };
 
+interface GoogleAddedMail {
+  user: MailUser & { parents: unknown[] };
+  isPasswordKept: boolean;
+}
+
+const getGoogleNews = ({ user, isPasswordKept }: GoogleAddedMail): string =>
+  [
+    isPasswordKept
+      ? 'From now on it works as well as your password.'
+      : 'The password from the sign-up was never confirmed, so it does not work. If you want one, use "Forgot password?" on the login page.',
+    user.parents.length > 0 && 'A parent has this account in their family, so they can see and change it.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+export const generateGoogleAddedHtml = (mail: GoogleAddedMail): string => {
+  return `
+    <div style="font-family: Arial, sans-serif; font-size: 16px; color: #333;">
+        <h2>You can now log in with Google</h2>
+        <p>Hello ${escapeHtml(mail.user.name)},<br />The Google account with this email address was just used to log in to your SandwiCheck account. ${getGoogleNews(mail)}</p>
+        <p>If it was not you, somebody else can use your Google account. Change its password first.</p>
+    </div>`;
+};
+
+export const generateGoogleAddedText = (mail: GoogleAddedMail): string => {
+  return `
+    You can now log in with Google\n
+    Hello ${mail.user.name},\n
+    The Google account with this email address was just used to log in to your SandwiCheck account. ${getGoogleNews(mail)}\n
+    If it was not you, somebody else can use your Google account. Change its password first.\n
+    `;
+};
+
 export const generateEmailConfirmationHtml = ({
   user,
   confirmationURL,

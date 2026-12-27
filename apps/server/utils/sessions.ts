@@ -2,6 +2,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Context } from 'hono';
 import type mongoose from 'mongoose';
 import Session, { type SessionDocument } from '#models/SessionModel.ts';
+import { getCookieName, isSecure } from './cookies.ts';
 import { generateSessionId, hashToken } from './hashAndTokens.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -9,13 +10,10 @@ const IDLE_DAYS = 30;
 /** However often it is used, a login ends after this time. */
 const MAX_DAYS = 180;
 
-const isSecure = (): boolean => process.env.NODE_ENV === 'production';
-// Browsers accept the `__Host-` name only over https and only from this very host.
-const getCookieName = (): string => (isSecure() ? '__Host-session' : 'session');
 const getCookieOptions = () => ({ httpOnly: true, path: '/', sameSite: 'Strict', secure: isSecure() }) as const;
 
 const sendCookie = (c: Context, id: string, expires: Date): void => {
-  setCookie(c, getCookieName(), id, { ...getCookieOptions(), expires });
+  setCookie(c, getCookieName('session'), id, { ...getCookieOptions(), expires });
 };
 
 const getExpiry = (createdAt: Date): Date =>
@@ -23,7 +21,7 @@ const getExpiry = (createdAt: Date): Date =>
 
 /** The id from the cookie, or from `Authorization: Bearer <id>`. */
 const readId = (c: Context): { id?: string; isCookie: boolean } => {
-  const cookie = getCookie(c, getCookieName());
+  const cookie = getCookie(c, getCookieName('session'));
   if (cookie) {
     return { id: cookie, isCookie: true };
   }
@@ -72,7 +70,7 @@ export const endSession = async (c: Context): Promise<void> => {
   if (id) {
     await Session.deleteOne({ _id: hashToken(id) });
   }
-  deleteCookie(c, getCookieName(), getCookieOptions());
+  deleteCookie(c, getCookieName('session'), getCookieOptions());
 };
 
 /** Let a parent use the app as this child, or as themselves again. */

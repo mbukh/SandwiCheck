@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { GOOGLE_RESULT } from '@sandwicheck/shared';
 import { LOGGED_IN_USER_TIME_OUT_DAYS } from '@/constants/user-constants';
 import useUser, { type UseUserResult } from '@/hooks/use-user';
 import { logResponse } from '@/utils/log';
@@ -37,6 +38,11 @@ const AuthGlobalContextProvider = ({ children }: { children: ReactNode }): React
   const openSignupPrompt = useCallback(() => setIsSignupPromptOpen(true), []);
 
   useEffect(() => {
+    // Back from Google with a new session, which only the server has seen so far.
+    if (new URLSearchParams(globalThis.location.search).get('google') === GOOGLE_RESULT.done) {
+      localStorage.setItem('loggedIn', JSON.stringify(Date.now()));
+    }
+
     /*
      * Check whether a user logged in and the time-out window has not passed. Parse once
      * (safely): a corrupt 'loggedIn' value is cleared instead of throwing out of hydration.

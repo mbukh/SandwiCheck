@@ -8,6 +8,7 @@ import type {
   confirmEmailSchema,
   createChildSchema,
   emailSchema,
+  googleLoginSchema,
   ingredientFilterSchema,
   ingredientSchema,
   loginChildSchema,
@@ -26,6 +27,8 @@ export type SignupDto = InferOutput<typeof signupSchema>;
 export type LoginDto = InferOutput<typeof loginSchema>;
 export type ConfirmEmailDto = InferOutput<typeof confirmEmailSchema>;
 export type ChangePasswordDto = InferOutput<typeof changePasswordSchema>;
+export type GoogleLoginDto = InferOutput<typeof googleLoginSchema>;
+
 export type ForgotPasswordDto = InferOutput<typeof emailSchema>;
 export type ResetPasswordDto = InferOutput<typeof resetPasswordSchema>;
 export type ResendConfirmationDto = InferOutput<typeof emailSchema>;
