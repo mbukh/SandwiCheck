@@ -32,6 +32,7 @@ const Modal = ({
 }: ModalProps): ReactNode => {
   const [isOpen, setIsOpen] = useState(true);
   const [opener] = useState(() => document.activeElement);
+  const [isReplacing] = useState(() => document.querySelector('.root-portal') !== null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const isBackdropPressedRef = useRef(false);
   const navigate = useNavigate();
@@ -106,6 +107,7 @@ const Modal = ({
         aria-label={label}
         tabIndex={-1}
         className="modal"
+        data-replacing={isReplacing}
         // Without a name of its own, the router gives the next dialog the scroll position of this one.
         data-scroll-restoration-id={modalId}
         // Only a press that starts on the backdrop closes: selecting text may end outside the field.
@@ -120,9 +122,11 @@ const Modal = ({
       >
         <button type="button" className="modal__close" aria-label="Close" onClick={close} disabled={isBusy} />
 
-        {/* The key plays the opening animation again when the content arrives. */}
-        <div key={String(isModalLoading)} className="modal__box">
-          {isModalLoading ? <Loading /> : children}
+        <div className="modal__stage">
+          {/* The key plays the animation again when the content arrives. */}
+          <div key={String(isModalLoading)} className="modal__box">
+            {isModalLoading ? <Loading /> : children}
+          </div>
         </div>
       </div>
     </Portal>

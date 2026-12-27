@@ -615,9 +615,26 @@ div > .builder-choices {
   border-color: var(--color-white);
 }
 
+/* Safari leaves the backdrop blur out of the page picture, so the dialog is a layer that blurs by itself. */
+:active-view-transition .modal {
+  view-transition-name: dialog;
+}
+
+::view-transition-group(dialog) {
+  -webkit-backdrop-filter: blur(12px);
+  animation: var(--backdrop-in);
+  backdrop-filter: blur(12px);
+}
+
+::view-transition-new(dialog) {
+  animation: none;
+}
+
 ::view-transition-group(.layer) {
-  animation-duration: 500ms;
+  animation-delay: var(--dialog-delay);
+  animation-duration: 450ms;
   animation-timing-function: var(--ease-spring);
+  z-index: 1;
 }
 
 /* Both ends show the same picture, so the one on screen just moves, without a cross-fade. */
