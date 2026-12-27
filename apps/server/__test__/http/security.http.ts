@@ -306,6 +306,11 @@ describe('files under /uploads', () => {
     '/uploads/ingredients/..%2f..%2fsecret.png',
     '/uploads/%252e%252e%252fsecret.png',
     '/uploads//etc/passwd',
+    '/uploads/webp/',
+    '/uploads/webp/650/ingredients/..%2f..%2f..%2f..%2fsecret.webp',
+    '/uploads/webp/650/unsorted_images/draft.webp',
+    `/uploads/webp/650/ingredients/${'x'.repeat(300)}.webp`,
+    `/uploads/ingredients/${'x'.repeat(300)}.png`,
   ])('gives nothing away for %s', async (url) => {
     const reply = await send('GET', url);
     expect(reply.status).toBeGreaterThanOrEqual(400);

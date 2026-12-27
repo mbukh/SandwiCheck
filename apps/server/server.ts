@@ -21,6 +21,7 @@ import usersRoutes from './routes/usersRoutes.ts';
 import type { AppEnv } from './types/app.ts';
 import logger, { generateRequestId, getLoggerLevel } from './utils/logger.ts';
 import { limitRequestBody } from './utils/requestInput.ts';
+import { ensureWebpCopy } from './utils/webpCopies.ts';
 
 // Not strict: the client also calls list addresses with a slash at the end.
 const app = new Hono<AppEnv>({ strict: false });
@@ -86,11 +87,22 @@ app.all('/api/*', () => {
  * === Uploaded pictures === //
  * Only pictures the app itself saves: no hidden files, no other types, no nested folders.
  */
-const PICTURE_PATH = /^\/uploads\/(ingredients|sandwiches|profile-pictures)\/[\w-]+\.(png|jpe?g|webp)$/;
+const PICTURE_PATH = /^\/uploads\/(ingredients|sandwiches|profile-pictures)\/[\w-]+\.(png|jpe?g)$/;
+const WEBP_PATH = /^\/uploads\/webp\/([1-9]\d{2,3})\/([a-z-]+)\/([\w-]{1,250})\.webp$/;
+
+/*
+ * Browsers show their WebP copy for a week without asking, then still show it while they check for a new one: an
+ * ingredient keeps the name of its picture when the picture is replaced.
+ */
+const WEBP_CACHE = 'public, max-age=604800, stale-while-revalidate=31536000';
 
 app.get(
   '/uploads/*',
-  (c, next) => (PICTURE_PATH.test(c.req.path) ? next() : Promise.resolve(c.notFound())),
+  async (c, next) => {
+    const [, width, folder, name] = WEBP_PATH.exec(c.req.path) ?? [];
+    const isServed = name ? await ensureWebpCopy(Number(width), String(folder), name) : PICTURE_PATH.test(c.req.path);
+    return isServed ? next() : c.notFound();
+  },
   // Answers "not changed" when the browser already has the picture. CORS headers must survive that.
   etag({
     retainedHeaders: [...RETAINED_304_HEADERS, 'access-control-allow-origin', 'access-control-allow-credentials'],
@@ -101,7 +113,7 @@ app.get(
     onFound: async (path, c) => {
       const { size, mtimeMs } = await stat(path);
       c.header('ETag', `W/"${size.toString(16)}-${Math.trunc(mtimeMs).toString(16)}"`);
-      c.header('Cache-Control', 'public, max-age=0');
+      c.header('Cache-Control', WEBP_PATH.test(c.req.path) ? WEBP_CACHE : 'public, max-age=0');
     },
   }),
 );

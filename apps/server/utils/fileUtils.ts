@@ -2,6 +2,19 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import logger from './logger.ts';
 
+/** Written aside and renamed: nobody gets half a file, and when writing fails the old file is still there. */
+export const writeWholeFile = async (file: string, content: Buffer, date?: Date): Promise<void> => {
+  const draft = path.join(path.dirname(file), `${crypto.randomUUID()}.part`);
+  try {
+    await fs.writeFile(draft, content);
+    if (date) await fs.utimes(draft, date, date);
+    await fs.rename(draft, file);
+  } catch (error) {
+    await fs.rm(draft, { force: true });
+    throw error;
+  }
+};
+
 export const saveBufferToFile = async (
   buffer: Buffer,
   folder: string,
