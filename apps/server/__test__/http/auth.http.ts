@@ -299,12 +299,19 @@ describe.concurrent('families', () => {
   it('anybody becomes a parent with the first child, uses the app as the child, and switches back', async () => {
     const parent = await createUser();
     const cookie = await login(parent);
+    const whoIsActive = async (): Promise<unknown> => (await api('GET', '/auth/session', { cookie })).json.data;
     const created = await api('POST', '/auth/create-child', { cookie, body: { name: 'Little One' } });
-    expect(created.json.data).toMatchObject({ name: 'Little One', isTetheredChild: true });
+    const child = created.json.data;
+    expect(child).toMatchObject({ name: 'Little One', isTetheredChild: true });
+    expect(await whoIsActive()).toMatchObject({
+      activeUser: { id: parent.id, roles: ['user', 'parent'], children: [{ id: child.id, name: 'Little One' }] },
+      parentUser: null,
+      actingAsChild: false,
+    });
 
-    const session = await api('GET', '/auth/session', { cookie });
-    expect(session.json.data).toMatchObject({
-      activeUser: { id: created.json.data.id },
+    await api('POST', '/auth/login-child', { cookie, body: { childId: child.id } });
+    expect(await whoIsActive()).toMatchObject({
+      activeUser: { id: child.id },
       parentUser: { id: parent.id },
       actingAsChild: true,
     });

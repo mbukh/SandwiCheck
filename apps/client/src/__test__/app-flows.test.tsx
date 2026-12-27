@@ -276,6 +276,34 @@ describe('family', () => {
     expect(getChild).toHaveBeenCalledWith(expect.anything(), { userId: 'c1' });
   });
 
+  it('shows a new child on the same page', async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    logInAs(parent);
+    answers['/session.createChild'] = () => {
+      const child = { id: 'c2', name: 'Robin' };
+      logInAs({ ...parent, children: [...parent.children, child] });
+      return data(child);
+    };
+    await openPage('/family');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add child' }));
+    fireEvent.change(screen.getByLabelText('Child name'), { target: { value: 'Robin' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create child' }));
+
+    const card = await screen.findByRole('heading', { name: 'Robin' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(currentUrl()).toBe('/family');
+    expect(screen.getByRole('heading', { name: 'Jamie' })).toBeInTheDocument();
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(scrollIntoView.mock.contexts[0]).toContainElement(card);
+
+    // Only once: not again after a dialog that adds nobody.
+    fireEvent.click(screen.getByRole('button', { name: 'Add child' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+  });
+
   it('is not managed by a child', async () => {
     logInAs({ ...parent, roles: ['user', 'child'], parents: [{ id: 'p1', name: 'Pat' }], children: [] });
 

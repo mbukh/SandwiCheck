@@ -109,7 +109,7 @@ export const appRouter = router({
     get: userProcedure.query(async ({ ctx }) => sent<Session>(await getSession(ctx.actor))),
     createChild: userProcedure
       .input(as(createChildSchema))
-      .mutation(async ({ ctx, input }) => sent<User>(await createChildUser(ctx.actor, input))),
+      .mutation(async ({ ctx, input }) => sent<User>(await createChildUser(ctx.actor.user, input))),
     createInvite: userProcedure.mutation(({ ctx }): Promise<CreateInviteData> => createInvite(ctx.actor.user)),
     loginChild: roleProcedure(ROLE.parent)
       .input(as(loginChildSchema))

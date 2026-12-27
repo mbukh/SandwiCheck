@@ -30,7 +30,7 @@ const UserCard = ({ index, child, onLogin, onChangeEmail, onResendInvite }: User
   const menuLink = { to: ROUTE_PATHS.FAMILY_CHILD, params: { childId: child.id } } as const;
 
   return (
-    <div className="sandwich-card flex">
+    <div id={`child-${child.id}`} className="sandwich-card flex">
       <div className={`card-bg-${(index % 4) + 1} box-shadow-10 flex w-full flex-col gap-3 p-2 text-center sm:p-4`}>
         <h2 className="text-shadow-5 text-sm font-bold wrap-anywhere uppercase sm:text-base xl:text-lg">
           {child.name}

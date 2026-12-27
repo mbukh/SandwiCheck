@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Outlet, useLocation, useMatchRoute, useNavigate } from '@tanstack/react-router';
 import { canManageFamily, MAX_USER_NAME_LENGTH } from '@sandwicheck/shared';
 import CardGrid from '@/components/CardGrid';
@@ -32,6 +32,7 @@ const Family = (): React.JSX.Element | null => {
   const { isSwitching, returnToParent } = useSwitchToParent();
 
   const [isAddChildOpen, setIsAddChildOpen] = useState(false);
+  const newChildIdRef = useRef<string>(undefined);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [isGeneratingInvite, setIsGeneratingInvite] = useState(false);
 
@@ -44,6 +45,15 @@ const Family = (): React.JSX.Element | null => {
       sendGuestToLogin();
     }
   }, [isCurrentUserReady, currentUser.id]);
+
+  // Shows the new child once the dialog is gone: until then the page behind it does not scroll.
+  useEffect(() => {
+    if (!isAddChildOpen && newChildIdRef.current) {
+      const card = document.querySelector(`#child-${newChildIdRef.current}`);
+      card?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      newChildIdRef.current = undefined;
+    }
+  }, [isAddChildOpen]);
 
   /*
    * Mint a FRESH single-use invite link, replacing any previously generated one.
@@ -80,6 +90,7 @@ const Family = (): React.JSX.Element | null => {
     if (!res.success) {
       return res.error?.message || 'Unable to create child. Please try again.';
     }
+    newChildIdRef.current = res.data?.id;
     showToast(`Child "${res.data?.name || name}" created successfully.`);
     return null;
   };

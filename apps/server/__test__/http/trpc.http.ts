@@ -307,7 +307,6 @@ describe('the answers', () => {
     const cookie = await login(parent);
     const created = await call('session.createChild', { name: 'Kid' }, { cookie });
     expect(created.json.result.data).toMatchObject({ name: 'Kid' });
-    await call('session.switchToParent', {}, { cookie });
     expect((await call('session.createInvite', {}, { cookie })).json.result.data.token).toMatch(/./);
 
     const change = { userId: created.json.result.data.id, dietaryPreferences: ['kosher'], roles: ['admin'] };
