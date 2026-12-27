@@ -23,7 +23,7 @@
 #   2.  Clone the repo (it deploys the default branch, main):
 #         git clone <repo> /app/sandwicheck
 #   3.  Create the production env file from the template and fill MONGO_URI (Atlas),
-#       JWT_SECRET, mail creds, etc. Keep PORT=5001 to match the image HEALTHCHECK:
+#       mail creds, etc. Keep PORT=5001 to match the image HEALTHCHECK:
 #         cp apps/server/config/.env.example apps/server/config/.env && edit it
 #   4.  cp scripts/deploy/redeploy.config.example scripts/deploy/redeploy.config
 #       and edit paths for this machine (or rely on the defaults below).
@@ -126,7 +126,7 @@ fi
 command -v git >/dev/null 2>&1 || die "git not found"
 command -v docker >/dev/null 2>&1 || die "docker not found"
 [ -d "$REPO_DIR/.git" ] || die "REPO_DIR is not a git repo: $REPO_DIR"
-[ -f "$ENV_FILE" ] || die "env file not found: $ENV_FILE (copy apps/server/config/.env.example and fill MONGO_URI, JWT_SECRET, ...)"
+[ -f "$ENV_FILE" ] || die "env file not found: $ENV_FILE (copy apps/server/config/.env.example and fill MONGO_URI, mail creds, ...)"
 
 cd "$REPO_DIR"
 

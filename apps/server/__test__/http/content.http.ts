@@ -388,9 +388,9 @@ describe('profiles', () => {
 
   it('leave the diet of a child to the parent, until the parent allows it', async () => {
     const { parent, child } = await createFamily();
-    const parentCookie = await login(parent);
-    const became = await api('POST', '/auth/login-child', { cookie: parentCookie, body: { childId: child.id } });
-    const childCookie = `${parentCookie}; ${(became.headers['set-cookie'] ?? []).join(';')}`;
+    // Two browsers of the parent: on one they use the app as the child.
+    const [parentCookie, childCookie] = [await login(parent), await login(parent)];
+    await api('POST', '/auth/login-child', { cookie: childCookie, body: { childId: child.id } });
     const update = (cookie: string, body: object): Promise<Reply> => api('PUT', `/users/${child.id}`, { cookie, body });
     expect((await update(childCookie, { dietaryPreferences: ['vegan'] })).status).toBe(403);
     expect((await update(childCookie, { canChangeDiet: true })).status).toBe(403);

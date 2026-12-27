@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ROLE, type Role } from '@sandwicheck/shared';
-import jwt from 'jsonwebtoken';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   api,
@@ -34,6 +33,7 @@ const PUBLIC_ENDPOINTS: [Method, string][] = [
   ['POST', '/auth/resend-confirmation'],
   ['POST', '/auth/forgot-password'],
   ['PUT', '/auth/reset-password/nope'],
+  ['POST', '/auth/logout'],
   ['GET', '/ingredients'],
   ['GET', '/ingredients/:any'],
   ['GET', '/sandwiches'],
@@ -42,7 +42,6 @@ const PUBLIC_ENDPOINTS: [Method, string][] = [
 
 const PRIVATE_ENDPOINTS: Endpoint[] = [
   { method: 'GET', url: '/auth/session' },
-  { method: 'POST', url: '/auth/logout' },
   { method: 'PUT', url: '/auth/change-password' },
   { method: 'POST', url: '/auth/create-child', role: ROLE.parent },
   { method: 'POST', url: '/auth/create-invite', role: ROLE.parent },
@@ -95,27 +94,6 @@ describe('without a login', () => {
     const reply = await api(method, fill(url), { body: method === 'GET' ? undefined : {} });
     expect(reply.status).toBe(401);
     expect(reply.json).toEqual({ success: false, error: { status: 401, message: 'Not authorized, no token' } });
-  });
-
-  it('refuses tokens that we did not sign, or that are out of date', async () => {
-    const { id } = stranger;
-    const parts = jwt.sign({ id }, 'http-test-secret').split('.');
-    const unsigned = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
-    const tokens = [
-      jwt.sign({ id }, 'some-other-secret'),
-      jwt.sign({ id }, 'http-test-secret', { algorithm: 'HS512' }),
-      jwt.sign({ id }, 'http-test-secret', { expiresIn: -1 }),
-      jwt.sign({ id: newId().toString() }, 'http-test-secret'),
-      `${unsigned}.${parts[1]}.`,
-      `${parts[0]}.${parts[1]}.`,
-      'nonsense',
-    ];
-    for (const token of tokens) {
-      expect((await api('GET', '/users/current', { cookie: `token=${token}` })).status, token).toBe(401);
-      expect((await api('GET', '/users/current', { headers: { Authorization: `Bearer ${token}` } })).status).toBe(401);
-    }
-    const good = jwt.sign({ id }, 'http-test-secret');
-    expect((await api('GET', '/users/current', { headers: { Authorization: `Bearer ${good}` } })).status).toBe(200);
   });
 });
 

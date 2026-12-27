@@ -54,6 +54,21 @@ describe('useUser refreshSession failure handling', () => {
   });
 });
 
+describe('useUser refreshSession success', () => {
+  it('moves the loggedIn flag along, as the server does with the session', async () => {
+    const lastWeek = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    localStorage.setItem('loggedIn', JSON.stringify(lastWeek));
+    getSessionMock.mockImplementation(() => data({ activeUser: { id: 'u2' }, actingAsChild: false }));
+
+    const { result } = renderHook(() => useUser());
+    await act(async () => {
+      await result.current.refreshSession();
+    });
+
+    expect(Number(localStorage.getItem('loggedIn'))).toBeGreaterThan(lastWeek + 1000);
+  });
+});
+
 describe('useUser readiness', () => {
   it('stays ready while signing up, so the page and the form on it are not replaced by a loader', async () => {
     getSessionMock.mockImplementation(() => refusal(401, 'Not authenticated'));

@@ -92,7 +92,7 @@ const { ObjectId } = mongoose.Types;
 export type Id = mongoose.Types.ObjectId;
 export const newId = (): Id => new ObjectId();
 
-export const collection = (name: 'users' | 'sandwiches' | 'ingredients'): mongoose.mongo.Collection =>
+export const collection = (name: 'users' | 'sandwiches' | 'ingredients' | 'sessions'): mongoose.mongo.Collection =>
   connection.collection(name);
 
 export interface TestUser {

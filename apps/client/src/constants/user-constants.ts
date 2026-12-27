@@ -5,7 +5,8 @@
  */
 import { ROLE } from '@sandwicheck/shared';
 
-export const LOGGED_IN_USER_TIME_OUT_DAYS = 90;
+/** As long as the server keeps an unused session. */
+export const LOGGED_IN_USER_TIME_OUT_DAYS = 30;
 
 /** Roles selectable in the signup form. */
 export const SIGNUP_ROLES = [ROLE.child, ROLE.parent] as const;

@@ -20,6 +20,7 @@ import logger from '#utils/logger.ts';
 import sendEmail from '#utils/mailer.ts';
 import { removeUserConnections } from '#utils/manageUserConnections.ts';
 import { hashPassword } from '#utils/passwords.ts';
+import { forgetUserSessions } from '#utils/sessions.ts';
 
 /*
  * @desc    Get all users
@@ -279,6 +280,7 @@ export const deleteUser = async (userId: string): Promise<void> => {
 
   // Delete the user
   await User.findByIdAndDelete(userId);
+  await forgetUserSessions(user._id);
 
   const fileName = `${userId}.${process.env.PROFILE_IMAGE_EXTENSION}`;
   await removeFile(PROFILE_PICTURES_DIR, fileName);

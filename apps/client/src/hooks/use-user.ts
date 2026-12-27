@@ -49,7 +49,7 @@ const useUser = (): UseUserResult => {
     if (!res?.success) {
       applySession(null);
       /*
-       * A 401 means the cookie/JWT is gone or expired — clear the stale `loggedIn` flag so the
+       * A 401 means the session is gone or expired — clear the stale `loggedIn` flag so the
        * route guards (e.g. /menu) stop treating the user as authenticated. Only on 401: transient
        * failures have the status 0, and clearing on those would log users out on a
        * flaky network.
@@ -62,6 +62,8 @@ const useUser = (): UseUserResult => {
     }
 
     applySession(res.data);
+    // The server moves the end of a session with every use, so move this along.
+    localStorage.setItem('loggedIn', JSON.stringify(Date.now()));
     setIsCurrentUserReady(true);
     return res;
   }, [applySession]);

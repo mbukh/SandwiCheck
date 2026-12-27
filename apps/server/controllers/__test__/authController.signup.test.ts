@@ -12,7 +12,6 @@ vi.mock('#utils/passwords.ts', () => ({
 vi.mock('#utils/hashAndTokens.ts', () => ({
   generateResetPasswordToken: vi.fn(() => 'raw-token'),
   hashToken: vi.fn(() => 'hashed-token'),
-  generatePasswordToken: vi.fn(() => 'jwt'),
 }));
 vi.mock('#constants/mailing.ts', () => ({
   generateEmailConfirmationHtml: vi.fn(() => '<html>'),

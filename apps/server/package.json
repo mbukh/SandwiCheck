@@ -42,7 +42,6 @@
     "bcryptjs": "^3.0.3",
     "hono": "^5.0.5",
     "http-errors": "^2.0.1",
-    "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.6",
     "nodemailer": "^10.6.11",
     "rate-limiter-flexible": "^11.9.0",
@@ -52,7 +51,6 @@
   },
   "devDependencies": {
     "@types/http-errors": "^2.0.5",
-    "@types/jsonwebtoken": "^9.0.10",
     "@types/nodemailer": "^8.0.0",
     "globals": "^17.6.0",
     "vitest": "^4.1.7"
