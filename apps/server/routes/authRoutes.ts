@@ -100,7 +100,7 @@ router.post('/resend-confirmation', resendConfirmationRateLimit, async (c) =>
 );
 
 router.post('/create-child', protect, async (c) =>
-  reply(c, { data: await createChildUser(c.get('actor'), await readJson(c, createChildSchema)) }),
+  reply(c, { data: await createChildUser(c.get('actor').user, await readJson(c, createChildSchema)) }),
 );
 
 router.post('/create-invite', protect, async (c) => reply(c, { data: await createInvite(c.get('actor').user) }));

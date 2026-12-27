@@ -38,7 +38,7 @@ const assertCanManageFamily = (user: UserDocument): void => {
  * @access  Private, not for children
  */
 export const createChildUser = async (
-  { user: parentUser, session }: Actor,
+  parentUser: UserDocument,
   input: CreateChildDto,
 ): Promise<UserDocument | null> => {
   assertCanManageFamily(parentUser);
@@ -55,8 +55,6 @@ export const createChildUser = async (
   });
 
   await createUserParentsConnections(childUser, parentUser._id);
-
-  await setActiveChild(session, childUser._id);
 
   return populateUserSessionData(childUser._id);
 };
