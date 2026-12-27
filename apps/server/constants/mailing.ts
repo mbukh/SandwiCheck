@@ -36,6 +36,29 @@ export const generateTextMessage = ({ user, resetURL }: { user: MailUser; resetU
     `;
 };
 
+interface PasswordChangedMail {
+  user: MailUser;
+  forgotPasswordURL: string;
+}
+
+export const generatePasswordChangedHtml = ({ user, forgotPasswordURL }: PasswordChangedMail): string => {
+  return `
+    <div style="font-family: Arial, sans-serif; font-size: 16px; color: #333;">
+        <h2>Your password was changed</h2>
+        <p>Hello ${escapeHtml(user.name)},<br />The password of your SandwiCheck account was just changed.</p>
+        <p>If it was not you, choose a new one now: <a href="${forgotPasswordURL}" style="color: #4a90e2; text-decoration: none;">${forgotPasswordURL}</a></p>
+    </div>`;
+};
+
+export const generatePasswordChangedText = ({ user, forgotPasswordURL }: PasswordChangedMail): string => {
+  return `
+    Your password was changed\n
+    Hello ${user.name},\n
+    The password of your SandwiCheck account was just changed.\n
+    If it was not you, choose a new one now: ${forgotPasswordURL}\n
+    `;
+};
+
 export const generateEmailConfirmationHtml = ({
   user,
   confirmationURL,

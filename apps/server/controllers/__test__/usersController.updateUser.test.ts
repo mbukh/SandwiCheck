@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#models/UserModel.ts', () => ({ default: { findById: vi.fn(), findOne: vi.fn() } }));
 vi.mock('#models/SandwichModel.ts', () => ({ default: { updateMany: vi.fn() } }));
-vi.mock('bcryptjs', () => ({ default: { hash: vi.fn(async () => 'hashed') } }));
+vi.mock('#utils/passwords.ts', () => ({ hashPassword: vi.fn(async () => 'hashed') }));
 vi.mock('#utils/logger.ts', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('#utils/mailer.ts', () => ({ default: vi.fn(async () => {}) }));
+vi.mock('#utils/emailLimits.ts', () => ({ countMail: vi.fn() }));
 vi.mock('#utils/fileUtils.ts', () => ({ removeFile: vi.fn(), saveBufferToFile: vi.fn(async () => true) }));
 vi.mock('#utils/hashAndTokens.ts', () => ({
   generateResetPasswordToken: vi.fn(() => 'raw-token'),

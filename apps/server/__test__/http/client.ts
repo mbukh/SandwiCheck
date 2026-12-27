@@ -1,10 +1,10 @@
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import sharp from 'sharp';
 import { afterAll, beforeAll, inject } from 'vitest';
+import { hashPassword } from '#utils/passwords.ts';
 
 export const CLIENT_ORIGIN = 'https://sandwicheck.app';
 export const FOREIGN_ORIGIN = 'https://evil.example';
@@ -108,7 +108,7 @@ export const createUser = async (fields: Record<string, unknown> = {}): Promise<
     _id,
     name: 'Test User',
     email,
-    password: await bcrypt.hash(PASSWORD, 4),
+    password: await hashPassword(PASSWORD),
     roles: ['user'],
     emailConfirmed: true,
     emailConfirmationResendCount: 0,

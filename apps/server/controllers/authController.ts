@@ -13,7 +13,6 @@ import {
   type SignupDto,
   type SignupPendingData,
 } from '@sandwicheck/shared';
-import bcrypt from 'bcryptjs';
 import createHttpError from 'http-errors';
 import type mongoose from 'mongoose';
 import EXCLUDED_FIELDS from '#constants/excludeFields.ts';
@@ -21,17 +20,20 @@ import {
   generateEmailConfirmationHtml,
   generateEmailConfirmationText,
   generateHtmlMessage,
+  generatePasswordChangedHtml,
+  generatePasswordChangedText,
   generateTextMessage,
 } from '#constants/mailing.ts';
 import { EMAIL_PATTERN } from '#constants/usersConstants.ts';
 import User, { type UserDocument } from '#models/UserModel.ts';
 import type { NewSession, RequestMeta } from '#types/app.ts';
 import delay from '#utils/delay.ts';
+import { countLoginAttempt, countMail, forgetLoginAttempts } from '#utils/emailLimits.ts';
 import * as hashAndTokens from '#utils/hashAndTokens.ts';
 import logger from '#utils/logger.ts';
 import sendEmail from '#utils/mailer.ts';
 import { createUserParentsConnections, removeUserConnections } from '#utils/manageUserConnections.ts';
-import { verifyPassword } from '#utils/passwords.ts';
+import { assertGoodPassword, checkPassword, hashPassword } from '#utils/passwords.ts';
 
 interface MessageReply {
   message: string;
@@ -73,6 +75,23 @@ const RESEND_MASKED_MESSAGE =
 const startResponseFloor = (): (() => Promise<void>) => {
   const deadline = Date.now() + 2000 + Math.random() * 2000;
   return () => delay(Math.max(0, deadline - Date.now()));
+};
+
+/** Tell the owner, in case it was somebody else. Not awaited: the password is changed, mail or not. */
+const tellPasswordChanged = (user: UserDocument, meta: RequestMeta): void => {
+  const forgotPasswordURL = `${process.env.CLIENT_URL}/forgot-password`;
+  sendEmail({
+    to: user.email!,
+    subject: 'Your password was changed',
+    html: generatePasswordChangedHtml({ user, forgotPasswordURL }),
+    text: generatePasswordChangedText({ user, forgotPasswordURL }),
+  }).catch((emailError) => {
+    logger.error('Failed to send password changed email', {
+      requestId: meta.requestId,
+      userId: user._id.toString(),
+      error: emailError,
+    });
+  });
 };
 
 /**
@@ -118,10 +137,6 @@ export const signup = async (input: SignupDto, meta: RequestMeta): Promise<Pendi
     throw createHttpError.BadRequest('Choose a valid user role: either child or parent');
   }
 
-  if (password.length < 5 || password.length > 30) {
-    throw createHttpError.BadRequest('A password must contain between 5 and 30 characters');
-  }
-
   // Mirror the schema checks here so an invalid field fails the same way whether or not the email is registered.
   if (name.length < 3) {
     throw createHttpError.BadRequest('Name must be at least 3 characters long');
@@ -132,6 +147,7 @@ export const signup = async (input: SignupDto, meta: RequestMeta): Promise<Pendi
   if (!EMAIL_PATTERN.test(email)) {
     throw createHttpError.BadRequest('Email is invalid');
   }
+  await assertGoodPassword(password, { name, email });
 
   const waitForResponseFloor = startResponseFloor();
   const userExists = await User.findOne({ email });
@@ -210,13 +226,11 @@ export const signup = async (input: SignupDto, meta: RequestMeta): Promise<Pendi
     };
   }
 
-  const passwordHash = await bcrypt.hash(password, Number.parseInt(process.env.BCRYPT_SALT_ROUNDS || '10', 10));
-
   const user = await User.create({
     name,
     email,
     roles: [ROLE.user, role],
-    password: passwordHash,
+    password: await hashPassword(password),
     emailConfirmed: false,
     emailOwnerUnverified: true,
   });
@@ -287,11 +301,24 @@ export const login = async (input: LoginDto, meta: RequestMeta): Promise<NewSess
     throw new createHttpError.BadRequest('Please provide an email and password');
   }
 
+  await countLoginAttempt(email);
+
   // Only fetch user data needed for authentication - don't populate unnecessary relations
   const user = await User.findOne({ email }).select('+password');
 
-  if (!(await verifyPassword(user, password)) || !user) {
+  const check = await checkPassword(user, password);
+  if (check === 'wrong' || !user) {
     throw createHttpError.Unauthorized('Invalid email or password');
+  }
+  await forgetLoginAttempts(email);
+
+  // Only whoever knows the password gets to see this.
+  if (check === 'outdated') {
+    const error = createHttpError.Forbidden(
+      'We made passwords safer, so you need a new one. Use "Forgot password?" to get a link by email.',
+    );
+    error.code = ERROR_CODE.passwordResetRequired;
+    throw error;
   }
 
   // Check email confirmation (skip for tethered children)
@@ -334,7 +361,11 @@ export const login = async (input: LoginDto, meta: RequestMeta): Promise<NewSess
  * @route   PUT /api/auth/change-password
  * @access  Private
  */
-export const changePassword = async (current: UserDocument, input: ChangePasswordDto): Promise<MessageReply> => {
+export const changePassword = async (
+  current: UserDocument,
+  input: ChangePasswordDto,
+  meta: RequestMeta,
+): Promise<MessageReply> => {
   const { oldPassword, newPassword } = input;
 
   const user = await User.findById(current._id).select('+password');
@@ -347,19 +378,15 @@ export const changePassword = async (current: UserDocument, input: ChangePasswor
     throw createHttpError.BadRequest('Both old and new passwords are required to change password');
   }
 
-  if (newPassword.length < 5 || newPassword.length > 30) {
-    throw createHttpError.BadRequest('A password must contain between 5 and 30 characters');
-  }
-
-  const isPasswordMatch = await verifyPassword(user, oldPassword);
-
-  if (!isPasswordMatch) {
+  if ((await checkPassword(user, oldPassword)) === 'wrong') {
     throw createHttpError.Unauthorized('Old password is incorrect');
   }
+  await assertGoodPassword(newPassword, user);
 
-  user.password = await bcrypt.hash(newPassword, Number.parseInt(process.env.BCRYPT_SALT_ROUNDS || '10', 10));
+  user.password = await hashPassword(newPassword);
 
   await user.save();
+  tellPasswordChanged(user, meta);
 
   return {
     message: 'Password updated successfully, you may log in now',
@@ -378,6 +405,7 @@ export const forgotPassword = async (input: ForgotPasswordDto, meta: RequestMeta
   if (!email) {
     throw createHttpError.BadRequest('Email is required');
   }
+  await countMail('reset', email);
 
   const waitForResponseFloor = startResponseFloor();
   const user = await User.findOne({ email });
@@ -428,16 +456,15 @@ export const forgotPassword = async (input: ForgotPasswordDto, meta: RequestMeta
  * @route   PUT /api/auth/reset-password/:resetToken
  * @access  Public
  */
-export const resetPassword = async (resetToken: string, input: ResetPasswordDto): Promise<MessageReply> => {
+export const resetPassword = async (
+  resetToken: string,
+  input: ResetPasswordDto,
+  meta: RequestMeta,
+): Promise<MessageReply> => {
   const { newPassword } = input;
 
   if (!newPassword) {
     throw createHttpError.BadRequest('A new password is required');
-  }
-
-  // Enforce the same length policy as signup and change-password.
-  if (newPassword.length < 5 || newPassword.length > 30) {
-    throw createHttpError.BadRequest('A password must contain between 5 and 30 characters');
   }
 
   const resetPasswordToken = hashAndTokens.hashToken(resetToken);
@@ -451,8 +478,10 @@ export const resetPassword = async (resetToken: string, input: ResetPasswordDto)
     throw createHttpError.Unauthorized('Invalid token');
   }
 
-  // Hash the new password before saving
-  user.password = await bcrypt.hash(newPassword, Number.parseInt(process.env.BCRYPT_SALT_ROUNDS || '10', 10));
+  // Before the link is used up: a refused password can be replaced in the same form.
+  await assertGoodPassword(newPassword, user);
+
+  user.password = await hashPassword(newPassword);
   user.resetPasswordToken = undefined;
   user.resetPasswordExpire = undefined;
 
@@ -483,6 +512,8 @@ export const resetPassword = async (resetToken: string, input: ResetPasswordDto)
   user.activationPending = undefined;
 
   await user.save();
+  await forgetLoginAttempts(user.email!);
+  tellPasswordChanged(user, meta);
 
   return {
     message: 'Password updated successfully. You may log in now',
@@ -578,7 +609,7 @@ export const confirmEmail = async (token: string, input: ConfirmEmailDto, meta: 
   if (user.emailOwnerUnverified) {
     const { password } = input;
     const passwordMatches =
-      typeof password === 'string' && password.length > 0 && (await verifyPassword(user, password));
+      typeof password === 'string' && password.length > 0 && (await checkPassword(user, password)) !== 'wrong';
     if (!passwordMatches) {
       logger.info('Email confirmation needs the account password', {
         requestId: meta.requestId,

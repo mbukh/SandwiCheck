@@ -1,10 +1,17 @@
-import { MAX_COMMENT_LENGTH, MAX_COMMENT_LINES, MAX_NAME_LENGTH, MAX_USER_NAME_LENGTH } from '@sandwicheck/shared';
+import {
+  getPasswordLengthProblem,
+  MAX_COMMENT_LENGTH,
+  MAX_COMMENT_LINES,
+  MAX_NAME_LENGTH,
+  MAX_USER_NAME_LENGTH,
+} from '@sandwicheck/shared';
 
 export interface ValidateFormParams {
   email?: string | null;
   name?: string | null;
   firstName?: string | null;
   lastName?: string | null;
+  /** A new password. Do not check one for logging in here: it may be older than today's rules. */
   password?: string | null;
   confirmPassword?: string | null;
   role?: string | null;
@@ -47,13 +54,9 @@ const validateForm = ({
     }
   }
 
-  if (password != null) {
-    if (password.length < 5) {
-      errorMessages.push('The password is too brief (minimum 5 characters)');
-    }
-    if (password.length > 30) {
-      errorMessages.push('The password is too long (maximum 30 characters)');
-    }
+  const passwordProblem = password == null ? undefined : getPasswordLengthProblem(password);
+  if (passwordProblem) {
+    errorMessages.push(passwordProblem);
   }
 
   if (confirmPassword != null && password != null && confirmPassword !== password) {

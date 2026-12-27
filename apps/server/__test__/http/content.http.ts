@@ -370,6 +370,22 @@ describe('profiles', () => {
     expect(await readUser(user)).toMatchObject({ email, emailConfirmed: false, emailOwnerUnverified: true });
   });
 
+  it('cannot be used to flood a mailbox with confirmation mails', async () => {
+    const user = await createUser();
+    const cookie = await login(user);
+    const target = `target-${user.id}@example.com`;
+    const moveTo = async (email: string): Promise<number> =>
+      (await api('PUT', `/users/${user.id}`, { cookie, body: { email } })).status;
+    for (let round = 0; round < 3; round++) {
+      expect(await moveTo(target)).toBe(200);
+      expect(await moveTo(user.email)).toBe(200);
+    }
+    expect(await moveTo(target)).toBe(429);
+    expect(await readUser(user)).toMatchObject({ email: user.email });
+    // The owner of the address can still ask for a reset link.
+    expect((await api('POST', '/auth/forgot-password', { body: { email: target } })).status).toBe(200);
+  });
+
   it('leave the diet of a child to the parent, until the parent allows it', async () => {
     const { parent, child } = await createFamily();
     const parentCookie = await login(parent);

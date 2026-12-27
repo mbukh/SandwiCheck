@@ -2,7 +2,7 @@ import { ERROR_CODE } from '@sandwicheck/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#models/UserModel.ts', () => ({ default: { findOne: vi.fn() } }));
-vi.mock('bcryptjs', () => ({ default: { compare: vi.fn() } }));
+vi.mock('#utils/passwords.ts', () => ({ checkPassword: vi.fn() }));
 vi.mock('#utils/logger.ts', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('#utils/mailer.ts', () => ({ default: vi.fn(async () => {}) }));
 vi.mock('#utils/delay.ts', () => ({ default: vi.fn(async () => {}) }));
@@ -12,7 +12,7 @@ vi.mock('#utils/manageUserConnections.ts', () => ({ createUserParentsConnections
 
 const { confirmEmail } = await import('../authController.ts');
 const { default: User } = await import('#models/UserModel.ts');
-const { default: bcrypt } = await import('bcryptjs');
+const { checkPassword } = await import('#utils/passwords.ts');
 
 interface MockUser {
   _id: { toString: () => string };
@@ -56,10 +56,10 @@ describe('confirmEmail for a flagged account (signup or email change)', () => {
   it('refuses to confirm when the link holder does not know the account password', async () => {
     // The victim clicks the link sent to their inbox, but the attacker chose the password.
     const user = makeUser({ emailOwnerUnverified: true });
-    vi.mocked(bcrypt.compare).mockResolvedValue(false as never);
+    vi.mocked(checkPassword).mockResolvedValue('wrong');
 
     await expect(runConfirm(user, 'not-the-attackers')).rejects.toMatchObject(PASSWORD_REQUIRED);
-    expect(bcrypt.compare).toHaveBeenCalledWith('not-the-attackers', 'signup-hash');
+    expect(checkPassword).toHaveBeenCalledWith(user, 'not-the-attackers');
     expect(user.emailConfirmed).toBe(false);
     expect(user.emailOwnerUnverified).toBe(true);
     expect(user.save).not.toHaveBeenCalled();
@@ -67,7 +67,7 @@ describe('confirmEmail for a flagged account (signup or email change)', () => {
 
   it('confirms and clears the flag when the account password matches', async () => {
     const user = makeUser({ emailOwnerUnverified: true });
-    vi.mocked(bcrypt.compare).mockResolvedValue(true as never);
+    vi.mocked(checkPassword).mockResolvedValue('right');
 
     // The address lets the client hand a stored invite only to the account it was saved for.
     expect(await runConfirm(user, 'secret1')).toMatchObject({ data: { email: 'kid@example.com' } });
@@ -87,7 +87,7 @@ describe('confirmEmail for an unflagged account (tethered-child activation, pre-
 
     await runConfirm(user);
 
-    expect(bcrypt.compare).not.toHaveBeenCalled();
+    expect(checkPassword).not.toHaveBeenCalled();
     expect(user.emailConfirmed).toBe(true);
   });
 });

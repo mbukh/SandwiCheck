@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#models/UserModel.ts', () => ({ default: { findOne: vi.fn() } }));
-vi.mock('bcryptjs', () => ({ default: { hash: vi.fn(async () => 'new-hashed') } }));
+vi.mock('#utils/passwords.ts', () => ({
+  assertGoodPassword: vi.fn(async () => {}),
+  hashPassword: vi.fn(async () => 'new-hashed'),
+}));
+vi.mock('#utils/mailer.ts', () => ({ default: vi.fn(async () => {}) }));
 vi.mock('#utils/logger.ts', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('#utils/hashAndTokens.ts', () => ({
   hashToken: vi.fn(() => 'hashed-token'),
@@ -11,6 +15,8 @@ vi.mock('#constants/mailing.ts', () => ({
   generateEmailConfirmationText: vi.fn(() => 'text'),
   generateHtmlMessage: vi.fn(() => '<html>'),
   generateTextMessage: vi.fn(() => 'text'),
+  generatePasswordChangedHtml: vi.fn(() => '<html>'),
+  generatePasswordChangedText: vi.fn(() => 'text'),
 }));
 vi.mock('#utils/manageUserConnections.ts', () => ({
   createUserParentsConnections: vi.fn(),
@@ -22,6 +28,7 @@ const { default: User } = await import('#models/UserModel.ts');
 const { removeUserConnections } = await import('#utils/manageUserConnections.ts');
 
 const INPUT = { newPassword: 'brandnew1' };
+const META = { requestId: 'r1', ip: '127.0.0.1' };
 
 describe('resetPassword recovers a resend-maxed unconfirmed account', () => {
   beforeEach(() => {
@@ -35,6 +42,7 @@ describe('resetPassword recovers a resend-maxed unconfirmed account', () => {
   it('confirms the email and clears the resend budget when the reset succeeds', async () => {
     // An unconfirmed signup account (password possibly chosen by an attacker) that exhausted its resends.
     const user = {
+      email: 'user@example.com',
       password: 'old-hashed',
       emailOwnerUnverified: true as boolean | undefined,
       resetPasswordToken: 'hashed-token',
@@ -49,7 +57,7 @@ describe('resetPassword recovers a resend-maxed unconfirmed account', () => {
     };
     vi.mocked(User.findOne).mockResolvedValue(user as never);
 
-    await resetPassword('raw', INPUT);
+    await resetPassword('raw', INPUT, META);
 
     expect(user.emailConfirmed).toBe(true);
     expect(user.emailConfirmationResendCount).toBe(0);
@@ -79,11 +87,12 @@ describe('resetPassword and parent links', () => {
 
   const runReset = async (user: object): Promise<void> => {
     vi.mocked(User.findOne).mockResolvedValue(user as never);
-    await resetPassword('raw', INPUT);
+    await resetPassword('raw', INPUT, META);
   };
 
   const makeLinkedUser = (emailOwnerUnverified?: boolean): LinkedUser => {
     const user = {
+      email: 'user@example.com',
       password: 'old-hashed',
       emailOwnerUnverified,
       resetPasswordToken: 'hashed-token',

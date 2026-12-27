@@ -106,7 +106,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const port = await getFreePort();
   const dbName = `sandwicheck-http-${process.pid}`;
 
-  const server = spawn(process.execPath, ['server.ts'], {
+  const server = spawn(process.execPath, ['--import', './__test__/http/fakeInternet.ts', 'server.ts'], {
     cwd: SERVER_DIR,
     // Only what is listed here: nothing from the developer's own settings.
     env: {

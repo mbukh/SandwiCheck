@@ -11,6 +11,8 @@ export const ERROR_CODE = {
   emailNotConfirmed: 'EMAIL_NOT_CONFIRMED',
   /** Confirming a signup or changed email needs the account password (missing or wrong). */
   confirmPasswordRequired: 'CONFIRM_PASSWORD_REQUIRED',
+  /** The password is right, but the owner has to choose a new one through the mail link before logging in. */
+  passwordResetRequired: 'PASSWORD_RESET_REQUIRED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODE)[keyof typeof ERROR_CODE];

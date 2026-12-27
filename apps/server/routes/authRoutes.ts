@@ -123,7 +123,7 @@ router.post('/switch-to-parent', protect, authorize(ROLE.child), async (c) => {
 });
 
 router.put('/change-password', changePasswordRateLimit, protect, async (c) =>
-  reply(c, await changePassword(c.get('actor').user, await readJson(c, changePasswordSchema))),
+  reply(c, await changePassword(c.get('actor').user, await readJson(c, changePasswordSchema), getRequestMeta(c))),
 );
 
 router.post('/forgot-password', forgotPasswordRateLimit, async (c) =>
@@ -131,7 +131,7 @@ router.post('/forgot-password', forgotPasswordRateLimit, async (c) =>
 );
 
 router.put('/reset-password/:resetToken', tokenVerificationRateLimit, async (c) =>
-  reply(c, await resetPassword(c.req.param('resetToken'), await readJson(c, resetPasswordSchema))),
+  reply(c, await resetPassword(c.req.param('resetToken'), await readJson(c, resetPasswordSchema), getRequestMeta(c))),
 );
 
 router.post('/logout', protect, (c) => {

@@ -265,6 +265,26 @@ input[type='checkbox'] {
   box-shadow: var(--line);
 }
 
+/* A password with its show button on top of the right end. */
+.password-field {
+  display: grid;
+}
+
+.password-field > * {
+  grid-area: 1 / 1;
+}
+
+.password-field > .field {
+  padding-right: 4.5rem;
+}
+
+.panel .password-field > .btn-wrapper {
+  box-shadow: none;
+  color: var(--color-magenta);
+  justify-self: end;
+  padding: 0 1rem;
+}
+
 :focus-visible {
   outline: 3px solid var(--ring, var(--color-cyan2-500));
   outline-offset: 2px;

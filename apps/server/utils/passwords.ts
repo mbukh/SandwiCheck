@@ -1,46 +1,116 @@
+import { argon2, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import { getPasswordLengthProblem } from '@sandwicheck/shared';
 import bcrypt from 'bcryptjs';
-import User, { type UserDocument } from '#models/UserModel.ts';
+import createHttpError from 'http-errors';
+import type { UserDocument } from '#models/UserModel.ts';
+import logger from './logger.ts';
 
-const getSaltRounds = (): number => Number.parseInt(process.env.BCRYPT_SALT_ROUNDS || '10', 10);
+const derive = promisify(argon2);
 
-// Matches no password but costs as much as a real hash, so an unknown email is not answered faster than a known one.
-const getDummyHash = (): string => `$2b$${String(getSaltRounds()).padStart(2, '0')}$${'.'.repeat(53)}`;
+// The settings OWASP recommends for Argon2id. They are saved with every hash, so they can change later.
+const MEMORY_KIB = 19_456;
+const PASSES = 2;
+const LANES = 1;
+const HASH_FORMAT = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([\w+/]+)\$([\w+/]+)$/;
 
-/*
- * What the old HTML cleaning of requests made of a password. It covers every password without a `<` (but for HTML
- * codes like `&copy`) and an unfinished tag. The owner of a rarer one, like `a<b>c`, has to reset it.
- */
-const getOldForm = (typed: string): string =>
-  typed
-    .replace(/<[a-z/!?][^>]*$/i, '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
+const toText = (bytes: Buffer): string => bytes.toString('base64').replaceAll('=', '');
 
-/**
- * Check a typed password. Pass `null` when no account was found: the same work is done and the result is false.
- *
- * The server used to clean HTML out of passwords before hashing: `salt&pepper` was saved as the hash of `salt&amp;pepper`,
- * `hello<world` as the hash of `hello`. Such a password is accepted in its old form once, then the hash is replaced
- * by one of the full text. The owner loses nothing by it: whoever knows `hello` could already log in with just that.
- * The number of checks depends only on the typed text, never on the account.
- */
-export const verifyPassword = async (user: UserDocument | null, typed: string): Promise<boolean> => {
-  const hash = user?.password || getDummyHash();
+const computeHash = (password: string, salt: Buffer, memory: number, passes: number, lanes: number): Promise<Buffer> =>
+  // The same letter can be typed in more than one way: NFC makes them equal.
+  derive('argon2id', {
+    message: password.normalize('NFC'),
+    nonce: salt,
+    memory,
+    passes,
+    parallelism: lanes,
+    tagLength: 32,
+  });
 
-  if (await bcrypt.compare(typed, hash)) {
-    return true;
-  }
+const format = (salt: Buffer, hash: Buffer): string =>
+  `$argon2id$v=19$m=${MEMORY_KIB},t=${PASSES},p=${LANES}$${toText(salt)}$${toText(hash)}`;
 
-  const oldForm = getOldForm(typed);
-  if (oldForm === typed || !(await bcrypt.compare(oldForm, hash)) || !user) {
+export const hashPassword = async (password: string): Promise<string> => {
+  const salt = randomBytes(16);
+  return format(salt, await computeHash(password, salt, MEMORY_KIB, PASSES, LANES));
+};
+
+// Match no password but cost as much as real hashes.
+const DUMMY_HASH = format(Buffer.alloc(16), Buffer.alloc(32));
+const getOldDummyHash = (): string => {
+  const rounds = process.env.BCRYPT_SALT_ROUNDS || '10';
+  return `$2b$${rounds.padStart(2, '0')}$${'.'.repeat(53)}`;
+};
+
+const matches = async (typed: string, saved: string): Promise<boolean> => {
+  const [, memory, passes, lanes, salt, hash] = HASH_FORMAT.exec(saved) ?? [];
+  if (!salt || !hash) {
     return false;
   }
+  const computed = await computeHash(typed, Buffer.from(salt, 'base64'), Number(memory), Number(passes), Number(lanes));
+  const expected = Buffer.from(hash, 'base64');
+  return computed.length === expected.length && timingSafeEqual(computed, expected);
+};
 
-  // Not user.save(): its hook would stamp passwordChangedAt and log the user out on their other devices.
-  await User.updateOne(
-    { _id: user._id, password: hash },
-    { $set: { password: await bcrypt.hash(typed, getSaltRounds()) } },
-  );
-  return true;
+/** `outdated`: the right password, but saved in the old way. It proves who it is, but has to be replaced. */
+export type PasswordCheck = 'right' | 'outdated' | 'wrong';
+
+/**
+ * Check a typed password. Pass `null` when no account was found: the same work is done and the answer is `wrong`.
+ * Every check costs one Argon2 and one bcrypt hash, so its time tells nothing about the account.
+ */
+export const checkPassword = async (user: UserDocument | null, typed: string): Promise<PasswordCheck> => {
+  const saved = user?.password ?? '';
+  const isOld = saved.startsWith('$2');
+
+  const [isRight, isRightOld] = await Promise.all([
+    matches(typed, HASH_FORMAT.test(saved) ? saved : DUMMY_HASH),
+    bcrypt.compare(typed, isOld ? saved : getOldDummyHash()),
+  ]);
+
+  if (isOld) {
+    return isRightOld ? 'outdated' : 'wrong';
+  }
+  return isRight ? 'right' : 'wrong';
+};
+
+/**
+ * Whether a password is known from a data leak. Only the first 5 characters of its SHA-1 hash leave the server; the
+ * answer lists all known hashes that begin with them. Without an answer the password is allowed.
+ */
+const isLeaked = async (password: string): Promise<boolean> => {
+  const hash = createHash('sha1').update(password).digest('hex').toUpperCase();
+  try {
+    const reply = await fetch(`https://api.pwnedpasswords.com/range/${hash.slice(0, 5)}`, {
+      // Fills the answer up with made-up hashes (count 0), so its size tells nothing.
+      headers: { 'Add-Padding': 'true' },
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!reply.ok) {
+      throw new Error(`Status ${reply.status}`);
+    }
+    const lines = await reply.text();
+    const found = lines.split('\n').find((line) => line.startsWith(`${hash.slice(5)}:`));
+    return Number(found?.split(':')[1] ?? 0) > 0;
+  } catch (error) {
+    logger.warn('Could not check a new password against known leaks', { error: (error as Error).message });
+    return false;
+  }
+};
+
+/** Refuse a new password that is easy to guess, and say why. */
+export const assertGoodPassword = async (password: string, owner: { name?: string; email?: string }): Promise<void> => {
+  const lengthProblem = getPasswordLengthProblem(password);
+  if (lengthProblem) {
+    throw createHttpError.BadRequest(lengthProblem);
+  }
+  const guesses = [owner.name, owner.email, owner.email?.split('@')[0], 'sandwicheck'];
+  if (guesses.some((guess) => guess?.toLowerCase() === password.toLowerCase())) {
+    throw createHttpError.BadRequest(
+      'This password is too easy to guess. Do not use your name, your email or our name',
+    );
+  }
+  if (await isLeaked(password)) {
+    throw createHttpError.BadRequest('This password is known from a data leak, so it is not safe. Choose another one');
+  }
 };

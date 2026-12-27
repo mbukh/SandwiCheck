@@ -1,3 +1,4 @@
+import { ERROR_CODE } from '@sandwicheck/shared';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { type Answer, data, refusal, stubServer } from './fakeServer';
 
@@ -670,10 +671,54 @@ describe('diet settings', () => {
   });
 });
 
+describe('logging in with an old password', () => {
+  const typeAndLogIn = async (password: string): Promise<void> => {
+    fireEvent.change(await screen.findByLabelText('E-mail address'), { target: { value: 'moe@example.com' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Log in' }));
+  };
+
+  it('offers the mail link for a new one, also when the old one is shorter than allowed today', async () => {
+    const asked: unknown[] = [];
+    answers['/auth/login'] = () =>
+      json(403, {
+        success: false,
+        error: { status: 403, message: 'Choose a new password', code: ERROR_CODE.passwordResetRequired },
+      });
+    answers['/auth/forgot-password'] = (_url, input) => {
+      asked.push(input);
+      return json(200, { success: true, message: 'Sent' });
+    };
+    await openPage('/login');
+
+    await typeAndLogIn('12345');
+    fireEvent.click(await screen.findByRole('button', { name: 'Email me the link' }));
+
+    expect(await screen.findByText(/link is on its way/)).toBeInTheDocument();
+    expect(asked).toEqual([{ email: 'moe@example.com' }]);
+
+    // Somebody else on the same page has not been sent anything yet.
+    fireEvent.change(screen.getByLabelText('E-mail address'), { target: { value: 'jo@example.com' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Email me the link' }));
+    await waitFor(() => expect(asked).toContainEqual({ email: 'jo@example.com' }));
+  });
+
+  it('can be shown while typing', async () => {
+    await openPage('/login');
+    const field = await screen.findByLabelText('Password');
+
+    expect(field).toHaveAttribute('type', 'password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(field).toHaveAttribute('type', 'text');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(field).toHaveAttribute('type', 'password');
+  });
+});
+
 describe('password reset', () => {
   const submitNewPassword = async (): Promise<void> => {
-    fireEvent.change(await screen.findByLabelText('New password'), { target: { value: 'secret1' } });
-    fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'secret1' } });
+    fireEvent.change(await screen.findByLabelText('New password'), { target: { value: 'secret-one' } });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'secret-one' } });
     fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }));
   };
 
@@ -684,7 +729,7 @@ describe('password reset', () => {
     await submitNewPassword();
 
     expect(await screen.findByText(/No connection/)).toBeInTheDocument();
-    expect(screen.getByLabelText('New password')).toHaveValue('secret1');
+    expect(screen.getByLabelText('New password')).toHaveValue('secret-one');
   });
 
   it('offers a new link when this one is refused', async () => {
