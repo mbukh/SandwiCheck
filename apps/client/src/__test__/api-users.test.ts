@@ -1,5 +1,6 @@
 import { DIETARY_PREFERENCE } from '@sandwicheck/shared';
-import { removeSandwichFromWeekMenu, updateUserById } from '@/services/api-users';
+import { updateUserById } from '@/services/api-users';
+import { data, stubServer } from './fakeServer';
 
 const jsonResponse = {
   ok: true,
@@ -12,19 +13,6 @@ const jsonResponse = {
 describe('api-users request shapes', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-  });
-
-  it('sends sandwichId in the DELETE body when removing a week-menu sandwich', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse);
-    vi.stubGlobal('fetch', fetchMock);
-
-    await removeSandwichFromWeekMenu({ userId: 'u1', day: 'monday', sandwichId: 's1' });
-
-    const url = String(fetchMock.mock.calls[0]?.[0]);
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    expect(url).toContain('/users/u1/week-menu/monday');
-    expect(init.method).toBe('DELETE');
-    expect(JSON.parse(init.body as string)).toEqual({ sandwichId: 's1' });
   });
 
   it('appends each dietary preference as a repeated field and names the file profilePicture', async () => {
@@ -45,13 +33,11 @@ describe('api-users request shapes', () => {
   });
 
   it('can send an empty list of dietary preferences, to clear them', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse);
-    vi.stubGlobal('fetch', fetchMock);
+    const update = vi.fn(() => data({ id: 'u1' }));
+    stubServer(() => ({ '/users.update': update }));
 
-    await updateUserById('u1', { dietaryPreferences: [] });
+    expect(await updateUserById('u1', { dietaryPreferences: [] })).toEqual({ success: true, data: { id: 'u1' } });
 
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    expect(new Headers(init.headers).get('content-type')).toBe('application/json');
-    expect(JSON.parse(init.body as string)).toEqual({ dietaryPreferences: [] });
+    expect(update).toHaveBeenCalledWith(expect.anything(), { userId: 'u1', dietaryPreferences: [] });
   });
 });

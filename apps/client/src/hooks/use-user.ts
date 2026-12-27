@@ -1,7 +1,7 @@
 import { type Dispatch, type SetStateAction, useCallback, useState } from 'react';
 import type { CreateChildDto, LoginChildDto, LoginDto, SignupDto, SignupPendingData } from '@sandwicheck/shared';
 import * as apiAuth from '@/services/api-auth';
-import { forgetPrivateData } from '@/services/trpc';
+import { api, forgetPrivateData, toResult } from '@/services/trpc';
 import type { ApiResult } from '@/types/api';
 import type { Session, User } from '@/types/domain';
 import { logResponse } from '@/utils/log';
@@ -44,14 +44,14 @@ const useUser = (): UseUserResult => {
   }, []);
 
   const refreshSession = useCallback(async (): Promise<ApiResult<Session>> => {
-    const res = await apiAuth.getSession();
+    const res = await toResult(api.session.get.query());
     logResponse('🔄 Refresh session', res);
     if (!res?.success) {
       applySession(null);
       /*
        * A 401 means the cookie/JWT is gone or expired — clear the stale `loggedIn` flag so the
        * route guards (e.g. /menu) stop treating the user as authenticated. Only on 401: transient
-       * failures map to status 0 in fetch-api, and clearing on those would log users out on a
+       * failures have the status 0, and clearing on those would log users out on a
        * flaky network.
        */
       if (res?.error?.status === 401) {
@@ -108,7 +108,7 @@ const useUser = (): UseUserResult => {
   };
 
   const createChild = async ({ name }: CreateChildDto): Promise<ApiResult<User>> => {
-    const res = await apiAuth.createChild({ name });
+    const res = await toResult(api.session.createChild.mutate({ name }));
     logResponse('🧒 Create child', res);
     if (!res?.success) {
       return res;
@@ -118,7 +118,7 @@ const useUser = (): UseUserResult => {
   };
 
   const loginChild = async ({ childId }: LoginChildDto): Promise<ApiResult<User>> => {
-    const res = await apiAuth.loginChild({ childId });
+    const res = await toResult(api.session.loginChild.mutate({ childId }));
     logResponse('👶 Login as child', res);
     if (!res?.success) {
       return res;
@@ -130,7 +130,7 @@ const useUser = (): UseUserResult => {
   };
 
   const switchToParent = async (): Promise<ApiResult<User>> => {
-    const res = await apiAuth.switchToParent();
+    const res = await toResult(api.session.switchToParent.mutate());
     logResponse('🏠 Switch to parent', res);
     if (!res?.success) {
       return res;

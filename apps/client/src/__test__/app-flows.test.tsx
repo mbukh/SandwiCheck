@@ -36,7 +36,7 @@ const openPage = async (path: string): Promise<void> => {
 
 const logInAs = (user: object): void => {
   localStorage.setItem('loggedIn', JSON.stringify(Date.now()));
-  answers['/auth/session'] = () => json(200, { success: true, data: { activeUser: user, actingAsChild: false } });
+  answers['/session.get'] = () => data({ activeUser: user, actingAsChild: false });
 };
 
 const getAskedDiets = (input: unknown): string => (input as { dietaryPreferences: string }).dietaryPreferences;
@@ -101,7 +101,7 @@ describe('the page behind', () => {
 
   it('scrolls again once a saved dialog closes', async () => {
     logInAs(parent);
-    answers['/users/c1'] = () => json(200, { success: true, data: { ...parent.children[0], dietaryPreferences: [] } });
+    answers['/users.update'] = () => data({ ...parent.children[0], dietaryPreferences: [] });
     await openPage('/family');
     expect(isLocked()).toBe(false);
 
@@ -213,7 +213,7 @@ describe('dialogs', () => {
 describe('family', () => {
   it('show the invite link once it is created', async () => {
     logInAs(parent);
-    answers['/auth/create-invite'] = () => json(200, { success: true, data: { token: 'abc' } });
+    answers['/session.createInvite'] = () => data({ token: 'abc' });
     await openPage('/family');
 
     fireEvent.click(await screen.findByRole('button', { name: 'Invite link' }));
@@ -223,7 +223,7 @@ describe('family', () => {
 
   it('keep the email dialog open until the email is accepted', async () => {
     logInAs(parent);
-    answers['/users/c1'] = () => json(400, { success: false, error: { status: 400, message: 'Not possible' } });
+    answers['/users.update'] = () => refusal(400, 'Not possible');
     await openPage('/family');
     fireEvent.click(await screen.findByRole('button', { name: 'Add email' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Add an email' }));
@@ -238,7 +238,7 @@ describe('family', () => {
     send('jamie@example.com');
     await waitFor(() => expect(dialog.getByRole('alert')).toHaveTextContent('Not possible'));
 
-    answers['/users/c1'] = () => json(200, { success: true, data: { id: 'c1' } });
+    answers['/users.update'] = () => data({ id: 'c1' });
     send('jamie@example.com');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
@@ -246,7 +246,7 @@ describe('family', () => {
   it('keep the email dialog open while the email is on its way', async () => {
     logInAs(parent);
     let answer!: (value: Response) => void;
-    answers['/users/c1'] = () => new Promise<Response>((resolve) => (answer = resolve));
+    answers['/users.update'] = () => new Promise<Response>((resolve) => (answer = resolve));
     await openPage('/family');
     fireEvent.click(await screen.findByRole('button', { name: 'Add email' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Add an email' }));
@@ -256,11 +256,23 @@ describe('family', () => {
 
     expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     fireEvent.keyDown(document.body, { key: 'Escape' });
-    await act(async () => answer(json(500, { success: false, error: { status: 500, message: 'Not sent' } })));
+    await act(async () => answer(refusal(500, 'Not sent')));
 
     expect(await dialog.findByRole('alert')).toHaveTextContent('Not sent');
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('leads to the menu of a child', async () => {
+    logInAs(parent);
+    const getChild = vi.fn(() => data({ ...parent.children[0], sandwiches: [sandwich] }));
+    answers['/users.byId'] = getChild;
+    await openPage('/family');
+    fireEvent.click(await screen.findByRole('link', { name: 'View menu' }));
+
+    expect(await screen.findByRole('heading', { name: "Jamie's sandwich menu" })).toBeInTheDocument();
+    expect(await screen.findByText('Turkey club')).toBeInTheDocument();
+    expect(getChild).toHaveBeenCalledWith(expect.anything(), { userId: 'c1' });
   });
 
   it('is only managed by a parent', async () => {
@@ -414,7 +426,7 @@ describe('gallery of a user with a diet', () => {
     expect(await screen.findByText('Turkey club')).toBeInTheDocument();
 
     answers['/sandwiches.list'] = () => refusal(500, 'Not loaded');
-    answers['/users/u1'] = (_url, body) => json(200, { success: true, data: body });
+    answers['/users.update'] = (_url, body) => data(body);
     fireEvent.click(screen.getByRole('button', { name: 'Change diet' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'My diet' }));
     fireEvent.click(dialog.getByRole('checkbox', { name: 'Halal' }));
@@ -433,7 +445,7 @@ describe('gallery of a user with a diet', () => {
   });
 
   it('follows a change of the diet at once', async () => {
-    answers['/users/u1'] = (_url, body) => json(200, { success: true, data: body });
+    answers['/users.update'] = (_url, body) => data(body);
     await openPage('/latest');
     fireEvent.click(await screen.findByRole('button', { name: 'Change diet' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'My diet' }));
@@ -532,12 +544,11 @@ describe('diet of a guest', () => {
 });
 
 describe('diet settings', () => {
-  /** Bodies of the profile updates, by the end of their path. */
-  const listenToSaves = (path: string): unknown[] => {
+  const listenToSaves = (): unknown[] => {
     const saved: unknown[] = [];
-    answers[path] = (_url, body) => {
-      saved.push(body);
-      return json(200, { success: true, data: body });
+    answers['/users.update'] = (_url, input) => {
+      saved.push(input);
+      return data(input);
     };
     return saved;
   };
@@ -547,7 +558,7 @@ describe('diet settings', () => {
 
   it('set the diet of a child on their card', async () => {
     logInAs(parent);
-    const saved = listenToSaves('/users/c1');
+    const saved = listenToSaves();
     await openPage('/family');
     expect(await screen.findByText('No diet set')).toBeInTheDocument();
 
@@ -559,12 +570,12 @@ describe('diet settings', () => {
 
     expect(await screen.findByText('Vegetarian, Kosher')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(saved).toEqual([{ dietaryPreferences: ['vegetarian', 'kosher'], canChangeDiet: false }]);
+    expect(saved).toEqual([{ userId: 'c1', dietaryPreferences: ['vegetarian', 'kosher'], canChangeDiet: false }]);
   });
 
   it('belong to the parent until they let the child change them, and can be taken back', async () => {
     logInAs(parent);
-    const saved = listenToSaves('/users/c1');
+    const saved = listenToSaves();
     await openPage('/family');
 
     const toggle = async (): Promise<void> => {
@@ -581,14 +592,14 @@ describe('diet settings', () => {
     await toggle();
     expect(screen.getByText('(only you can change it)')).toBeInTheDocument();
     expect(saved).toEqual([
-      { dietaryPreferences: [], canChangeDiet: true },
-      { dietaryPreferences: [], canChangeDiet: false },
+      { userId: 'c1', dietaryPreferences: [], canChangeDiet: true },
+      { userId: 'c1', dietaryPreferences: [], canChangeDiet: false },
     ]);
   });
 
   it('say so when the server did not store the permission', async () => {
     logInAs(parent);
-    answers['/users/c1'] = () => json(200, { success: true, data: { dietaryPreferences: ['vegan'] } });
+    answers['/users.update'] = () => data({ dietaryPreferences: ['vegan'] });
     await openPage('/family');
     fireEvent.click(await screen.findByRole('button', { name: 'Set diet' }));
     const dialog = await screen.findByRole('dialog');
@@ -630,7 +641,7 @@ describe('diet settings', () => {
 
   it('clear the own diet from the menu, and keep the preferences that are not diets', async () => {
     logInAs({ ...parent, dietaryPreferences: ['halal', 'meat'] });
-    const saved = listenToSaves('/users/u1');
+    const saved = listenToSaves();
     await openPage('/menu');
 
     expect(await screen.findByText('My diet: Halal')).toBeInTheDocument();
@@ -641,12 +652,12 @@ describe('diet settings', () => {
     save(dialog);
 
     expect(await screen.findByText('My diet: not set')).toBeInTheDocument();
-    expect(saved).toContainEqual({ dietaryPreferences: ['meat'] });
+    expect(saved).toContainEqual({ userId: 'u1', dietaryPreferences: ['meat'] });
   });
 
   it('keep the dialog and the choice when saving fails', async () => {
     logInAs(parent);
-    answers['/users/c1'] = () => json(500, { success: false, error: { status: 500, message: 'Not saved' } });
+    answers['/users.update'] = () => refusal(500, 'Not saved');
     await openPage('/family');
     fireEvent.click(await screen.findByRole('button', { name: 'Set diet' }));
     const dialog = await screen.findByRole('dialog');
