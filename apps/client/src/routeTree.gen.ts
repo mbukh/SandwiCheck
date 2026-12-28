@@ -9,7 +9,9 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as MenuRouteImport } from './routes/menu'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LatestRouteImport } from './routes/latest'
@@ -17,6 +19,7 @@ import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as FamilyRouteImport } from './routes/family'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as BestRouteImport } from './routes/best'
+import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SandwichSandwichIdRouteImport } from './routes/sandwich.$sandwichId'
 import { Route as ResetPasswordTokenRouteImport } from './routes/reset-password.$token'
@@ -25,9 +28,19 @@ import { Route as ConfirmEmailTokenRouteImport } from './routes/confirm-email.$t
 import { Route as SignupParentParentIdRouteImport } from './routes/signup.parent.$parentId'
 import { Route as LoginParentParentIdRouteImport } from './routes/login.parent.$parentId'
 
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MenuRoute = MenuRouteImport.update({
@@ -63,6 +76,11 @@ const CreateRoute = CreateRouteImport.update({
 const BestRoute = BestRouteImport.update({
   id: '/best',
   path: '/best',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -103,6 +121,7 @@ const LoginParentParentIdRoute = LoginParentParentIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/best': typeof BestRoute
   '/create': typeof CreateRoute
   '/family': typeof FamilyRouteWithChildren
@@ -110,7 +129,9 @@ export interface FileRoutesByFullPath {
   '/latest': typeof LatestRoute
   '/login': typeof LoginRouteWithChildren
   '/menu': typeof MenuRoute
+  '/privacy': typeof PrivacyRoute
   '/signup': typeof SignupRouteWithChildren
+  '/terms': typeof TermsRoute
   '/confirm-email/$token': typeof ConfirmEmailTokenRoute
   '/family/$childId': typeof FamilyChildIdRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
@@ -120,6 +141,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/best': typeof BestRoute
   '/create': typeof CreateRoute
   '/family': typeof FamilyRouteWithChildren
@@ -127,7 +149,9 @@ export interface FileRoutesByTo {
   '/latest': typeof LatestRoute
   '/login': typeof LoginRouteWithChildren
   '/menu': typeof MenuRoute
+  '/privacy': typeof PrivacyRoute
   '/signup': typeof SignupRouteWithChildren
+  '/terms': typeof TermsRoute
   '/confirm-email/$token': typeof ConfirmEmailTokenRoute
   '/family/$childId': typeof FamilyChildIdRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
@@ -138,6 +162,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/best': typeof BestRoute
   '/create': typeof CreateRoute
   '/family': typeof FamilyRouteWithChildren
@@ -145,7 +170,9 @@ export interface FileRoutesById {
   '/latest': typeof LatestRoute
   '/login': typeof LoginRouteWithChildren
   '/menu': typeof MenuRoute
+  '/privacy': typeof PrivacyRoute
   '/signup': typeof SignupRouteWithChildren
+  '/terms': typeof TermsRoute
   '/confirm-email/$token': typeof ConfirmEmailTokenRoute
   '/family/$childId': typeof FamilyChildIdRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
@@ -157,6 +184,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/about'
     | '/best'
     | '/create'
     | '/family'
@@ -164,7 +192,9 @@ export interface FileRouteTypes {
     | '/latest'
     | '/login'
     | '/menu'
+    | '/privacy'
     | '/signup'
+    | '/terms'
     | '/confirm-email/$token'
     | '/family/$childId'
     | '/reset-password/$token'
@@ -174,6 +204,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/about'
     | '/best'
     | '/create'
     | '/family'
@@ -181,7 +212,9 @@ export interface FileRouteTypes {
     | '/latest'
     | '/login'
     | '/menu'
+    | '/privacy'
     | '/signup'
+    | '/terms'
     | '/confirm-email/$token'
     | '/family/$childId'
     | '/reset-password/$token'
@@ -191,6 +224,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/about'
     | '/best'
     | '/create'
     | '/family'
@@ -198,7 +232,9 @@ export interface FileRouteTypes {
     | '/latest'
     | '/login'
     | '/menu'
+    | '/privacy'
     | '/signup'
+    | '/terms'
     | '/confirm-email/$token'
     | '/family/$childId'
     | '/reset-password/$token'
@@ -209,6 +245,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AboutRoute: typeof AboutRoute
   BestRoute: typeof BestRoute
   CreateRoute: typeof CreateRoute
   FamilyRoute: typeof FamilyRouteWithChildren
@@ -216,7 +253,9 @@ export interface RootRouteChildren {
   LatestRoute: typeof LatestRoute
   LoginRoute: typeof LoginRouteWithChildren
   MenuRoute: typeof MenuRoute
+  PrivacyRoute: typeof PrivacyRoute
   SignupRoute: typeof SignupRouteWithChildren
+  TermsRoute: typeof TermsRoute
   ConfirmEmailTokenRoute: typeof ConfirmEmailTokenRoute
   ResetPasswordTokenRoute: typeof ResetPasswordTokenRoute
   SandwichSandwichIdRoute: typeof SandwichSandwichIdRoute
@@ -224,11 +263,25 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signup': {
       id: '/signup'
       path: '/signup'
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/menu': {
@@ -278,6 +331,13 @@ declare module '@tanstack/react-router' {
       path: '/best'
       fullPath: '/best'
       preLoaderRoute: typeof BestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -366,6 +426,7 @@ const SignupRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AboutRoute: AboutRoute,
   BestRoute: BestRoute,
   CreateRoute: CreateRoute,
   FamilyRoute: FamilyRouteWithChildren,
@@ -373,7 +434,9 @@ const rootRouteChildren: RootRouteChildren = {
   LatestRoute: LatestRoute,
   LoginRoute: LoginRouteWithChildren,
   MenuRoute: MenuRoute,
+  PrivacyRoute: PrivacyRoute,
   SignupRoute: SignupRouteWithChildren,
+  TermsRoute: TermsRoute,
   ConfirmEmailTokenRoute: ConfirmEmailTokenRoute,
   ResetPasswordTokenRoute: ResetPasswordTokenRoute,
   SandwichSandwichIdRoute: SandwichSandwichIdRoute,

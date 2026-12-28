@@ -1,4 +1,12 @@
+import { Link } from '@tanstack/react-router';
 import github from '@/assets/images/icons/github.svg';
+import { ROUTE_PATHS } from '@/constants/route-paths';
+
+const PAGES = [
+  { to: ROUTE_PATHS.ABOUT, label: 'About' },
+  { to: ROUTE_PATHS.PRIVACY, label: 'Privacy' },
+  { to: ROUTE_PATHS.TERMS, label: 'Terms' },
+] as const;
 
 const Footer = (): React.JSX.Element => {
   return (
@@ -11,6 +19,13 @@ const Footer = (): React.JSX.Element => {
                 MBUKH.dev
               </a>
             </li>
+            {PAGES.map(({ to, label }) => (
+              <li key={to} className="mr-4 md:mr-8">
+                <Link to={to} className="hover:opacity-80">
+                  {label}
+                </Link>
+              </li>
+            ))}
           </ul>
         </nav>
       </div>
