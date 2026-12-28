@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { isBreadType } from '@sandwicheck/shared';
@@ -26,9 +27,9 @@ export const generateSandwichImage = async (ingredientsWithPortions: IIngredient
 
   const shape = ingredients[0].shape;
 
-  const fileName =
-    ingredients.map((item) => `${item.imageBase}${item.shape || `${shape}_${item.portion}`}`).join('_') +
-    `.${process.env.INGREDIENTS_IMAGE_EXTENSION}`;
+  // The same layers share one picture. Hashed, because the names of many layers do not fit into a file name.
+  const layers = ingredients.map((item) => `${item.imageBase}${item.shape || `${shape}_${item.portion}`}`).join('_');
+  const fileName = `${createHash('sha256').update(layers).digest('hex')}.${process.env.INGREDIENTS_IMAGE_EXTENSION}`;
 
   const outputPath = path.join(SANDWICHES_DIR, fileName);
 
@@ -85,10 +86,8 @@ async function fillIngredientsData(
     if (!ingredient) {
       throw new Error(`Ingredient with ID ${item.ingredientId} not found in database`);
     }
-    if (!ingredient.shape) {
-      ingredient.portion = item.portion;
-    }
-    return ingredient;
+    // A copy: the same ingredient can be in more than one layer, each with its own portion.
+    return ingredient.shape ? ingredient : { ...ingredient, portion: item.portion };
   });
 
   return result;

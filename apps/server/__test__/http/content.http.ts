@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { MAX_INGREDIENTS_COUNT } from '@sandwicheck/shared';
 import sharp from 'sharp';
 import { beforeAll, describe, expect, inject, it } from 'vitest';
 import {
@@ -83,6 +84,35 @@ describe('sandwiches', () => {
     ];
     for (const body of bad) {
       expect((await save(body)).status, JSON.stringify(body).slice(0, 80)).toBe(400);
+    }
+  });
+
+  it('can have as many layers as the builder allows, but not more', async () => {
+    const fillings = await Promise.all(Array.from({ length: MAX_INGREDIENTS_COUNT - 1 }, () => createIngredient()));
+    const ingredients = [
+      { ingredientId: bread.id },
+      ...fillings.map(({ id }) => ({ ingredientId: id, portion: 'double' })),
+    ];
+    const reply = await save({ name: 'Tower', ingredients });
+    expect(reply.status).toBe(201);
+    expect((await send('GET', `/uploads/sandwiches/${reply.json.data.image}`)).status).toBe(200);
+
+    const tooMany = [...ingredients, { ingredientId: cheese.id, portion: 'half' }];
+    expect((await save({ name: 'Tower', ingredients: tooMany })).status).toBe(400);
+  });
+
+  it('can have one ingredient in many layers, each with its own portion', async () => {
+    const saveCheese = async (...portions: string[]): Promise<Reply['json']> => {
+      const cheeses = portions.map((portion) => ({ ingredientId: cheese.id, portion }));
+      const reply = await save({ name: 'Cheesy', ingredients: [{ ingredientId: bread.id }, ...cheeses] });
+      expect(reply.status, portions.join(', ')).toBe(201);
+      return reply.json.data;
+    };
+    const mixed = await saveCheese('half', 'double');
+    expect(mixed.ingredients.slice(1).map(({ portion }: { portion: string }) => portion)).toEqual(['half', 'double']);
+    expect((await saveCheese('half', 'double')).image).toBe(mixed.image);
+    for (const portions of [['double', 'double'], ['double', 'half'], ['half'], ['half', 'double', 'double']]) {
+      expect((await saveCheese(...portions)).image, portions.join(', ')).not.toBe(mixed.image);
     }
   });
 
