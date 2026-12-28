@@ -174,7 +174,8 @@ async function ingredientsValidator(ingredientsWithPortions: IIngredientWithPort
     .select('type')
     .lean();
 
-  if (otherIngredients.length != otherIngredientIds.length) {
+  // The same ingredient can be in more than one layer, but is found once.
+  if (otherIngredients.length !== new Set(otherIngredientIds.map(String)).size) {
     throw new Error("One of the ingredients doesn't exist");
   }
 
