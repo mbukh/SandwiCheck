@@ -18,6 +18,7 @@ import ingredientsRoutes from './routes/ingredientsRoutes.ts';
 import sandwichesRoutes from './routes/sandwichesRoutes.ts';
 import usersRoutes from './routes/usersRoutes.ts';
 import logger, { getLoggerLevel, morganStream } from './utils/logger.ts';
+import { PASSWORD_FIELDS } from './utils/passwords.ts';
 
 const app = express();
 
@@ -123,8 +124,11 @@ if (getLoggerLevel() === 'debug') {
 app.use(express.urlencoded({ extended: true }));
 // helmet: A middleware for securing Express apps by setting various HTTP headers
 app.use(helmet({ crossOriginResourcePolicy: false }));
-// xss-clean: A middleware for sanitizing user input (req.body, req.query, and req.params) to prevent XSS attacks
-app.use(xss());
+/*
+ * xss-clean: A middleware for sanitizing user input (req.body, req.query, and req.params) to prevent XSS attacks.
+ * Passwords are only ever hashed, and changing them would weaken them.
+ */
+app.use(xss({ allowedKeys: PASSWORD_FIELDS }));
 // hpp: A middleware for preventing HTTP Parameter Pollution attacks.
 app.use(hpp());
 
