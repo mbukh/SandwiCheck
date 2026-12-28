@@ -26,7 +26,7 @@ const SandwichImage = ({ sandwich, galleryPath, isModal }: SandwichImageProps): 
   );
 
   if (isModal) {
-    return <div className="aspect-square">{image}</div>;
+    return <span className="block aspect-square">{image}</span>;
   }
 
   const handleClick = (e: React.MouseEvent): void => {
