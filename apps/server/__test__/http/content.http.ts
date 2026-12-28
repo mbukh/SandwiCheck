@@ -189,7 +189,7 @@ describe('WebP copies of pictures', () => {
 
   it('are small, and kept by the browser', async () => {
     await writeUpload('sandwiches', 'big.png', await png(700));
-    for (const width of [500, 650]) {
+    for (const width of [300, 500, 650]) {
       const url = `/uploads/webp/${width}/sandwiches/big.webp`;
       const reply = await send('GET', url, { headers: { Origin: CLIENT_ORIGIN } });
       expect(reply.status).toBe(200);
