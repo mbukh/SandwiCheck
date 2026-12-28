@@ -33,6 +33,7 @@ import * as hashAndTokens from '#utils/hashAndTokens.ts';
 import logger from '#utils/logger.ts';
 import sendEmail from '#utils/mailer.ts';
 import { createUserParentsConnections, removeUserConnections } from '#utils/manageUserConnections.ts';
+import { verifyPassword } from '#utils/passwords.ts';
 
 /*
  * Email-confirmation resend budget. Shared by the signup re-attempt path, resendConfirmation,
@@ -310,7 +311,7 @@ export const login = asyncHandler<ParamsDictionary, unknown, LoginDto>(async (re
   // Only fetch user data needed for authentication - don't populate unnecessary relations
   const user = await User.findOne({ email }).select('+password');
 
-  if (!user || !(await bcrypt.compare(password, user.password ?? ''))) {
+  if (!(await verifyPassword(user, password)) || !user) {
     return next(createHttpError.Unauthorized('Invalid email or password'));
   }
 
@@ -381,7 +382,7 @@ export const changePassword = asyncHandler<ParamsDictionary, unknown, ChangePass
     return next(createHttpError.BadRequest('A password must contain between 5 and 30 characters'));
   }
 
-  const isPasswordMatch = await bcrypt.compare(oldPassword, user.password ?? '');
+  const isPasswordMatch = await verifyPassword(user, oldPassword);
 
   if (!isPasswordMatch) {
     return next(createHttpError.Unauthorized('Old password is incorrect'));
@@ -640,7 +641,7 @@ export const confirmEmail = asyncHandler<ParamsDictionary, unknown, ConfirmEmail
   if (user.emailOwnerUnverified) {
     const { password } = req.body ?? {};
     const passwordMatches =
-      typeof password === 'string' && password.length > 0 && (await bcrypt.compare(password, user.password ?? ''));
+      typeof password === 'string' && password.length > 0 && (await verifyPassword(user, password));
     if (!passwordMatches) {
       logger.info('Email confirmation needs the account password', {
         requestId: req.requestId,
