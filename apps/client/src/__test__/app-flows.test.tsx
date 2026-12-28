@@ -281,6 +281,35 @@ describe('family', () => {
   });
 });
 
+describe('the pages about the app', () => {
+  it('open from the footer without a login, and lead to each other', async () => {
+    await openPage('/best');
+    const footer = within(screen.getByRole('contentinfo'));
+
+    fireEvent.click(footer.getByRole('link', { name: 'About' }));
+    expect(await screen.findByText(/helps families plan their sandwiches/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'privacy policy' }));
+
+    expect(await screen.findByRole('heading', { name: 'If you log in with Google' })).toBeInTheDocument();
+    expect(currentUrl()).toBe('/privacy');
+    expect(document.title).toBe('Privacy policy | SandwiCheck');
+
+    fireEvent.click(footer.getByRole('link', { name: 'Terms' }));
+    expect(await screen.findByRole('heading', { name: 'Allergies and diets' })).toBeInTheDocument();
+  });
+
+  it('show our email address only to those who ask for it', async () => {
+    await openPage('/about');
+    const button = await screen.findByRole('button', { name: 'our email address' });
+    expect(document.body.innerHTML).not.toMatch(/mailto|@sandwicheck/);
+
+    fireEvent.click(button);
+    const link = screen.getByRole('link', { name: /^\w+@sandwicheck\.app$/ });
+    expect(link).toHaveAttribute('href', `mailto:${link.textContent}`);
+    expect(link).toHaveFocus();
+  });
+});
+
 describe('gallery', () => {
   it('opens from the home address and leads to the best sandwiches', async () => {
     await openPage('/');

@@ -5,6 +5,7 @@
 export const ROUTE_PATHS = {
   INDEX: '/',
   ROOT: '/',
+  ABOUT: '/about',
   BEST: '/best',
   CONFIRM_EMAIL: '/confirm-email/$token',
   CREATE: '/create',
@@ -15,8 +16,10 @@ export const ROUTE_PATHS = {
   LOGIN: '/login',
   LOGIN_PARENT: '/login/parent/$parentId',
   MENU: '/menu',
+  PRIVACY: '/privacy',
   RESET_PASSWORD: '/reset-password/$token',
   SANDWICH: '/sandwich/$sandwichId',
   SIGNUP: '/signup',
   SIGNUP_PARENT: '/signup/parent/$parentId',
+  TERMS: '/terms',
 } as const;
