@@ -1,8 +1,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
 import { beforeAll, describe, expect, inject, it } from 'vitest';
 import {
   api,
+  CLIENT_ORIGIN,
   collection,
   createBread,
   createFamily,
@@ -21,6 +23,9 @@ import {
 } from './client.ts';
 
 const uploaded = (folder: string): Promise<string[]> => fs.readdir(path.join(inject('uploadsDir'), folder));
+
+const writeUpload = (folder: string, file: string, content: Buffer): Promise<void> =>
+  fs.writeFile(path.join(inject('uploadsDir'), folder, file), content);
 
 let bread: Awaited<ReturnType<typeof createBread>>;
 let cheese: Awaited<ReturnType<typeof createIngredient>>;
@@ -87,10 +92,15 @@ describe('sandwiches', () => {
     const { data } = (await save({ name: 'First', ingredients: mine })).json;
     const update = (): Promise<Reply> =>
       api('PUT', `/sandwiches/${data.id}`, { cookie, body: { name: 'Second', ingredients: layers().slice(0, 2) } });
+    const copy = data.image.replace('.png', '.webp');
+    expect((await send('GET', `/uploads/webp/650/sandwiches/${copy}`)).status).toBe(200);
+    expect(await uploaded('webp/650/sandwiches')).toContain(copy);
     const reply = await update();
     expect(reply.json.data).toMatchObject({ name: 'Second', id: data.id });
     expect(reply.json.data.image).not.toBe(data.image);
     expect(await uploaded('sandwiches')).not.toContain(data.image);
+    expect(await uploaded('webp/650/sandwiches')).not.toContain(copy);
+    expect((await send('GET', `/uploads/webp/650/sandwiches/${copy}`)).status).toBe(404);
 
     await collection('sandwiches').updateOne({ name: 'Second' }, { $set: { createdAt: new Date(0) } });
     expect((await update()).status).toBe(403);
@@ -144,6 +154,56 @@ describe('sandwiches', () => {
   });
 });
 
+describe('WebP copies of pictures', () => {
+  const copyOf = (imageBase: string, width = 650): string => `/uploads/webp/${width}/ingredients/${imageBase}.webp`;
+
+  it('are small, and kept by the browser', async () => {
+    await writeUpload('sandwiches', 'big.png', await png(700));
+    for (const width of [500, 650]) {
+      const url = `/uploads/webp/${width}/sandwiches/big.webp`;
+      const reply = await send('GET', url, { headers: { Origin: CLIENT_ORIGIN } });
+      expect(reply.status).toBe(200);
+      expect(reply.headers['content-type']).toBe('image/webp');
+      expect(reply.headers['cache-control']).toMatch(/max-age=[1-9]/);
+      expect(reply.headers['access-control-allow-origin']).toBe(CLIENT_ORIGIN);
+      expect(await sharp(reply.buffer).metadata()).toMatchObject({ format: 'webp', width, hasAlpha: true });
+
+      const headers = { 'If-None-Match': String(reply.headers.etag) };
+      expect((await send('GET', url, { headers })).status).toBe(304);
+    }
+  });
+
+  it('follow a replaced picture, also when many ask at once', async () => {
+    const { imageBase } = await createBread();
+    const old = await send('GET', copyOf(imageBase));
+    await writeUpload('ingredients', `${imageBase}.png`, await png(300));
+    const replies = await Promise.all(Array.from({ length: 20 }, () => send('GET', copyOf(imageBase))));
+    for (const reply of replies) {
+      expect(reply.status).toBe(200);
+      expect(reply.headers.etag).not.toBe(old.headers.etag);
+      expect((await sharp(reply.buffer).metadata()).width).toBe(300);
+    }
+  });
+
+  it('do not exist without the picture, in other sizes or for profile pictures', async () => {
+    const { imageBase } = await createBread();
+    await writeUpload('profile-pictures', 'someone.png', await png());
+    const urls = [
+      copyOf('nothing'),
+      copyOf(imageBase, 4000),
+      copyOf(imageBase, 500),
+      copyOf(`..%2fingredients%2f${imageBase}`),
+      copyOf('someone').replace('ingredients', 'profile-pictures'),
+      copyOf(imageBase).replace('.webp', '.png'),
+    ];
+    for (const url of urls) {
+      const reply = await send('GET', url);
+      expect(reply.status, url).toBe(404);
+      expect(reply.headers['cache-control'], url).toBeUndefined();
+    }
+  });
+});
+
 describe('ingredients', () => {
   it('are listed with a filter by type and diet, without internal fields', async () => {
     const all = (await api('GET', '/ingredients')).json.data;
@@ -176,6 +236,7 @@ describe('ingredients', () => {
       (await uploaded('ingredients')).filter((file) => file.startsWith(imageBase));
     expect(await pictures()).toHaveLength(2);
     expect((await send('GET', `/uploads/ingredients/${(await pictures())[0]}`)).status).toBe(200);
+    expect((await send('GET', `/uploads/webp/650/ingredients/${imageBase}.webp`)).status).toBe(200);
 
     const renamed = await api('PUT', `/ingredients/${id}`, { cookie, ...formData({ ...fields, name: 'Dark Rye' }) });
     expect(renamed.json.data.name).toBe('Dark Rye');
@@ -184,6 +245,29 @@ describe('ingredients', () => {
 
     expect((await api('DELETE', `/ingredients/${id}`, { cookie })).status).toBe(200);
     expect(await pictures()).toEqual([]);
+    expect(await uploaded('webp/650/ingredients')).not.toContain(`${imageBase}.webp`);
+  });
+
+  it('keep all their pictures when replacing one fails', async () => {
+    const cookie = await login(await createUser({ roles: ['user', 'admin'] }));
+    const { id, imageBase } = await createIngredient({ type: 'cheese' });
+    // A folder in the place of one picture makes writing it fail, as a full disk would.
+    const blocked = path.join(inject('uploadsDir'), 'ingredients', `${imageBase}_round_half.png`);
+    await fs.rm(blocked);
+    await fs.mkdir(blocked);
+
+    const fields = { name: 'Gouda', type: 'cheese', displayPriority: '5' };
+    const files = [
+      { field: 'imageRoundFull', content: await png(20) },
+      { field: 'imageRoundHalf', content: await png(20) },
+    ];
+    expect((await api('PUT', `/ingredients/${id}`, { cookie, ...formData(fields, files) })).status).toBe(500);
+    for (const portion of ['full', 'double']) {
+      expect((await send('GET', `/uploads/ingredients/${imageBase}_round_${portion}.png`)).status, portion).toBe(200);
+    }
+    const drafts = async (): Promise<string[]> =>
+      (await uploaded('ingredients')).filter((file) => file.endsWith('.part'));
+    await expect.poll(drafts).toEqual([]);
   });
 
   it('cannot be removed while a sandwich uses them', async () => {

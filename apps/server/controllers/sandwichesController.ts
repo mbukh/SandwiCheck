@@ -20,6 +20,7 @@ import Sandwich from '#models/SandwichModel.ts';
 import User, { type UserDocument } from '#models/UserModel.ts';
 import { removeFile } from '#utils/fileUtils.ts';
 import { generateSandwichImage } from '#utils/manageSandwichesImages.ts';
+import { removeWebpCopies } from '#utils/webpCopies.ts';
 
 /*
  * @desc    Fetch all sandwiches
@@ -158,7 +159,7 @@ export const updateSandwich = async (sandwichId: string, input: UpdateSandwichDt
   if (newImage !== oldImage) {
     const stillUsingImage = await Sandwich.exists({ image: oldImage, _id: { $ne: sandwich._id } });
     if (!stillUsingImage) {
-      await removeFile(SANDWICHES_DIR, oldImage);
+      await Promise.all([removeFile(SANDWICHES_DIR, oldImage), removeWebpCopies('sandwiches', [oldImage])]);
     }
   }
 

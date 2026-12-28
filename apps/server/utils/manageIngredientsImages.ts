@@ -5,6 +5,7 @@ import { ALL_IMAGE_FIELDS, imageFieldsByType } from '#constants/ingredientsConst
 import type { UploadedImages } from '#types/app.ts';
 import { removeFilesInPath, saveBufferToFile } from '#utils/fileUtils.ts';
 import logger from './logger.ts';
+import { removeWebpCopies } from './webpCopies.ts';
 
 type ImageField = { fieldName: string; title: string; suffix: string };
 
@@ -13,7 +14,10 @@ export const removeAllIngredientImagesByImageBase = async (filenameBase: string)
     ({ suffix }) => `${filenameBase}${suffix}.${process.env.INGREDIENTS_IMAGE_EXTENSION}`,
   );
 
-  await removeFilesInPath(INGREDIENTS_DIR, allPossibleFiles);
+  await Promise.all([
+    removeFilesInPath(INGREDIENTS_DIR, allPossibleFiles),
+    removeWebpCopies('ingredients', allPossibleFiles),
+  ]);
 };
 
 export const saveIngredientImages = async ({
@@ -39,7 +43,8 @@ export const saveIngredientImages = async ({
     if (!(error instanceof createHttpError.HttpError)) {
       logger.error('Error saving file on server:', error);
 
-      await removeAllIngredientImagesByImageBase(filenameBase);
+      // Only for a new ingredient: one that is being changed keeps the pictures it had.
+      if (areAllFieldsRequired) await removeAllIngredientImagesByImageBase(filenameBase);
     }
 
     throw error;
