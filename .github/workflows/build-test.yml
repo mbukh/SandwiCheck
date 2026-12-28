@@ -53,6 +53,12 @@ jobs:
   # Markdown / configs). Fast and cross-cutting, so it always runs.
   quality:
     runs-on: ubuntu-latest
+    services:
+      # Throwaway database for the HTTP tests; same version as docker-compose.yml.
+      mongo:
+        image: mongo:8.2
+        ports:
+          - '27017:27017'
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -77,6 +83,11 @@ jobs:
 
       - name: Test (server)
         run: pnpm --filter @sandwicheck/server run test
+
+      - name: Test over HTTP (server)
+        run: pnpm --filter @sandwicheck/server run test:http
+        env:
+          TEST_MONGO_URI: mongodb://127.0.0.1:27017
 
   # Client: verify it tests and builds. No artifact is kept — the Pages build is
   # produced by deploy-to-pages.yml, so there's nothing to hand off here.

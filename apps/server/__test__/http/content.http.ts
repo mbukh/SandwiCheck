@@ -1,0 +1,312 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { beforeAll, describe, expect, inject, it } from 'vitest';
+import {
+  api,
+  collection,
+  createBread,
+  createFamily,
+  createIngredient,
+  createSandwich,
+  createUser,
+  formData,
+  login,
+  mailTo,
+  newId,
+  png,
+  readUser,
+  type Reply,
+  send,
+  type TestUser,
+} from './client.ts';
+
+const uploaded = (folder: string): Promise<string[]> => fs.readdir(path.join(inject('uploadsDir'), folder));
+
+let bread: Awaited<ReturnType<typeof createBread>>;
+let cheese: Awaited<ReturnType<typeof createIngredient>>;
+let tomato: Awaited<ReturnType<typeof createIngredient>>;
+beforeAll(async () => {
+  bread = await createBread();
+  cheese = await createIngredient({ dietaryPreferences: ['vegetarian', 'kosher', 'dairy'] });
+  tomato = await createIngredient({ type: 'toppings', dietaryPreferences: ['vegan', 'kosher'] });
+  await collection('ingredients').updateOne({ _id: bread._id }, { $set: { dietaryPreferences: ['vegan', 'kosher'] } });
+});
+
+const layers = (): { ingredientId: string; portion?: string }[] => [
+  { ingredientId: bread.id },
+  { ingredientId: cheese.id, portion: 'full' },
+  { ingredientId: tomato.id, portion: 'half' },
+];
+
+describe('sandwiches', () => {
+  let author: TestUser;
+  let cookie: string;
+  beforeAll(async () => {
+    author = await createUser({ name: 'Anna Author' });
+    cookie = await login(author);
+  });
+  const save = (body: object): Promise<Reply> => api('POST', '/sandwiches', { cookie, body });
+
+  it('are saved with a picture, the author and the diet of all layers', async () => {
+    const reply = await save({ name: ' Lunch ', ingredients: layers(), comment: 'line one\nline two' });
+    expect(reply.status).toBe(201);
+    const { data } = reply.json;
+    expect(data).toMatchObject({
+      name: 'Lunch',
+      comment: 'line one\nline two',
+      authorName: 'Anna',
+      votesCount: 0,
+    });
+    expect(data.dietaryPreferences.toSorted()).toEqual(['kosher', 'vegetarian']);
+    expect(await uploaded('sandwiches')).toContain(data.image);
+    expect((await send('GET', `/uploads/sandwiches/${data.image}`)).status).toBe(200);
+    expect((await api('GET', `/sandwiches/${data.id}`)).json.data).toEqual(data);
+    expect(((await readUser(author)).sandwiches as unknown[]).map(String)).toContain(data.id);
+  });
+
+  it('are refused without bread first, with too few or unknown layers, or odd portions', async () => {
+    const [first, second] = layers();
+    const bad = [
+      { name: 'Lunch', ingredients: [first] },
+      { name: 'Lunch', ingredients: [second, first] },
+      { name: 'Lunch', ingredients: [first, { ingredientId: newId().toString(), portion: 'full' }] },
+      { name: 'Lunch', ingredients: [first, { ingredientId: 'nope', portion: 'full' }] },
+      { name: 'Lunch', ingredients: [first, { ...second, portion: 'huge' }] },
+      { name: 'x', ingredients: layers() },
+      { name: 'Lunch', ingredients: layers(), comment: 'x'.repeat(2000) },
+      { name: 'Lunch', ingredients: layers(), comment: '\n'.repeat(50) + 'x' + '\n'.repeat(50) + 'y' },
+    ];
+    for (const body of bad) {
+      expect((await save(body)).status, JSON.stringify(body).slice(0, 80)).toBe(400);
+    }
+  });
+
+  it('can be changed by the author for some time, and the old picture goes', async () => {
+    const own = await createIngredient();
+    const mine = [...layers(), { ingredientId: own.id, portion: 'double' }];
+    const { data } = (await save({ name: 'First', ingredients: mine })).json;
+    const update = (): Promise<Reply> =>
+      api('PUT', `/sandwiches/${data.id}`, { cookie, body: { name: 'Second', ingredients: layers().slice(0, 2) } });
+    const reply = await update();
+    expect(reply.json.data).toMatchObject({ name: 'Second', id: data.id });
+    expect(reply.json.data.image).not.toBe(data.image);
+    expect(await uploaded('sandwiches')).not.toContain(data.image);
+
+    await collection('sandwiches').updateOne({ name: 'Second' }, { $set: { createdAt: new Date(0) } });
+    expect((await update()).status).toBe(403);
+  });
+
+  it('stay for everyone when the author removes them', async () => {
+    const { data } = (await save({ name: 'Leaving', ingredients: layers() })).json;
+    expect((await api('DELETE', `/sandwiches/${data.id}`, { cookie })).status).toBe(200);
+    const left = (await api('GET', `/sandwiches/${data.id}`)).json.data;
+    expect(left).toMatchObject({ name: 'Leaving', authorName: 'people' });
+    expect(((await readUser(author)).sandwiches as unknown[]).map(String)).not.toContain(data.id);
+  });
+
+  it('get one vote per person', async () => {
+    const { id } = await createSandwich();
+    const voter = await createUser();
+    const voterCookie = await login(voter);
+    const vote = (): Promise<Reply> => api('POST', `/sandwiches/${id}/vote`, { cookie: voterCookie });
+    const replies = await Promise.all([vote(), vote(), vote()]);
+    expect(replies.map(({ status }) => status)).toEqual([200, 200, 200]);
+    expect((await vote()).json.data.votesCount).toBe(1);
+    expect(((await readUser(voter)).favoriteSandwiches as unknown[]).map(String)).toEqual([id]);
+    expect((await api('POST', `/sandwiches/${newId().toString()}/vote`, { cookie: voterCookie })).status).toBe(404);
+    expect((await api('POST', '/sandwiches/nope/vote', { cookie: voterCookie })).status).toBe(400);
+  });
+
+  it('are listed by date or votes, filtered and in pages', async () => {
+    const topping = await createIngredient({ type: 'toppings', dietaryPreferences: ['halal'] });
+    const make = async (name: string, votesCount: number, age: number): Promise<string> => {
+      const { _id, id } = await createSandwich();
+      const ingredients = [{ ingredientId: bread._id }, { ingredientId: topping._id, portion: 'full' }];
+      const createdAt = new Date(Date.now() - age * 60_000);
+      await collection('sandwiches').updateOne(
+        { _id },
+        { $set: { name, votesCount, createdAt, ingredients, dietaryPreferences: ['halal'] } },
+      );
+      return id;
+    };
+    const [older, newer] = [await make('Older', 7, 10), await make('Newer', 3, 5)];
+    const list = async (query: string): Promise<string[]> => {
+      const reply = await api('GET', `/sandwiches?ingredients=${topping.id}${query}`);
+      expect(reply.json.count).toBe(reply.json.data.length);
+      return reply.json.data.map(({ id }: { id: string }) => id);
+    };
+    expect(await list('')).toEqual([newer, older]);
+    expect(await list('&sortBy=votesCount')).toEqual([older, newer]);
+    expect(await list('&limit=1&page=2')).toEqual([older]);
+    expect(await list('&dietaryPreferences=halal')).toEqual([newer, older]);
+    expect(await list('&dietaryPreferences=halal|vegan')).toEqual([]);
+    expect((await api('GET', '/sandwiches?limit=100000')).json.count).toBeLessThanOrEqual(100);
+  });
+});
+
+describe('ingredients', () => {
+  it('are listed with a filter by type and diet, without internal fields', async () => {
+    const all = (await api('GET', '/ingredients')).json.data;
+    expect(all.length).toBeGreaterThanOrEqual(3);
+    expect(all[0]).not.toHaveProperty('_id');
+    const breads = (await api('GET', '/ingredients?type=bread')).json.data;
+    expect(new Set(breads.map(({ type }: { type: string }) => type))).toEqual(new Set(['bread']));
+    const vegan = (await api('GET', '/ingredients?dietaryPreferences=vegan,kosher')).json.data;
+    expect(vegan.map(({ id }: { id: string }) => id)).toEqual(expect.arrayContaining([bread.id, tomato.id]));
+    expect((await api('GET', `/ingredients/${cheese.id}`)).json.data.id).toBe(cheese.id);
+    expect((await api('GET', `/ingredients/${newId().toString()}`)).status).toBe(404);
+  });
+
+  it('are added, changed and removed by an admin, with their pictures', async () => {
+    const cookie = await login(await createUser({ roles: ['user', 'admin'] }));
+    const image = await png();
+    const fields = { name: 'Rye', type: 'bread', shape: 'round', displayPriority: '10' };
+    const files = [
+      { field: 'imageBread', content: image },
+      { field: 'imageBreadSliced', content: image },
+    ];
+    const missing = await api('POST', '/ingredients', { cookie, ...formData(fields, files.slice(0, 1)) });
+    expect(missing.status).toBe(400);
+
+    const created = await api('POST', '/ingredients', { cookie, ...formData(fields, files) });
+    expect(created.status).toBe(201);
+    const { id, imageBase } = created.json.data;
+    expect(created.json.data).toMatchObject({ name: 'Rye', type: 'bread', shape: 'round', displayPriority: 10 });
+    const pictures = async (): Promise<string[]> =>
+      (await uploaded('ingredients')).filter((file) => file.startsWith(imageBase));
+    expect(await pictures()).toHaveLength(2);
+    expect((await send('GET', `/uploads/ingredients/${(await pictures())[0]}`)).status).toBe(200);
+
+    const renamed = await api('PUT', `/ingredients/${id}`, { cookie, ...formData({ ...fields, name: 'Dark Rye' }) });
+    expect(renamed.json.data.name).toBe('Dark Rye');
+    const swapped = await api('PUT', `/ingredients/${id}`, { cookie, ...formData({ ...fields, type: 'cheese' }) });
+    expect(swapped.status).toBe(400);
+
+    expect((await api('DELETE', `/ingredients/${id}`, { cookie })).status).toBe(200);
+    expect(await pictures()).toEqual([]);
+  });
+
+  it('cannot be removed while a sandwich uses them', async () => {
+    const admin = await login(await createUser({ roles: ['user', 'admin'] }));
+    await api('POST', '/sandwiches', { cookie: admin, body: { name: 'Uses all', ingredients: layers() } });
+    expect((await api('DELETE', `/ingredients/${cheese.id}`, { cookie: admin })).status).toBe(400);
+  });
+});
+
+describe('profiles', () => {
+  it('show the sandwiches and the family, without secrets', async () => {
+    const { parent, child } = await createFamily();
+    const cookie = await login(parent);
+    await createSandwich(parent);
+    for (const url of ['/users/current', `/users/${parent.id}`]) {
+      const reply = await api('GET', url, { cookie });
+      expect(reply.json.data).toMatchObject({ id: parent.id, children: [{ id: child.id }] });
+      expect(reply.json.data.sandwiches[0].name).toBe('Test sandwich');
+      expect(reply.text).not.toMatch(/\$2[aby]\$|"password"|Token|passwordChangedAt/);
+    }
+  });
+
+  it('take a new name, also on the sandwiches, and a diet', async () => {
+    const user = await createUser();
+    const { _id } = await createSandwich(user);
+    const cookie = await login(user);
+    const body = { name: 'Brand New', dietaryPreferences: ['kosher', 'vegan'] };
+    const reply = await api('PUT', `/users/${user.id}`, { cookie, body });
+    expect(reply.json.data).toMatchObject(body);
+    expect((await collection('sandwiches').findOne({ _id }))?.authorName).toBe('Brand');
+    expect((await api('PUT', `/users/${user.id}`, { cookie, body: { name: 'x' } })).status).toBe(400);
+  });
+
+  it.fails('keep special characters in names as typed', async () => {
+    const user = await createUser();
+    const reply = await api('PUT', `/users/${user.id}`, { cookie: await login(user), body: { name: 'Tom & <Jo>' } });
+    expect(reply.json.data.name).toBe('Tom & <Jo>');
+  });
+
+  it('need a new confirmation after an email change, and never reveal a taken email', async () => {
+    const [user, other] = [await createUser(), await createUser()];
+    const cookie = await login(user);
+    const taken = await api('PUT', `/users/${user.id}`, { cookie, body: { email: other.email } });
+    expect(taken.status).toBe(400);
+    expect(taken.text).not.toContain(other.email);
+
+    const email = `changed-${user.email}`;
+    expect((await api('PUT', `/users/${user.id}`, { cookie, body: { email } })).status).toBe(200);
+    expect(await mailTo(email)).toMatch(/confirm-email/);
+    expect(await readUser(user)).toMatchObject({ email, emailConfirmed: false, emailOwnerUnverified: true });
+  });
+
+  it('leave the diet of a child to the parent, until the parent allows it', async () => {
+    const { parent, child } = await createFamily();
+    const parentCookie = await login(parent);
+    const became = await api('POST', '/auth/login-child', { cookie: parentCookie, body: { childId: child.id } });
+    const childCookie = `${parentCookie}; ${(became.headers['set-cookie'] ?? []).join(';')}`;
+    const update = (cookie: string, body: object): Promise<Reply> => api('PUT', `/users/${child.id}`, { cookie, body });
+    expect((await update(childCookie, { dietaryPreferences: ['vegan'] })).status).toBe(403);
+    expect((await update(childCookie, { canChangeDiet: true })).status).toBe(403);
+    expect((await update(parentCookie, { canChangeDiet: true })).status).toBe(200);
+    expect((await update(childCookie, { dietaryPreferences: ['vegan'] })).status).toBe(200);
+  });
+
+  it('unlink a child with its own email, but never one without', async () => {
+    const { parent, child } = await createFamily();
+    const cookie = await login(parent);
+    const unlink = (unlinkChildId: string): Promise<Reply> =>
+      api('PUT', `/users/${parent.id}`, { cookie, body: { unlinkChildId } });
+    expect((await unlink(child.id)).status).toBe(403);
+    await collection('users').updateOne(
+      { _id: child._id },
+      { $set: { email: `child-${child.id}@example.com` }, $unset: { isTetheredChild: 1 } },
+    );
+    expect((await unlink(child.id)).status).toBe(200);
+    expect((await readUser(child)).parents).toEqual([]);
+    expect((await readUser(parent)).children).toEqual([]);
+  });
+
+  it('take a picture, shrink it, and remove it', async () => {
+    const user = await createUser();
+    const cookie = await login(user);
+    const url = `/users/${user.id}`;
+    const form = formData({}, [{ field: 'profilePicture', content: await png(200) }]);
+    const reply = await api('PUT', url, { cookie, ...form });
+    expect(reply.json.data.profilePicture).toBe(`${user.id}.jpeg`);
+    expect((await send('GET', `/uploads/profile-pictures/${user.id}.jpeg`)).status).toBe(200);
+    const fake = formData({}, [{ field: 'profilePicture', content: Buffer.from('not a picture') }]);
+    expect((await api('PUT', url, { cookie, ...fake })).status).toBe(400);
+    await api('PUT', url, { cookie, body: { removeProfilePicture: true } });
+    expect((await send('GET', `/uploads/profile-pictures/${user.id}.jpeg`)).status).toBe(404);
+  });
+
+  it('are deleted, while the sandwiches stay without a name', async () => {
+    const { parent, child } = await createFamily();
+    const { _id } = await createSandwich(parent);
+    const cookie = await login(parent);
+    expect((await api('DELETE', `/users/${parent.id}`, { cookie })).status).toBe(200);
+    expect(await collection('users').findOne({ _id: parent._id })).toBeNull();
+    expect((await collection('sandwiches').findOne({ _id }))?.authorName).toBe('people');
+    expect((await readUser(child)).parents).toEqual([]);
+    expect((await api('GET', '/users/current', { cookie })).status).toBe(401);
+  });
+});
+
+describe('the week menu', () => {
+  it('counts sandwiches per day, up to ten', async () => {
+    const user = await createUser();
+    const cookie = await login(user);
+    const { id: sandwichId } = await createSandwich();
+    const call = (method: string, day = 'monday', body?: object): Promise<Reply> =>
+      api(method, `/users/${user.id}/week-menu/${day}`, { cookie, body: body ?? { sandwichId } });
+    expect((await call('PUT')).json.data).toMatchObject([{ sandwichId, quantity: 1 }]);
+    expect((await call('PUT')).json.data).toMatchObject([{ sandwichId, quantity: 2 }]);
+    expect((await call('DELETE')).json.data).toMatchObject([{ sandwichId, quantity: 1 }]);
+    expect((await call('DELETE')).json.data).toEqual([]);
+    expect((await call('DELETE')).status).toBe(400);
+    expect((await call('PUT', 'someday')).status).toBe(400);
+    expect((await call('PUT', 'monday', {})).status).toBe(400);
+    expect((await call('PUT', 'monday', { sandwichId: newId().toString() })).status).toBe(404);
+    for (let count = 0; count < 10; count++) {
+      expect((await call('PUT', 'friday')).status).toBe(200);
+    }
+    expect((await call('PUT', 'friday')).status).toBe(400);
+  });
+});

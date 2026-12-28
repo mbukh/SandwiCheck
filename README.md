@@ -41,4 +41,14 @@ SandwiCheck is a full-stack MERN family meal planner with features such as:
 4. **Access the Application**  
    Once everything is up and running, navigate to [http://localhost:5001](http://localhost:5001) in a browser.
 
+## Tests
+
+- `pnpm --filter @sandwicheck/server test` runs the unit tests.
+- `pnpm --filter @sandwicheck/server test:http` starts the real server and checks its behavior and security over HTTP.
+  It needs a local MongoDB, creates its own database there and drops it at the end:
+  ```bash
+  docker compose up -d mongo_db
+  TEST_MONGO_URI=mongodb://127.0.0.1:27018 pnpm --filter @sandwicheck/server test:http
+  ```
+
 Happy meal planning!

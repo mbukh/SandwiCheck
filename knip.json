@@ -10,7 +10,7 @@
       "entry": ["index.html"],
       "project": ["**/*.{js,mjs,cjs,jsx,ts,tsx}"]
     },
-    "apps/server": { "project": ["**/*.{js,mjs,cjs,ts}"] }
+    "apps/server": { "entry": ["**/__test__/*.test.ts"], "project": ["**/*.{js,mjs,cjs,ts}"] }
   },
   "eslint": { "config": ["**/eslint.*.{js,cjs,mjs,ts,cts,mts}", "**/package.json"] }
 }
