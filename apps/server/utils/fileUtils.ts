@@ -25,7 +25,7 @@ export const saveBufferToFile = async (
   const destinationPath = path.join(folder, fileName);
 
   try {
-    await fs.writeFile(destinationPath, buffer);
+    await writeWholeFile(destinationPath, buffer);
     return fileName;
   } catch (error) {
     logger.error('Error saving file', {

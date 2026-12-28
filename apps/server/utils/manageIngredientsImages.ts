@@ -43,7 +43,8 @@ export const saveIngredientImages = async ({
     if (!(error instanceof createHttpError.HttpError)) {
       logger.error('Error saving file on server:', error);
 
-      await removeAllIngredientImagesByImageBase(filenameBase);
+      // Only for a new ingredient: one that is being changed keeps the pictures it had.
+      if (areAllFieldsRequired) await removeAllIngredientImagesByImageBase(filenameBase);
     }
 
     throw error;

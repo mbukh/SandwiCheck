@@ -248,6 +248,28 @@ describe('ingredients', () => {
     expect(await uploaded('webp/650/ingredients')).not.toContain(`${imageBase}.webp`);
   });
 
+  it('keep all their pictures when replacing one fails', async () => {
+    const cookie = await login(await createUser({ roles: ['user', 'admin'] }));
+    const { id, imageBase } = await createIngredient({ type: 'cheese' });
+    // A folder in the place of one picture makes writing it fail, as a full disk would.
+    const blocked = path.join(inject('uploadsDir'), 'ingredients', `${imageBase}_round_half.png`);
+    await fs.rm(blocked);
+    await fs.mkdir(blocked);
+
+    const fields = { name: 'Gouda', type: 'cheese', displayPriority: '5' };
+    const files = [
+      { field: 'imageRoundFull', content: await png(20) },
+      { field: 'imageRoundHalf', content: await png(20) },
+    ];
+    expect((await api('PUT', `/ingredients/${id}`, { cookie, ...formData(fields, files) })).status).toBe(500);
+    for (const portion of ['full', 'double']) {
+      expect((await send('GET', `/uploads/ingredients/${imageBase}_round_${portion}.png`)).status, portion).toBe(200);
+    }
+    const drafts = async (): Promise<string[]> =>
+      (await uploaded('ingredients')).filter((file) => file.endsWith('.part'));
+    await expect.poll(drafts).toEqual([]);
+  });
+
   it('cannot be removed while a sandwich uses them', async () => {
     const admin = await login(await createUser({ roles: ['user', 'admin'] }));
     await api('POST', '/sandwiches', { cookie: admin, body: { name: 'Uses all', ingredients: layers() } });
