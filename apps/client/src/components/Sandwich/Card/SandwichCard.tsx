@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import SandwichImage from '@/components/Sandwich/SandwichImage';
+import SandwichLayers from '@/components/Sandwich/SandwichLayers';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useIngredientsGlobalContext } from '@/context/IngredientsGlobalContext';
@@ -107,7 +108,11 @@ const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCa
         </div>
 
         <div className="card-orb mx-auto w-full">
-          <SandwichImage sandwich={sandwich} galleryPath={galleryPath} isModal={isModal} />
+          {isModal ? (
+            <SandwichLayers key={sandwich.id} sandwich={sandwich} ingredientsRawList={ingredientsRawList} />
+          ) : (
+            <SandwichImage sandwich={sandwich} galleryPath={galleryPath} isModal={false} />
+          )}
         </div>
 
         <div className="card-footer text-xs sm:text-sm">
