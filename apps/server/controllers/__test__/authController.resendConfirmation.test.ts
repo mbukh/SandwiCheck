@@ -104,7 +104,7 @@ describe('resendConfirmation enumeration masking', () => {
     // Race-check refetch, then the atomic count bump on a successful send.
     vi.mocked(User.findById).mockReturnValue({
       select: () => Promise.resolve({ emailConfirmationResendCount: 0 }),
-    });
+    } as never);
     vi.mocked(User.findOneAndUpdate).mockResolvedValue({ emailConfirmationResendCount: 1 });
 
     const { status, json } = await run({ email: 'pending@example.com' });

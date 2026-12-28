@@ -83,7 +83,7 @@ describe('login invite-token consent gate', () => {
     // Final response fetch (user data without sensitive fields).
     vi.mocked(User.findById).mockReturnValue({
       select: () => Promise.resolve({ _id: 'victim-id', email: 'victim@example.com' }),
-    });
+    } as never);
   });
 
   afterEach(() => {

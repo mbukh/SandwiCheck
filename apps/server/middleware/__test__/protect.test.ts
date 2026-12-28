@@ -15,7 +15,7 @@ const signToken = (id: string, iat: number): string => jwt.sign({ id, iat }, TES
 const mockUserLookup = (user: Record<string, unknown>): void => {
   vi.spyOn(User, 'findById').mockReturnValue({
     select: () => Promise.resolve(user),
-  });
+  } as never);
 };
 
 const invokeProtect = async (token: string): Promise<ReturnType<typeof vi.fn>> => {
@@ -114,9 +114,10 @@ describe('protect middleware child session parent link', () => {
 
   // Each findById resolves the document stored under that id, like the real query would.
   const mockUsers = (...users: MockUser[]): void => {
-    vi.spyOn(User, 'findById').mockImplementation((id: unknown) => ({
-      select: () => Promise.resolve(users.find((user) => user._id.equals(String(id))) ?? null),
-    }));
+    vi.spyOn(User, 'findById').mockImplementation(
+      (id: unknown) =>
+        ({ select: () => Promise.resolve(users.find((user) => user._id.equals(String(id))) ?? null) }) as never,
+    );
   };
 
   const tokenFor = (user: MockUser): string => signToken(user._id.toString(), nowSeconds());
