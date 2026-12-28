@@ -1,4 +1,3 @@
-import type { Request, Response } from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#models/UserModel.ts', () => ({ default: { findOne: vi.fn() } }));
@@ -21,7 +20,8 @@ const { forgotPassword } = await import('../authController.ts');
 const { default: User } = await import('#models/UserModel.ts');
 const { default: delay } = await import('#utils/delay.ts');
 
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+const META = { requestId: 'r1', ip: '127.0.0.1' };
+const MASKED = { message: 'Reset password email sent' };
 
 describe('forgotPassword for an unknown email', () => {
   beforeEach(() => {
@@ -32,25 +32,11 @@ describe('forgotPassword for an unknown email', () => {
     vi.restoreAllMocks();
   });
 
-  it('sends a single masked 200 and never calls next() (so the error handler is not re-entered)', async () => {
+  it('gives the masked reply, as slowly as for a known one', async () => {
     vi.mocked(User.findOne).mockResolvedValue(null);
 
-    const status = vi.fn();
-    const json = vi.fn();
-    const res = { status, json } as unknown as Response;
-    status.mockReturnValue(res);
-    json.mockReturnValue(res);
-    const req = { body: { email: 'nobody@example.com' }, requestId: 'r1' } as unknown as Request;
-    const next = vi.fn();
-
-    forgotPassword(req, res, next);
-    await flush();
-
+    expect(await forgotPassword({ email: 'nobody@example.com' }, META)).toEqual(MASKED);
     expect(delay).toHaveBeenCalled();
-    expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledTimes(1);
-    expect(json).toHaveBeenCalledWith({ success: true, message: 'Reset password email sent' });
-    expect(next).not.toHaveBeenCalled();
   });
 });
 
@@ -59,7 +45,7 @@ describe('forgotPassword for a registered email', () => {
     vi.clearAllMocks();
   });
 
-  it('returns the same masked 200 as an unknown email when the reset email fails to send', async () => {
+  it('returns the same masked reply as an unknown email when the reset email fails to send', async () => {
     const save = vi.fn(async () => {});
     vi.mocked(User.findOne).mockResolvedValue({
       email: 'known@example.com',
@@ -69,20 +55,7 @@ describe('forgotPassword for a registered email', () => {
     const { default: sendEmail } = await import('#utils/mailer.ts');
     vi.mocked(sendEmail).mockRejectedValueOnce(new Error('smtp down'));
 
-    const status = vi.fn();
-    const json = vi.fn();
-    const res = { status, json } as unknown as Response;
-    status.mockReturnValue(res);
-    json.mockReturnValue(res);
-    const req = { body: { email: 'known@example.com' }, requestId: 'r2' } as unknown as Request;
-    const next = vi.fn();
-
-    forgotPassword(req, res, next);
-    await flush();
-
-    expect(next).not.toHaveBeenCalled();
-    expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith({ success: true, message: 'Reset password email sent' });
+    expect(await forgotPassword({ email: 'known@example.com' }, META)).toEqual(MASKED);
   });
 
   it('does not reply until the same floor the unknown-email branch waits for', async () => {
@@ -99,21 +72,15 @@ describe('forgotPassword for a registered email', () => {
       save: vi.fn(async () => {}),
     } as never);
 
-    const status = vi.fn();
-    const json = vi.fn();
-    const res = { status, json } as unknown as Response;
-    status.mockReturnValue(res);
-    json.mockReturnValue(res);
-    const req = { body: { email: 'known@example.com' }, requestId: 'r3' } as unknown as Request;
-
-    forgotPassword(req, res, vi.fn());
-    await flush();
-    expect(delay).toHaveBeenCalledTimes(1);
-    expect(json).not.toHaveBeenCalled();
+    const onReply = vi.fn();
+    const reply = forgotPassword({ email: 'known@example.com' }, META).then(onReply);
+    await vi.waitFor(() => expect(delay).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onReply).not.toHaveBeenCalled();
 
     releaseFloor();
-    await flush();
-    expect(json).toHaveBeenCalledWith({ success: true, message: 'Reset password email sent' });
+    await reply;
+    expect(onReply).toHaveBeenCalledWith(MASKED);
     vi.mocked(delay).mockImplementation(async () => {});
   });
 });

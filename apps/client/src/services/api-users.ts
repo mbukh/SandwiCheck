@@ -71,7 +71,7 @@ export const updateUserById = async (
   if (email) formData.append('email', email);
   if (role) formData.append('role', role);
   /*
-   * Repeat the field once per value: multer/multipart delivers repeated keys as an array,
+   * Repeat the field once per value: the server delivers repeated keys as an array,
    * which the server stores into the [String] enum. String(array) sent one bogus "a,b" value.
    */
   if (dietaryPreferences) {

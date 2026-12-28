@@ -27,18 +27,13 @@ const expectSecurityHeaders = ({ headers }: Reply): void => {
   expect(headers['x-powered-by']).toBeUndefined();
 };
 
-/*
- * `it.fails` marks a known weak spot of the Express server: the test must fail there. When a change fixes the
- * weak spot, vitest reports it, and the mark goes.
- */
-
 describe('security headers', () => {
   it('are on normal and 404 replies', async () => {
     expectSecurityHeaders(await api('GET', '/ingredients'));
     expectSecurityHeaders(await api('GET', '/nothing-here'));
   });
 
-  it.fails('are also on replies that stop early', async () => {
+  it('are also on replies that stop early', async () => {
     expectSecurityHeaders(
       await api('POST', '/auth/login', { body: '{bad', headers: { 'Content-Type': 'application/json' } }),
     );
@@ -114,13 +109,22 @@ describe('request bodies', () => {
     expect((await api('POST', '/auth/login', { body: tooBig, chunked })).status).toBe(413);
   });
 
-  it.fails('refuses HTML forms where JSON is expected', async () => {
+  it('refuses HTML forms where JSON is expected', async () => {
     const body = `email=a@example.com&password=${'p'.repeat(90_000)}`;
     const reply = await api('POST', '/auth/login', {
       body,
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     });
     expect([413, 415]).toContain(reply.status);
+    for (const type of ['application/x-www-form-urlencoded', 'text/plain', 'multipart/form-data; boundary=x']) {
+      const headers = { 'Content-Type': type };
+      expect((await api('POST', '/auth/login', { body: JSON.stringify(WRONG_LOGIN), headers })).status, type).toBe(415);
+    }
+  });
+
+  it('refuses a form without waiting for its content, so strangers cannot fill the memory', async () => {
+    const headers = { 'Content-Type': 'multipart/form-data; boundary=x', 'Content-Length': '200000000' };
+    expect((await api('POST', '/auth/login', { body: '--x', headers })).status).toBe(415);
   });
 
   it('answers broken JSON with a 400', async () => {
@@ -129,12 +133,12 @@ describe('request bodies', () => {
     expect(reply.json.success).toBe(false);
   });
 
-  it.fails('does not repeat broken JSON or parser details', async () => {
+  it('does not repeat broken JSON or parser details', async () => {
     const reply = await api('POST', '/auth/login', { body: '{bad', headers: { 'Content-Type': 'application/json' } });
     expect(reply.text).not.toMatch(/bad|unexpected|position|property name/i);
   });
 
-  it.fails('refuses database operators and missing bodies with a 4xx', async () => {
+  it('refuses database operators and missing bodies with a 4xx', async () => {
     const bodies = [{ ...WRONG_LOGIN, email: { $gt: '' } }, { ...WRONG_LOGIN, password: { $gt: '' } }, undefined];
     for (const body of bodies) {
       const { status } = await api('POST', '/auth/login', { body });
@@ -246,7 +250,12 @@ describe('request limits', () => {
       }
     }
     expect([...statuses]).toEqual([404]);
-    expect((await api('GET', '/nothing-here', { ip })).status).toBe(429);
+    const headers = { Origin: CLIENT_ORIGIN };
+    const blocked = await api('GET', '/nothing-here', { ip, headers });
+    expect(blocked.status).toBe(429);
+    // Without these the browser hides the reply, and the site can only say "no connection".
+    expect(blocked.headers['access-control-allow-origin']).toBe(CLIENT_ORIGIN);
+    expect((await api('OPTIONS', '/nothing-here', { ip, headers })).status).toBe(204);
     expect((await send('GET', '/uploads/nothing.png', { ip })).status).toBe(404);
   });
 });
@@ -272,6 +281,18 @@ describe('files under /uploads', () => {
     expect((await send('HEAD', `/uploads/ingredients/${imageBase}.png`)).status).toBe(200);
   });
 
+  it('sends an unchanged picture only once', async () => {
+    const url = `/uploads/ingredients/${imageBase}.png`;
+    const headers = { Origin: CLIENT_ORIGIN };
+    const first = await send('GET', url, { headers });
+    const etag = String(first.headers.etag);
+    const again = await send('GET', url, { headers: { ...headers, 'If-None-Match': etag } });
+    expect(again.status).toBe(304);
+    expect(again.text).toBe('');
+    expect(again.headers['access-control-allow-origin']).toBe(CLIENT_ORIGIN);
+    expect((await send('GET', url, { headers: { 'If-None-Match': '"other"' } })).status).toBe(200);
+  });
+
   it.each([
     '/uploads/',
     '/uploads/ingredients/',
@@ -292,7 +313,7 @@ describe('files under /uploads', () => {
     expect(reply.text).not.toMatch(/HIDDEN|root:/);
   });
 
-  it.fails.each(['/uploads/unsorted_images/draft.png', '/uploads/ingredients/notes.txt'])(
+  it.each(['/uploads/unsorted_images/draft.png', '/uploads/ingredients/notes.txt'])(
     'does not serve %s, which no page uses',
     async (url) => {
       expect((await send('GET', url)).status).toBe(404);
@@ -309,10 +330,16 @@ describe('picture uploads', () => {
 
   it('refuses files that are too big, of another type, or in an unknown field', async () => {
     const image = await png();
-    const big = Buffer.alloc(10_485_761);
-    expect([400, 413]).toContain((await upload([{ field: 'imageBread', content: big }])).status);
+    const good = [
+      { field: 'imageBread', content: image },
+      { field: 'imageBreadSliced', content: image },
+    ];
+    const tooBig = await upload([{ field: 'imageBread', content: Buffer.alloc(10_485_761) }]);
+    expect([400, 413]).toContain(tooBig.status);
+    expect(tooBig.json.error.message).toMatch(/too large/);
     expect((await upload([{ field: 'imageBread', content: image, type: 'text/html' }])).status).toBe(400);
-    expect((await upload([{ field: 'somethingElse', content: image }])).status).toBe(400);
+    expect((await upload([...good, { field: 'somethingElse', content: image }])).status).toBe(400);
+    expect((await upload([...good, good[0]!])).status).toBe(400);
   });
 
   it('refuses a text file that claims to be a picture', async () => {
@@ -322,6 +349,18 @@ describe('picture uploads', () => {
       { field: 'imageBreadSliced', content },
     ]);
     expect(reply.status).toBe(400);
+  });
+
+  it('refuses a form that is far bigger than its pictures may be', async () => {
+    const user = await createUser();
+    const form = formData({ name: 'x'.repeat(12_000_000) }, []);
+    expect((await api('PUT', `/users/${user.id}`, { ...form, cookie: await login(user) })).status).toBe(413);
+  });
+
+  it('refuses a form with a flood of fields, which would keep the server busy for everyone', async () => {
+    const user = await createUser();
+    const form = formData(Array.from({ length: 20_000 }, (): [string, string] => ['dietaryPreferences', 'vegan']));
+    expect((await api('PUT', `/users/${user.id}`, { ...form, cookie: await login(user) })).status).toBe(400);
   });
 
   it('refuses a picture without transparency', async () => {
@@ -349,6 +388,12 @@ describe('errors and logs', () => {
     expect(reply.json).toEqual({ success: false, error: { message: 'Internal Server Error' } });
   });
 
+  it('serves an address with or without a slash at the end', async () => {
+    for (const url of ['/ingredients/', '/sandwiches/?limit=1']) {
+      expect((await api('GET', url)).status, url).toBe(200);
+    }
+  });
+
   it('answers unknown API addresses with JSON', async () => {
     const reply = await api('GET', '/nothing-here');
     expect(reply.status).toBe(404);
@@ -362,15 +407,14 @@ describe('errors and logs', () => {
     expect(reply.headers['x-request-id']).toBe('proxy-1234');
   });
 
-  it.fails('does not send back a huge or odd request id', async () => {
+  it('does not send back a huge or odd request id', async () => {
     for (const id of ['a'.repeat(3000), 'x<script>']) {
       const reply = await api('GET', '/ingredients', { headers: { 'X-Request-ID': id } });
       expect(reply.headers['x-request-id']).not.toBe(id);
     }
   });
 
-  // The error handler logs the address of a mail link with its token.
-  it.fails('keeps emails, passwords and link tokens out of the log', async () => {
+  it('keeps emails, passwords and link tokens out of the log', async () => {
     const token = 'abcdef0123456789abcdef0123456789abcdef01';
     const user = await createUser({ email: 'very.private.person@example.com' });
     await login(user);

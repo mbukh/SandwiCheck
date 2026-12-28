@@ -1,4 +1,5 @@
-import express from 'express';
+import { Hono } from 'hono';
+import { ingredientFilterSchema, ingredientSchema, ROLE } from '@sandwicheck/shared';
 import { ALL_IMAGE_FIELDS } from '#constants/ingredientsConstants.ts';
 import {
   createIngredient,
@@ -8,23 +9,34 @@ import {
   updateIngredient,
 } from '#controllers/ingredientsController.ts';
 import { authorize, protect } from '#middleware/authMiddleware.ts';
-import upload from '#middleware/uploadMiddleware.ts';
+import type { AppEnv } from '#types/app.ts';
+import { reply } from '#utils/reply.ts';
+import { limitForm, readForm, readQuery } from '#utils/requestInput.ts';
 
-// Include other resource routers
-const router = express.Router({ mergeParams: true });
+const IMAGE_FIELDS = ALL_IMAGE_FIELDS.map(({ fieldName }) => fieldName);
+const limitImages = limitForm(IMAGE_FIELDS.length);
 
-// Upload images
-const fields = ALL_IMAGE_FIELDS.map(({ fieldName }) => ({
-  name: fieldName,
-  maxCount: 1,
-}));
-const uploadImages = upload.fields(fields);
+const router = new Hono<AppEnv>();
 
-router.route('/').get(getIngredients).post(protect, authorize('admin'), uploadImages, createIngredient);
-router
-  .route('/:ingredientId')
-  .get(getIngredient)
-  .put(protect, authorize('admin'), uploadImages, updateIngredient)
-  .delete(protect, authorize('admin'), deleteIngredient);
+router.get('/', async (c) => reply(c, { data: await getIngredients(readQuery(c, ingredientFilterSchema)) }));
+
+router.post('/', protect, authorize(ROLE.admin), limitImages, async (c) => {
+  const { input, images } = await readForm(c, ingredientSchema, IMAGE_FIELDS);
+  return reply(c, { data: await createIngredient(input, images) }, 201);
+});
+
+router.get('/:ingredientId', async (c) => reply(c, { data: await getIngredient(c.req.param('ingredientId')) }));
+
+router.put('/:ingredientId', protect, authorize(ROLE.admin), limitImages, async (c) => {
+  const { input, images } = await readForm(c, ingredientSchema, IMAGE_FIELDS);
+  return reply(c, { data: await updateIngredient(c.req.param('ingredientId'), input, images) });
+});
+
+router.delete('/:ingredientId', protect, authorize(ROLE.admin), async (c) =>
+  reply(c, {
+    message: 'Ingredient successfully deleted',
+    data: await deleteIngredient(c.req.param('ingredientId')),
+  }),
+);
 
 export default router;

@@ -1,165 +1,122 @@
-import express from 'express';
-import { rateLimit } from 'express-rate-limit';
-import { xss } from 'express-xss-sanitizer';
-import cookieParser from 'cookie-parser';
-import cors from 'cors';
-import helmet from 'helmet';
-import hpp from 'hpp';
+import { stat } from 'node:fs/promises';
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { etag, RETAINED_304_HEADERS } from 'hono/etag';
+import { requestId } from 'hono/request-id';
+import { secureHeaders } from 'hono/secure-headers';
+import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
 import createHttpError from 'http-errors';
 import mongoose from 'mongoose';
-import morgan from 'morgan';
 import connectDB from './config/db.ts';
-import { CLIENT_DIR, UPLOADS_DIR } from './config/dir.ts';
+import { UPLOADS_DIR } from './config/dir.ts';
 import errorHandler from './middleware/errorHandler.ts';
 import { isAllowedOrigin, originCheck } from './middleware/originCheckMiddleware.ts';
-import requestIdMiddleware from './middleware/requestIdMiddleware.ts';
+import { createRateLimit } from './middleware/rateLimit.ts';
+import { requestLog } from './middleware/requestLog.ts';
 import authRoutes from './routes/authRoutes.ts';
 import ingredientsRoutes from './routes/ingredientsRoutes.ts';
 import sandwichesRoutes from './routes/sandwichesRoutes.ts';
 import usersRoutes from './routes/usersRoutes.ts';
-import logger, { getLoggerLevel, morganStream } from './utils/logger.ts';
-import { PASSWORD_FIELDS } from './utils/passwords.ts';
+import type { AppEnv } from './types/app.ts';
+import logger, { generateRequestId, getLoggerLevel } from './utils/logger.ts';
+import { limitRequestBody } from './utils/requestInput.ts';
 
-const app = express();
+// Not strict: the client also calls list addresses with a slash at the end.
+const app = new Hono<AppEnv>({ strict: false });
+
+// ==== For every request, in this order: also a refused request gets an id and the security headers ==== //
+
+// Keeps a sensible id sent by a proxy, so requests can be traced across servers.
+app.use(requestId({ limitLength: 64, generator: generateRequestId }));
+
+// This server only answers with JSON and pictures, so a browser never needs to run or frame anything from it.
+app.use(
+  secureHeaders({
+    contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+    xFrameOptions: 'DENY',
+    strictTransportSecurity: 'max-age=31536000; includeSubDomains',
+    // The client shows our pictures from another domain.
+    crossOriginResourcePolicy: false,
+  }),
+);
+
+// HTTP request logging (debug level only)
+if (getLoggerLevel() === 'debug') {
+  app.use(requestLog);
+}
 
 /*
- * ==== Trust proxy ==== //
- * The app runs behind a single nginx reverse proxy (container bound to 127.0.0.1).
- * Trust exactly one hop so `req.ip` and express-rate-limit keys resolve to the real
- * client IP from `X-Forwarded-For` instead of the upstream/gateway address.
- * NOTE: do NOT use `true` here — it would let clients spoof X-Forwarded-For and
- * bypass IP-based rate limiting. Increase the number if more proxies are added.
+ * CORS cross-domain access. Enforce the CLIENT_URL allowlist; in local dev, additionally allow any
+ * localhost origin — but never reflect an arbitrary origin back with credentials. The allowlist lives
+ * in originCheckMiddleware so CORS and the CSRF origin check can never drift apart.
+ * Before the rate limit, so our site can read its "too many requests" reply.
  */
-app.set('trust proxy', 1);
+app.use(cors({ origin: (origin) => (isAllowedOrigin(origin) ? origin : null), credentials: true }));
 
-// Rate limiter
 app.use(
-  '/api/',
-  rateLimit({
+  '/api/*',
+  createRateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: 500, // limit each IP to 500 requests per windowMs
     message: 'Too many requests, please try again later',
   }),
 );
-/*
- * CORS cross-domain access. Enforce the CLIENT_URL allowlist (and same-origin /
- * no-origin requests); in local dev, additionally allow any localhost origin — but
- * never reflect an arbitrary origin back with credentials, which the previous
- * `NODE_ENV === 'local' || ...` did. The allowlist lives in originCheckMiddleware
- * so CORS and the CSRF origin check can never drift apart.
- */
-app.use(
-  cors({
-    origin: (origin, callback) => callback(null, isAllowedOrigin(origin)),
-    credentials: true,
-  }),
-);
+
 /*
  * CSRF origin check: CORS only stops cross-site pages from READING responses —
  * no-preflight requests (HTML form posts, multipart uploads) still EXECUTE.
- * Block state-changing API requests from foreign web origins outright.
+ * Block state-changing requests from foreign web origins outright.
  */
-app.use('/api/', originCheck);
+app.use(originCheck);
 
-// Body parser middleware
-app.use(express.json({ limit: '5kb' }));
-// Cookies parser
-app.use(cookieParser());
-
-// ==== Request ID Middleware (for request tracing) ==== //
-app.use(requestIdMiddleware);
-
-/*
- * ==== HTTP Request Logging (debug level only) ==== //
- * Only log HTTP requests when LOG_LEVEL is 'debug'
- * SECURITY: Custom format to sanitize sensitive headers and URLs
- */
-if (getLoggerLevel() === 'debug') {
-  const nodeEnvironment = process.env.NODE_ENV || 'local';
-
-  // Custom morgan format that sanitizes sensitive data
-  const sanitizedFormat: morgan.FormatFn = (tokens, request, res) => {
-    const method = tokens.method?.(request, res) ?? '';
-    const url = tokens.url?.(request, res) ?? '';
-    const status = tokens.status?.(request, res) ?? '';
-    const responseTime = tokens['response-time']?.(request, res) ?? '';
-    const remoteAddr = tokens['remote-addr']?.(request, res) ?? '';
-    // const userAgent = tokens['user-agent'](request, res);
-
-    // Sanitize URL - remove tokens from query params and paths
-    let sanitizedUrl = url;
-    // Remove tokens from URL path (e.g., /confirm-email/TOKEN)
-    sanitizedUrl = sanitizedUrl.replaceAll(
-      /\/(confirm-email|reset-password|reset-password\/)[^/\s]+/gi,
-      (match: string) => {
-        const parts = match.split('/');
-        if (parts.length > 0) {
-          const lastPart = parts.at(-1);
-          // If it looks like a token (long alphanumeric), mask it
-          if (lastPart && lastPart.length > 20 && /^[a-zA-Z0-9_-]+$/.test(lastPart)) {
-            return `${parts.slice(0, -1).join('/')}/${lastPart.slice(0, 4)}***${lastPart.slice(Math.max(0, lastPart.length - 4))}`;
-          }
-        }
-        return match;
-      },
-    );
-    // Remove tokens from query params
-    sanitizedUrl = sanitizedUrl.replaceAll(/([?&])(token|resetToken|confirmationToken)=[^&\s]+/gi, '$1$2=***');
-
-    const logMessage = `${sanitizedUrl} ${status} ${responseTime}ms`;
-    if (nodeEnvironment === 'production') {
-      return logMessage;
-    }
-    // Development: more details but still sanitized
-    return `${method} ${logMessage} - ${remoteAddr}`;
-  };
-
-  app.use(morgan(sanitizedFormat, { stream: morganStream }));
-}
-
-/*
- * ==== Security ==== //
- * parse URL-encoded data received from the client
- */
-app.use(express.urlencoded({ extended: true }));
-// helmet: A middleware for securing Express apps by setting various HTTP headers
-app.use(helmet({ crossOriginResourcePolicy: false }));
-/*
- * xss-clean: A middleware for sanitizing user input (req.body, req.query, and req.params) to prevent XSS attacks.
- * Passwords are only ever hashed, and changing them would weaken them.
- */
-app.use(xss({ allowedKeys: PASSWORD_FIELDS }));
-// hpp: A middleware for preventing HTTP Parameter Pollution attacks.
-app.use(hpp());
+app.use(limitRequestBody);
 
 // === Main routes === //
-app.use('/api/v1/ingredients', ingredientsRoutes);
-app.use('/api/v1/sandwiches', sandwichesRoutes);
-app.use('/api/v1/auth', authRoutes);
-app.use('/api/v1/users', usersRoutes);
+app.route('/api/v1/ingredients', ingredientsRoutes);
+app.route('/api/v1/sandwiches', sandwichesRoutes);
+app.route('/api/v1/auth', authRoutes);
+app.route('/api/v1/users', usersRoutes);
 
-// Unknown API routes return a JSON 404 instead of falling through to the SPA static handler
-app.use('/api', (req, res, next) => next(createHttpError.NotFound('Route not found')));
+app.all('/api/*', () => {
+  throw createHttpError.NotFound('Route not found');
+});
 
 /*
- * === Forward static content === //
- * Front-End
+ * === Uploaded pictures === //
+ * Only pictures the app itself saves: no hidden files, no other types, no nested folders.
  */
-app.use('/', express.static(CLIENT_DIR));
-// Uploads folder
-app.use('/uploads', express.static(UPLOADS_DIR));
+const PICTURE_PATH = /^\/uploads\/(ingredients|sandwiches|profile-pictures)\/[\w-]+\.(png|jpe?g|webp)$/;
 
-// === Error handler (must be registered last so it catches errors from all routes) === //
-app.use(errorHandler);
+app.get(
+  '/uploads/*',
+  (c, next) => (PICTURE_PATH.test(c.req.path) ? next() : Promise.resolve(c.notFound())),
+  // Answers "not changed" when the browser already has the picture. CORS headers must survive that.
+  etag({
+    retainedHeaders: [...RETAINED_304_HEADERS, 'access-control-allow-origin', 'access-control-allow-credentials'],
+  }),
+  serveStatic({
+    root: UPLOADS_DIR,
+    rewriteRequestPath: (path) => path.replace('/uploads', ''),
+    onFound: async (path, c) => {
+      const { size, mtimeMs } = await stat(path);
+      c.header('ETag', `W/"${size.toString(16)}-${Math.trunc(mtimeMs).toString(16)}"`);
+      c.header('Cache-Control', 'public, max-age=0');
+    },
+  }),
+);
+
+app.notFound((c) => c.json({ success: false, error: { status: 404, message: 'Route not found' } }, 404));
+app.onError(errorHandler);
 
 // Start server
-const PORT = process.env.PORT || 5001;
+const PORT = Number(process.env.PORT || 5001);
 
 // Initialize database connection before starting server
-let server: ReturnType<typeof app.listen> | undefined;
+let server: ReturnType<typeof serve> | undefined;
 try {
   await connectDB();
-  server = app.listen(PORT, () => {
+  server = serve({ fetch: app.fetch, port: PORT }, () => {
     const nodeEnvironment = process.env.NODE_ENV || 'local';
     logger.info('Server started', {
       environment: nodeEnvironment,

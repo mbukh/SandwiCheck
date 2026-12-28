@@ -1,4 +1,3 @@
-import type { Request, Response } from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#models/UserModel.ts', () => ({ default: { findById: vi.fn(), findOne: vi.fn() } }));
@@ -23,16 +22,12 @@ const { updateUser } = await import('../usersController.ts');
 const { default: User } = await import('#models/UserModel.ts');
 const { default: sendEmail } = await import('#utils/mailer.ts');
 
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+type Input = Parameters<typeof updateUser>[2];
 
-const makeRes = (): { res: Response; status: ReturnType<typeof vi.fn>; json: ReturnType<typeof vi.fn> } => {
-  const status = vi.fn();
-  const json = vi.fn();
-  const res = { status, json } as unknown as Response;
-  status.mockReturnValue(res);
-  json.mockReturnValue(res);
-  return { res, status, json };
-};
+const SOMEONE_ELSE = { user: { _id: 'actor', roles: [] } };
+
+const update = (userId: string, input: Input, actor?: object): Promise<unknown> =>
+  updateUser((actor ?? SOMEONE_ELSE) as Parameters<typeof updateUser>[0], userId, input);
 
 describe('updateUser email handling', () => {
   beforeEach(() => {
@@ -53,19 +48,13 @@ describe('updateUser email handling', () => {
     // Some other account already owns the requested address.
     vi.mocked(User.findOne).mockReturnValue({ select: () => Promise.resolve({ _id: 'someone-else' }) } as never);
 
-    const { res, status } = makeRes();
-    const req = { params: { userId: 'u1' }, body: { email: 'TAKEN@Example.com' } } as unknown as Request;
-    const next = vi.fn();
-
-    updateUser(req, res, next);
-    await flush();
+    await expect(update('u1', { email: 'TAKEN@Example.com' })).rejects.toMatchObject({
+      status: 400,
+      message: 'Unable to update to that email address',
+    });
 
     // Pre-check queries the normalized email and excludes the user's own id.
     expect(User.findOne).toHaveBeenCalledWith({ email: 'taken@example.com', _id: { $ne: 'u1' } });
-    const error = next.mock.calls[0]?.[0] as { status?: number; message?: string } | undefined;
-    expect(error?.status).toBe(400);
-    expect(error?.message).toBe('Unable to update to that email address');
-    expect(status).not.toHaveBeenCalled();
   });
 
   it('treats an own-email casing change as a no-op (no dup check, no re-confirmation)', async () => {
@@ -78,18 +67,11 @@ describe('updateUser email handling', () => {
     };
     vi.mocked(User.findById).mockResolvedValue(user);
 
-    const { res, status } = makeRes();
-    const req = { params: { userId: 'u1' }, body: { email: 'SELF@Example.com' } } as unknown as Request;
-    const next = vi.fn();
-
-    updateUser(req, res, next);
-    await flush();
+    await update('u1', { email: 'SELF@Example.com' });
 
     expect(User.findOne).not.toHaveBeenCalled();
     expect(user.email).toBe('self@example.com');
     expect(user.emailConfirmed).toBe(true);
-    expect(next).not.toHaveBeenCalled();
-    expect(status).toHaveBeenCalledWith(200);
   });
 
   it('flags a changed email so its confirmation needs the account password', async () => {
@@ -105,17 +87,11 @@ describe('updateUser email handling', () => {
     vi.mocked(User.findById).mockResolvedValue(user);
     vi.mocked(User.findOne).mockReturnValue({ select: () => Promise.resolve(null) } as never);
 
-    const { res, status } = makeRes();
-    const req = { params: { userId: 'u1' }, body: { email: 'new@example.com' } } as unknown as Request;
-    const next = vi.fn();
-
-    updateUser(req, res, next);
-    await flush();
+    await update('u1', { email: 'new@example.com' });
 
     expect(user.email).toBe('new@example.com');
     expect(user.emailConfirmed).toBe(false);
     expect(user.emailOwnerUnverified).toBe(true);
-    expect(status).toHaveBeenCalledWith(200);
   });
 
   it('does not flag a tethered child activation (the child sets a password through the reset link)', async () => {
@@ -132,17 +108,11 @@ describe('updateUser email handling', () => {
     vi.mocked(User.findById).mockResolvedValue(user);
     vi.mocked(User.findOne).mockReturnValue({ select: () => Promise.resolve(null) } as never);
 
-    const { res, status } = makeRes();
-    const req = { params: { userId: 'kid1' }, body: { email: 'kid@example.com' } } as unknown as Request;
-    const next = vi.fn();
-
-    updateUser(req, res, next);
-    await flush();
+    await update('kid1', { email: 'kid@example.com' });
 
     expect(user.isTetheredChild).toBeUndefined();
     expect(user.emailOwnerUnverified).toBeUndefined();
     expect(user.activationPending).toBe(true);
-    expect(status).toHaveBeenCalledWith(200);
   });
 
   it('re-sends the activation invite when a parent fixes the email of a child not yet activated', async () => {
@@ -162,12 +132,7 @@ describe('updateUser email handling', () => {
     vi.mocked(User.findById).mockResolvedValue(user);
     vi.mocked(User.findOne).mockReturnValue({ select: () => Promise.resolve(null) } as never);
 
-    const { res, status } = makeRes();
-    const req = { params: { userId: 'kid1' }, body: { email: 'kid@example.com' } } as unknown as Request;
-    const next = vi.fn();
-
-    updateUser(req, res, next);
-    await flush();
+    await update('kid1', { email: 'kid@example.com' });
 
     expect(user.email).toBe('kid@example.com');
     expect(user.emailOwnerUnverified).toBeUndefined();
@@ -176,7 +141,6 @@ describe('updateUser email handling', () => {
     expect(user.resetPasswordToken).toBe('hashed-token');
     expect(sendEmail).toHaveBeenCalledTimes(1);
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: 'Activate your SandwiCheck account' }));
-    expect(status).toHaveBeenCalledWith(200);
   });
 
   it('flags an email change once the child has set a password (marker cleared)', async () => {
@@ -193,11 +157,7 @@ describe('updateUser email handling', () => {
     vi.mocked(User.findById).mockResolvedValue(user);
     vi.mocked(User.findOne).mockReturnValue({ select: () => Promise.resolve(null) } as never);
 
-    const { res } = makeRes();
-    const req = { params: { userId: 'kid1' }, body: { email: 'other@example.com' } } as unknown as Request;
-
-    updateUser(req, res, vi.fn());
-    await flush();
+    await update('kid1', { email: 'other@example.com' });
 
     expect(user.emailOwnerUnverified).toBe(true);
     expect(user.resetPasswordToken).toBeUndefined();
@@ -236,11 +196,13 @@ describe('updateUser diet of a child', () => {
   };
 
   /** Sends an update of the child and returns the status of the refusal, if any. */
-  const update = async (request: object, body: object): Promise<number | undefined> => {
-    const next = vi.fn();
-    updateUser({ params: { userId: 'kid1' }, body, ...request } as unknown as Request, makeRes().res, next);
-    await flush();
-    return (next.mock.calls[0]?.[0] as { status?: number } | undefined)?.status;
+  const updateKid = async (actor: object, input: Input): Promise<number | undefined> => {
+    try {
+      await update('kid1', input, actor);
+      return undefined;
+    } catch (error) {
+      return (error as { status?: number }).status;
+    }
   };
 
   const asKid = { user: { _id: kidId } };
@@ -250,7 +212,7 @@ describe('updateUser diet of a child', () => {
   it('may be changed by the child once a parent allowed it', async () => {
     const kid = makeKid({ canChangeDiet: true });
 
-    expect(await update(asKid, { dietaryPreferences: [] })).toBeUndefined();
+    expect(await updateKid(asKid, { dietaryPreferences: [] })).toBeUndefined();
     expect(kid.dietaryPreferences).toEqual([]);
     expect(kid.save).toHaveBeenCalled();
   });
@@ -262,7 +224,7 @@ describe('updateUser diet of a child', () => {
   ])('is refused to %s, with nothing saved', async (_who, request, fields) => {
     const kid = makeKid(fields);
 
-    expect(await update(request, { name: 'New name', dietaryPreferences: [] })).toBe(403);
+    expect(await updateKid(request, { name: 'New name', dietaryPreferences: [] })).toBe(403);
     expect(kid.dietaryPreferences).toEqual(['kosher']);
     expect(kid.name).toBe('Kid');
     expect(kid.save).not.toHaveBeenCalled();
@@ -271,31 +233,31 @@ describe('updateUser diet of a child', () => {
   it('leaves the rest of the profile to the child', async () => {
     const kid = makeKid({});
 
-    expect(await update(asKid, { name: 'New name' })).toBeUndefined();
+    expect(await updateKid(asKid, { name: 'New name' })).toBeUndefined();
     expect(kid.name).toBe('New name');
   });
 
   it('is changed, opened to the child and closed again by a parent', async () => {
     const kid = makeKid({});
 
-    expect(await update(asParent, { dietaryPreferences: ['vegan'], canChangeDiet: true })).toBeUndefined();
+    expect(await updateKid(asParent, { dietaryPreferences: ['vegan'], canChangeDiet: true })).toBeUndefined();
     expect(kid).toMatchObject({ dietaryPreferences: ['vegan'], canChangeDiet: true });
 
-    expect(await update(asParent, { dietaryPreferences: ['halal'], canChangeDiet: false })).toBeUndefined();
+    expect(await updateKid(asParent, { dietaryPreferences: ['halal'], canChangeDiet: false })).toBeUndefined();
     expect(kid).toMatchObject({ dietaryPreferences: ['halal'], canChangeDiet: false });
   });
 
   it('cannot be opened by the child', async () => {
     const kid = makeKid({});
 
-    expect(await update(asKid, { canChangeDiet: true })).toBe(403);
+    expect(await updateKid(asKid, { canChangeDiet: true })).toBe(403);
     expect(kid.canChangeDiet).toBeUndefined();
   });
 
   it('is up to a child without a parent', async () => {
     const kid = makeKid({ parents: [] });
 
-    expect(await update(asKid, { dietaryPreferences: ['vegan'] })).toBeUndefined();
+    expect(await updateKid(asKid, { dietaryPreferences: ['vegan'] })).toBeUndefined();
     expect(kid.dietaryPreferences).toEqual(['vegan']);
   });
 });

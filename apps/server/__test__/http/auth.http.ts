@@ -1,4 +1,3 @@
-import { sanitize } from 'express-xss-sanitizer';
 import { ERROR_CODE } from '@sandwicheck/shared';
 import bcrypt from 'bcryptjs';
 import { describe, expect, it } from 'vitest';
@@ -180,17 +179,21 @@ describe.concurrent('passwords', () => {
     const token = tokenIn(await mailTo(email), 'confirm-email');
     expect((await api('POST', `/auth/confirm-email/${token}`, { body: { password } })).status).toBe(200);
     expect((await tryLogin(email, password)).status).toBe(200);
-    for (const other of [password.slice(0, 5), `${password.slice(0, 6)}anything`, String(sanitize(password))]) {
+    for (const other of [password.slice(0, 5), `${password.slice(0, 6)}anything`, password.replace('&', '&amp;')]) {
       if (other !== password) {
         expect((await tryLogin(email, other || 'x')).status, other).toBe(401);
       }
     }
   });
 
-  it.each(['salt&pepper1', 'hello<world99'])('%s, saved in its old form, still works', async (password) => {
-    const user = await createUser({ password: await bcrypt.hash(String(sanitize(password)), 4) });
+  // The old server cleaned HTML out of passwords before saving them.
+  it.each([
+    ['salt&pepper1', 'salt&amp;pepper1'],
+    ['hello<world99', 'hello'],
+  ])('%s, saved in its old form, still works', async (password, oldForm) => {
+    const user = await createUser({ password: await bcrypt.hash(oldForm, 4) });
     const cookie = await login(user, password);
-    expect((await tryLogin(user.email, String(sanitize(password)))).status).toBe(401);
+    expect((await tryLogin(user.email, oldForm)).status).toBe(401);
     // Replacing the old hash must not end the sessions of other devices.
     expect((await api('GET', '/users/current', { cookie })).status).toBe(200);
     expect(await readUser(user)).not.toHaveProperty('passwordChangedAt');

@@ -1,4 +1,3 @@
-import type { ParamsDictionary } from 'express-serve-static-core';
 import { ROLE, type UpdateUserDto } from '@sandwicheck/shared';
 import bcrypt from 'bcryptjs';
 import createHttpError from 'http-errors';
@@ -13,8 +12,8 @@ import {
 } from '#constants/mailing.ts';
 import { NO_USER_SANDWICH_USERNAME } from '#constants/sandwichConstants.ts';
 import Sandwich from '#models/SandwichModel.ts';
-import User from '#models/UserModel.ts';
-import asyncHandler from '#utils/asyncHandler.ts';
+import User, { type UserDocument } from '#models/UserModel.ts';
+import type { Actor } from '#types/app.ts';
 import { removeFile, saveBufferToFile } from '#utils/fileUtils.ts';
 import * as hashAndTokens from '#utils/hashAndTokens.ts';
 import logger from '#utils/logger.ts';
@@ -26,10 +25,10 @@ import { removeUserConnections } from '#utils/manageUserConnections.ts';
  * @route   GET /api/users
  * @access  Private/Admin
  */
-export const getUsers = asyncHandler(async (req, res, _next) => {
+export const getUsers = async (): Promise<UserDocument[]> => {
   const users = await User.find({}).select(EXCLUDED_FIELDS);
-  res.status(200).json({ success: true, data: users });
-});
+  return users;
+};
 
 /*
  * @desc    Get single user
@@ -37,10 +36,7 @@ export const getUsers = asyncHandler(async (req, res, _next) => {
  * @route   GET /api/current
  * @access  Private +Parents
  */
-export const getUser = asyncHandler(async (req, res, next) => {
-  // current user or another userID
-  const userId = req.params.userId || req.user!.id;
-
+export const getUser = async (userId: string): Promise<UserDocument> => {
   const user = await User.findById(userId)
     .select(EXCLUDED_FIELDS)
     .populate('sandwiches')
@@ -48,38 +44,42 @@ export const getUser = asyncHandler(async (req, res, next) => {
     .populate('children', EXCLUDED_FIELDS);
 
   if (!user) {
-    return next(createHttpError.NotFound('User not found'));
+    throw createHttpError.NotFound('User not found');
   }
 
-  res.status(200).json({ success: true, data: user });
-});
+  return user;
+};
 
 /*
  * @desc    Update user
  * @route   PUT /api/users/:userId
  * @access  Private +Parents
  */
-export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>(async (req, res, next) => {
+export const updateUser = async (
+  actor: Actor,
+  userId: string,
+  input: UpdateUserDto,
+  picture?: Buffer,
+): Promise<UserDocument> => {
   const { name, email, role, dietaryPreferences, canChangeDiet, removeProfilePicture, unlinkParentId, unlinkChildId } =
-    req.body;
-  const imageBuffer = req.file && req.file.buffer;
+    input;
 
-  const user = await User.findById(req.params.userId);
+  const user = await User.findById(userId);
 
   if (!user) {
-    return next(createHttpError.NotFound('User not found'));
+    throw createHttpError.NotFound('User not found');
   }
 
   /*
    * Parents decide whether a child may change their diet. A parent logged in as the child counts as
    * the child: that is how children without an email use the app. Without a parent everyone may.
    */
-  if ((dietaryPreferences || canChangeDiet !== undefined) && req.user!._id.equals(user._id)) {
+  if ((dietaryPreferences || canChangeDiet !== undefined) && actor.user._id.equals(user._id)) {
     if (canChangeDiet !== undefined) {
-      return next(createHttpError.Forbidden('Only a parent can decide who changes the diet'));
+      throw createHttpError.Forbidden('Only a parent can decide who changes the diet');
     }
     if (!user.canChangeDiet && user.parents.length > 0) {
-      return next(createHttpError.Forbidden('Only a parent can change this diet'));
+      throw createHttpError.Forbidden('Only a parent can change this diet');
     }
   }
 
@@ -94,6 +94,8 @@ export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>
    * one's own email would look like a new address and needlessly trigger re-confirmation below.
    */
   const normalizedEmail = email?.trim().toLowerCase();
+  // Sent only after the save: a refused change must not mail anyone.
+  let sendMail: (() => void) | undefined;
 
   if (name) {
     user.name = name;
@@ -108,7 +110,7 @@ export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>
      */
     const emailTaken = await User.findOne({ email: normalizedEmail, _id: { $ne: user._id } }).select('_id');
     if (emailTaken) {
-      return next(createHttpError.BadRequest('Unable to update to that email address'));
+      throw createHttpError.BadRequest('Unable to update to that email address');
     }
 
     user.email = normalizedEmail;
@@ -144,10 +146,10 @@ export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>
       if (user.parents?.length) {
         const primaryParent = await User.findById(user.parents[0]).select('name').lean();
         inviterName = primaryParent?.name || undefined;
-      } else if (req.parentUser?.name) {
-        inviterName = req.parentUser.name;
-      } else if (req.user?.roles?.includes(ROLE.parent)) {
-        inviterName = req.user.name;
+      } else if (actor.parentUser?.name) {
+        inviterName = actor.parentUser.name;
+      } else if (actor.user.roles.includes(ROLE.parent)) {
+        inviterName = actor.user.name;
       }
 
       const resetURL = `${process.env.CLIENT_URL}/reset-password/${resetToken}`;
@@ -158,27 +160,31 @@ export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>
         resetURL,
       };
 
-      sendEmail({
-        to: user.email,
-        subject: inviterName ? `${inviterName} invited you to SandwiCheck` : 'Activate your SandwiCheck account',
-        html: generateChildActivationHtml(emailPayload),
-        text: generateChildActivationText(emailPayload),
-      }).catch((error) => {
-        logger.error('Failed to send child activation email:', error);
-      });
+      sendMail = () => {
+        sendEmail({
+          to: normalizedEmail,
+          subject: inviterName ? `${inviterName} invited you to SandwiCheck` : 'Activate your SandwiCheck account',
+          html: generateChildActivationHtml(emailPayload),
+          text: generateChildActivationText(emailPayload),
+        }).catch((error) => {
+          logger.error('Failed to send child activation email:', error);
+        });
+      };
     } else {
       // The new address's owner has not shown they know this password; see confirmEmail and resetPassword.
       user.emailOwnerUnverified = true;
-      // Send confirmation email (don't await to avoid blocking the response)
-      sendEmail({
-        to: user.email,
-        subject: 'Email Confirmation',
-        html: generateEmailConfirmationHtml({ user, confirmationURL }),
-        text: generateEmailConfirmationText({ user, confirmationURL }),
-      }).catch((error) => {
-        // Log error but don't fail the request
-        logger.error('Failed to send email confirmation:', error);
-      });
+      sendMail = () => {
+        // Send confirmation email (don't await to avoid blocking the response)
+        sendEmail({
+          to: normalizedEmail,
+          subject: 'Email Confirmation',
+          html: generateEmailConfirmationHtml({ user, confirmationURL }),
+          text: generateEmailConfirmationText({ user, confirmationURL }),
+        }).catch((error) => {
+          // Log error but don't fail the request
+          logger.error('Failed to send email confirmation:', error);
+        });
+      };
     }
   }
 
@@ -188,10 +194,8 @@ export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>
     }
     if (role === ROLE.child) {
       if (user.children && user.children.length > 0) {
-        return next(
-          createHttpError.BadRequest(
-            'This account already has children. Remove all children before changing to a child user',
-          ),
+        throw createHttpError.BadRequest(
+          'This account already has children. Remove all children before changing to a child user',
         );
       } else {
         (user.roles as mongoose.Types.Array<string>).pull(ROLE.parent);
@@ -211,20 +215,20 @@ export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>
   if (unlinkParentId) {
     const res = await removeUserConnections(user, 'parents', unlinkParentId);
     if (res?.error) {
-      return next(createHttpError.Forbidden(res.error));
+      throw createHttpError.Forbidden(res.error);
     }
   }
 
   if (unlinkChildId) {
     const res = await removeUserConnections(user, 'children', unlinkChildId);
     if (res?.error) {
-      return next(createHttpError.Forbidden(res.error));
+      throw createHttpError.Forbidden(res.error);
     }
   }
 
-  if (imageBuffer && !removeProfilePicture) {
+  if (picture && !removeProfilePicture) {
     const fileName = `${user._id}.${process.env.PROFILE_IMAGE_EXTENSION}`;
-    const res = await saveBufferToFile(imageBuffer, PROFILE_PICTURES_DIR, fileName);
+    const res = await saveBufferToFile(picture, PROFILE_PICTURES_DIR, fileName);
     if (res) {
       user.profilePicture = fileName;
     }
@@ -237,24 +241,25 @@ export const updateUser = asyncHandler<ParamsDictionary, unknown, UpdateUserDto>
   }
 
   const updatedUser = await user.save();
+  sendMail?.();
 
   if (oldName !== updatedUser.name) {
     await Sandwich.updateMany({ authorId: user.id }, { authorName: updatedUser.firstName });
   }
 
-  res.status(200).json({ success: true, data: updatedUser });
-});
+  return updatedUser;
+};
 
 /*
  * @desc    Delete user
  * @route   DELETE /api/users/:userId
  * @access  Private / User
  */
-export const deleteUser = asyncHandler(async (req, res, next) => {
-  const user = await User.findById(req.params.userId);
+export const deleteUser = async (userId: string): Promise<void> => {
+  const user = await User.findById(userId);
 
   if (!user) {
-    return next(createHttpError.NotFound('User not found'));
+    throw createHttpError.NotFound('User not found');
   }
 
   // Remove user from parents' children arrays
@@ -272,10 +277,8 @@ export const deleteUser = asyncHandler(async (req, res, next) => {
   }
 
   // Delete the user
-  await User.findByIdAndDelete(req.params.userId);
+  await User.findByIdAndDelete(userId);
 
-  const fileName = `${req.params.userId}.${process.env.PROFILE_IMAGE_EXTENSION}`;
+  const fileName = `${userId}.${process.env.PROFILE_IMAGE_EXTENSION}`;
   await removeFile(PROFILE_PICTURES_DIR, fileName);
-
-  res.status(200).json({ success: true, message: 'User deleted successfully' });
-});
+};

@@ -1,5 +1,4 @@
 import { ERROR_CODE } from '@sandwicheck/shared';
-import type { Request, Response } from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#models/UserModel.ts', () => ({
@@ -21,14 +20,13 @@ vi.mock('#constants/mailing.ts', () => ({
   generateTextMessage: vi.fn(() => 'text'),
 }));
 vi.mock('#utils/manageUserConnections.ts', () => ({ createUserParentsConnections: vi.fn() }));
-vi.mock('#utils/cookies.ts', () => ({ setTokenCookie: vi.fn(), removeCookie: vi.fn() }));
 
 const { login } = await import('../authController.ts');
 const { default: User } = await import('#models/UserModel.ts');
 const { default: bcrypt } = await import('bcryptjs');
 const { createUserParentsConnections } = await import('#utils/manageUserConnections.ts');
 
-const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+const META = { requestId: 'r1', ip: '127.0.0.1' };
 
 describe('login email-confirmation rejection', () => {
   beforeEach(() => {
@@ -51,17 +49,10 @@ describe('login email-confirmation rejection', () => {
     } as never);
     vi.mocked(bcrypt.compare).mockResolvedValue(true as never);
 
-    const req = { body: { email: 'user@example.com', password: 'secret1' }, requestId: 'r1' } as unknown as Request;
-    const res = {} as Response;
-    const next = vi.fn();
-
-    login(req, res, next);
-    await flush();
-
-    expect(next).toHaveBeenCalledTimes(1);
-    const error = next.mock.calls[0]?.[0] as { status?: number; code?: string } | undefined;
-    expect(error?.status).toBe(401);
-    expect(error?.code).toBe(ERROR_CODE.emailNotConfirmed);
+    await expect(login({ email: 'user@example.com', password: 'secret1' }, META)).rejects.toMatchObject({
+      status: 401,
+      code: ERROR_CODE.emailNotConfirmed,
+    });
   });
 });
 
@@ -90,41 +81,19 @@ describe('login invite-token consent gate', () => {
     vi.restoreAllMocks();
   });
 
-  const makeRes = (): Response => {
-    const res = {} as Response;
-    res.status = vi.fn(() => res) as never;
-    res.json = vi.fn(() => res) as never;
-    return res;
-  };
+  const CREDENTIALS = { email: 'victim@example.com', password: 'secret1', inviteToken: 'raw-invite' };
 
   it('does not redeem the invite token when acceptInvite is missing', async () => {
-    const req = {
-      body: { email: 'victim@example.com', password: 'secret1', inviteToken: 'raw-invite' },
-      requestId: 'r1',
-    } as unknown as Request;
-    const res = makeRes();
-    const next = vi.fn();
-
-    login(req, res, next);
-    await flush();
+    expect(await login(CREDENTIALS, META)).toMatchObject({ token: 'jwt' });
 
     expect(User.findOneAndUpdate).not.toHaveBeenCalled();
     expect(createUserParentsConnections).not.toHaveBeenCalled();
-    expect(res.status).toHaveBeenCalledWith(200);
   });
 
   it('redeems the invite token once when acceptInvite is true (token consumed, link made)', async () => {
     vi.mocked(User.findOneAndUpdate).mockResolvedValue({ _id: 'parent-id' });
 
-    const req = {
-      body: { email: 'victim@example.com', password: 'secret1', inviteToken: 'raw-invite', acceptInvite: true },
-      requestId: 'r1',
-    } as unknown as Request;
-    const res = makeRes();
-    const next = vi.fn();
-
-    login(req, res, next);
-    await flush();
+    expect(await login({ ...CREDENTIALS, acceptInvite: true }, META)).toMatchObject({ token: 'jwt' });
 
     // The token is found-and-cleared in a single operation (single-use).
     expect(User.findOneAndUpdate).toHaveBeenCalledTimes(1);
@@ -133,6 +102,5 @@ describe('login invite-token consent gate', () => {
     });
     expect(createUserParentsConnections).toHaveBeenCalledTimes(1);
     expect(vi.mocked(createUserParentsConnections).mock.calls[0]?.[1]).toBe('parent-id');
-    expect(res.status).toHaveBeenCalledWith(200);
   });
 });

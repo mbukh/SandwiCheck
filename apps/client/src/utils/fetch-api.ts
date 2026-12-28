@@ -62,7 +62,7 @@ export function createFetchApi(baseURL: string, defaultHeaders: Record<string, s
         if (value !== undefined && value !== null) {
           /*
            * Arrays (e.g. dietaryPreferences: ['kosher', 'vegan']) are joined into
-           * a single comma-separated param. The server's hpp() middleware collapses
+           * a single comma-separated param. The server collapses
            * repeated keys to their last value, so sending repeated keys would
            * silently drop all but one element; server list params parse "," / "|".
            */

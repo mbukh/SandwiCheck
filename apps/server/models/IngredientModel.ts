@@ -103,4 +103,6 @@ ingredientSchema.pre('save', function () {
 
 const Ingredient = mongoose.model<IIngredient>('Ingredient', ingredientSchema);
 
+export type IngredientDocument = mongoose.HydratedDocument<IIngredient>;
+
 export default Ingredient;

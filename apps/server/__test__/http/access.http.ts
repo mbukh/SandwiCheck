@@ -3,7 +3,19 @@ import path from 'node:path';
 import { ROLE, type Role } from '@sandwicheck/shared';
 import jwt from 'jsonwebtoken';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { api, collection, createFamily, createSandwich, createUser, login, newId, type TestUser } from './client.ts';
+import {
+  api,
+  collection,
+  createBread,
+  createFamily,
+  createIngredient,
+  createSandwich,
+  createUser,
+  login,
+  newId,
+  readUser,
+  type TestUser,
+} from './client.ts';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 interface Endpoint {
@@ -137,14 +149,36 @@ describe('with a login that is not enough', () => {
     expect((await api('PUT', url, { cookie, body: { sandwichId: own.id } })).status).toBe(403);
   });
 
-  it('never gives a role to someone who asks for it', async () => {
+  it('ignores fields that are not up to the sender', async () => {
     const user = await createUser();
     const cookie = await login(user);
-    const body = { role: 'admin', roles: ['admin'], emailConfirmed: true, votesCount: 5, parents: [stranger.id] };
-    await api('PUT', `/users/${user.id}`, { cookie, body });
-    const saved = await collection('users').findOne({ _id: user._id });
-    expect(saved?.roles).not.toContain('admin');
-    expect(saved?.parents).toEqual([]);
+    const wishes = {
+      roles: ['admin'],
+      role: 'admin',
+      emailConfirmed: true,
+      isTetheredChild: true,
+      parents: [stranger.id],
+      children: [stranger.id],
+      password: 'other-password',
+      votesCount: 5,
+      authorId: stranger.id,
+      image: 'other.png',
+    };
+    const before = await readUser(user);
+    await api('PUT', `/users/${user.id}`, { cookie, body: { ...wishes, name: 'Changed' } });
+    expect(await readUser(user)).toEqual({ ...before, name: 'Changed', updatedAt: expect.any(Date) });
+
+    const email = `wishes-${user.id}@example.com`;
+    expect((await api('POST', '/auth/signup', { body: { ...wishes, name: 'New', email } })).status).toBe(400);
+    await api('POST', '/auth/signup', { body: { ...wishes, name: 'New', email, role: 'parent' } });
+    const added = await collection('users').findOne({ email });
+    expect(added).toMatchObject({ roles: ['user', 'parent'], parents: [], children: [], emailConfirmed: false });
+
+    const layers = [await createBread(), await createIngredient()];
+    const ingredients = layers.map(({ id }) => ({ ingredientId: id, portion: 'full' }));
+    const sent = await api('POST', '/sandwiches', { cookie, body: { ...wishes, name: 'Mine', ingredients } });
+    expect(sent.json.data).toMatchObject({ authorId: user.id, votesCount: 0 });
+    expect(sent.json.data.image).not.toBe('other.png');
   });
 });
 
@@ -189,7 +223,7 @@ describe('fields of the wrong type', () => {
     return crashes;
   };
 
-  it.fails.each([
+  it.each([
     ['POST', '/auth/signup', ['name', 'role']],
     ['POST', '/auth/login', ['email', 'password', 'inviteToken']],
     ['POST', '/auth/forgot-password', ['email']],
@@ -202,12 +236,12 @@ describe('fields of the wrong type', () => {
     expect(await attack('PUT', '/auth/reset-password/nope', ['newPassword'])).toEqual([]);
   });
 
-  it.fails('PUT /auth/change-password answers with a 4xx', async () => {
+  it('PUT /auth/change-password answers with a 4xx', async () => {
     const cookie = await login(await createUser());
     expect(await attack('PUT', '/auth/change-password', ['oldPassword', 'newPassword'], cookie)).toEqual([]);
   });
 
-  it.fails('PUT /users/:id answers with a 4xx', async () => {
+  it('PUT /users/:id answers with a 4xx', async () => {
     const user = await createUser();
     const cookie = await login(user);
     const fields = ['name', 'email', 'role', 'dietaryPreferences', 'unlinkParentId', 'unlinkChildId'];

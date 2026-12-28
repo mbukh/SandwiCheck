@@ -217,10 +217,30 @@ describe('profiles', () => {
     expect((await api('PUT', `/users/${user.id}`, { cookie, body: { name: 'x' } })).status).toBe(400);
   });
 
-  it.fails('keep special characters in names as typed', async () => {
+  it('keep special characters in names as typed', async () => {
     const user = await createUser();
     const reply = await api('PUT', `/users/${user.id}`, { cookie: await login(user), body: { name: 'Tom & <Jo>' } });
     expect(reply.json.data.name).toBe('Tom & <Jo>');
+  });
+
+  it('get no mail when the change is refused', async () => {
+    const user = await createUser();
+    const { parent, child } = await createFamily();
+    const [userCookie, parentCookie] = [await login(user), await login(parent)];
+    const change = (id: string, cookie: string, body: object): Promise<Reply> =>
+      api('PUT', `/users/${id}`, { cookie, body });
+    const address = (name: string): string => `${name}-${user.id}@example.com`;
+
+    expect((await change(user.id, userCookie, { email: address('a'), name: 'x' })).status).toBe(400);
+    expect((await change(child.id, parentCookie, { email: address('b'), name: 'x' })).status).toBe(400);
+    const several = `${address('c')},${address('d')}`;
+    expect((await change(user.id, userCookie, { email: several })).status).toBe(400);
+    // Once this later one is here, the others would be too.
+    expect((await change(user.id, userCookie, { email: address('e') })).status).toBe(200);
+    expect(await mailTo(address('e'))).toBeTruthy();
+    for (const name of ['a', 'b', 'c', 'd']) {
+      expect(await mailTo(address(name), { waitMs: 200 }), name).toBeUndefined();
+    }
   });
 
   it('need a new confirmation after an email change, and never reveal a taken email', async () => {

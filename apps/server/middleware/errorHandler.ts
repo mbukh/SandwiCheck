@@ -1,6 +1,8 @@
-import type { ErrorRequestHandler } from 'express';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { Context } from 'hono';
 import createHttpError from 'http-errors';
-import logger from '#utils/logger.ts';
+import type { AppEnv } from '#types/app.ts';
+import logger, { maskPath } from '#utils/logger.ts';
 
 interface AppError extends Error {
   status?: number;
@@ -10,20 +12,13 @@ interface AppError extends Error {
   cooldownRemainingMs?: number;
 }
 
-const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
-  // Extract user ID if available (from auth middleware)
-  const userId = req.user?._id?.toString() || req.user?.id?.toString();
-
-  /*
-   * Logging - log error with context (requestId, userId, request details). Done first, before the
-   * headersSent short-circuit below, so an error raised after the response already started is still
-   * recorded instead of being silently dropped. Error object is automatically sanitized by logger.
-   */
+const errorHandler = (err: AppError, c: Context<AppEnv>): Response => {
+  // Log error with context (requestId, userId, request details). Error object is automatically sanitized by logger.
   logger.error('Request error', {
-    requestId: req.requestId,
-    userId,
-    path: req.path,
-    method: req.method,
+    requestId: c.get('requestId'),
+    userId: c.get('actor')?.user._id.toString(),
+    path: maskPath(c.req.path),
+    method: c.req.method,
     status: err.status || 500,
     error: {
       name: err.name,
@@ -32,14 +27,6 @@ const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
       stack: err.stack,
     },
   });
-
-  /*
-   * If a response was already sent, delegate to Express's default handler instead of
-   * writing a second time (which throws ERR_HTTP_HEADERS_SENT and can crash the request).
-   */
-  if (res.headersSent) {
-    return next(err);
-  }
 
   let error: AppError = { ...err, message: err.message, status: err.status };
 
@@ -65,21 +52,7 @@ const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
     error = createHttpError.BadRequest(message);
   }
 
-  // All multer upload errors are client problems (bad/oversized/unexpected file) → 400, not 500.
-  if (err.name === 'MulterError') {
-    error =
-      error.code === 'LIMIT_FILE_SIZE'
-        ? createHttpError(
-            400,
-            `The file is too large. The maximum file size allowed is ${Math.round(
-              Number.parseInt(process.env.MAX_UPLOAD_SIZE_IN_BYTES ?? '', 10) / 1024 / 1024,
-            )}MB`,
-          )
-        : createHttpError(400, `File upload error: ${err.message}`);
-  }
-
   const finalStatus = error.status || 500;
-  res.status(finalStatus);
 
   /*
    * Never return the internal message/code on a server error (5xx): unrecognized errors fall
@@ -115,7 +88,7 @@ const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
     errorResponse.error.code = error.code;
   }
 
-  res.json(errorResponse);
+  return c.json(errorResponse, finalStatus as ContentfulStatusCode);
 };
 
 export default errorHandler;

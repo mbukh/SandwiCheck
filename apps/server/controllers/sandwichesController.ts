@@ -1,10 +1,9 @@
-import type { ParamsDictionary } from 'express-serve-static-core';
 import {
-  type ApiResponse,
   type CreateSandwichDto,
   MAX_COMMENT_LINES,
   PORTION,
   type Portion,
+  type SandwichFilterDto,
   type UpdateSandwichDto,
 } from '@sandwicheck/shared';
 import createHttpError from 'http-errors';
@@ -18,8 +17,7 @@ import {
 } from '#constants/sandwichConstants.ts';
 import type { IIngredientWithPortion, SandwichDocument } from '#models/SandwichModel.ts';
 import Sandwich from '#models/SandwichModel.ts';
-import User from '#models/UserModel.ts';
-import asyncHandler from '#utils/asyncHandler.ts';
+import User, { type UserDocument } from '#models/UserModel.ts';
 import { removeFile } from '#utils/fileUtils.ts';
 import { generateSandwichImage } from '#utils/manageSandwichesImages.ts';
 
@@ -28,11 +26,8 @@ import { generateSandwichImage } from '#utils/manageSandwichesImages.ts';
  * @route   GET /api/sandwiches
  * @access  Public
  */
-export const getSandwiches = asyncHandler(async (req, res, _next) => {
-  const { dietaryPreferences, ingredients, sortBy, page, limit } = {
-    ...req.query,
-    ...req.body,
-  };
+export const getSandwiches = async (filter: SandwichFilterDto): Promise<SandwichDocument[]> => {
+  const { dietaryPreferences, ingredients, sortBy, page, limit } = filter;
 
   const dietaryFilters = normalizeListParam(dietaryPreferences);
   const ingredientFilters = normalizeListParam(ingredients);
@@ -58,150 +53,128 @@ export const getSandwiches = asyncHandler(async (req, res, _next) => {
 
   const sandwiches = await query.exec();
 
-  res.status(200).json({
-    success: true,
-    message: 'Sandwiches retrieved',
-    count: sandwiches.length,
-    data: sandwiches,
-  });
-});
+  return sandwiches;
+};
 
 /*
  * @desc    Fetch a single sandwich
  * @route   GET /api/sandwiches/:sandwichId
  * @access  Public
  */
-export const getSandwich = asyncHandler(async (req, res, next) => {
-  const sandwich = await Sandwich.findById(req.params.sandwichId);
+export const getSandwich = async (sandwichId: string): Promise<SandwichDocument> => {
+  const sandwich = await Sandwich.findById(sandwichId);
 
   if (!sandwich) {
-    return next(createHttpError.NotFound('Sandwich not found'));
+    throw createHttpError.NotFound('Sandwich not found');
   }
 
-  res.status(200).json({
-    success: true,
-    data: sandwich,
-  });
-});
+  return sandwich;
+};
 
 /*
  * @desc    Create an sandwich
  * @route   POST /api/sandwiches
  * @access  Private
  */
-export const createSandwich = asyncHandler<ParamsDictionary, ApiResponse<SandwichDocument>, CreateSandwichDto>(
-  async (req, res, _next) => {
-    const { name, ingredients, comment } = req.body;
-    const { id: userId, firstName } = req.user!;
+export const createSandwich = async (author: UserDocument, input: CreateSandwichDto): Promise<SandwichDocument> => {
+  const { name, ingredients, comment } = input;
+  const { id: userId, firstName } = author;
 
-    const saveIngredients = normalizeIngredients(ingredients);
+  const saveIngredients = normalizeIngredients(ingredients);
 
-    if (saveIngredients.length < 2) {
-      throw createHttpError.BadRequest('Please add at least two ingredients before saving your sandwich');
-    }
+  if (saveIngredients.length < 2) {
+    throw createHttpError.BadRequest('Please add at least two ingredients before saving your sandwich');
+  }
 
-    const newSandwich = new Sandwich({
-      name: typeof name === 'string' ? name.trim() : name,
-      ingredients: saveIngredients,
-      authorName: firstName,
-      authorId: userId,
-      comment: sanitizeOptionalString(comment),
-    });
+  const newSandwich = new Sandwich({
+    name: typeof name === 'string' ? name.trim() : name,
+    ingredients: saveIngredients,
+    authorName: firstName,
+    authorId: userId,
+    comment: sanitizeOptionalString(comment),
+  });
 
-    await newSandwich.validate();
+  await newSandwich.validate();
 
-    newSandwich.image = await generateSandwichImage(saveIngredients);
+  newSandwich.image = await generateSandwichImage(saveIngredients);
 
-    await newSandwich.save();
+  await newSandwich.save();
 
-    const user = await User.findById(req.user!._id);
-    if (user) {
-      (user.sandwiches as mongoose.Types.Array<mongoose.Types.ObjectId>).addToSet(newSandwich._id);
-      await user.save();
-    }
+  const user = await User.findById(author._id);
+  if (user) {
+    (user.sandwiches as mongoose.Types.Array<mongoose.Types.ObjectId>).addToSet(newSandwich._id);
+    await user.save();
+  }
 
-    res.status(201).json({
-      success: true,
-      message: 'Sandwich created',
-      data: newSandwich,
-    });
-  },
-);
+  return newSandwich;
+};
 
 /*
  * @desc    Update an sandwich
  * @route   PUT /api/sandwiches/:sandwichId
  * @access  Private
  */
-export const updateSandwich = asyncHandler<ParamsDictionary, ApiResponse<SandwichDocument>, UpdateSandwichDto>(
-  async (req, res, next) => {
-    const { name, ingredients, comment } = req.body;
+export const updateSandwich = async (sandwichId: string, input: UpdateSandwichDto): Promise<SandwichDocument> => {
+  const { name, ingredients, comment } = input;
 
-    const sandwich = await Sandwich.findById(req.params.sandwichId);
+  const sandwich = await Sandwich.findById(sandwichId);
 
-    if (!sandwich) {
-      return next(createHttpError.NotFound('Sandwich not found'));
-    }
+  if (!sandwich) {
+    throw createHttpError.NotFound('Sandwich not found');
+  }
 
-    const newIngredients = normalizeIngredients(ingredients);
+  const newIngredients = normalizeIngredients(ingredients);
 
-    if (newIngredients.length < 2) {
-      throw createHttpError.BadRequest('Please add at least two ingredients before updating your sandwich');
-    }
+  if (newIngredients.length < 2) {
+    throw createHttpError.BadRequest('Please add at least two ingredients before updating your sandwich');
+  }
 
-    const updateWindowMinutes = parsePositiveInteger(
-      process.env.SANDWICH_UPDATE_EXPIRES_IN_MINS,
-      DEFAULT_SANDWICH_UPDATE_WINDOW_MINUTES,
+  const updateWindowMinutes = parsePositiveInteger(
+    process.env.SANDWICH_UPDATE_EXPIRES_IN_MINS,
+    DEFAULT_SANDWICH_UPDATE_WINDOW_MINUTES,
+  );
+  const minutesSinceCreation = (Date.now() - sandwich.createdAt.getTime()) / 60_000;
+
+  if (minutesSinceCreation > updateWindowMinutes) {
+    throw createHttpError.Forbidden(
+      `A sandwich can only be updated within the first ${updateWindowMinutes} minutes. Please create a new sandwich instead.`,
     );
-    const minutesSinceCreation = (Date.now() - sandwich.createdAt.getTime()) / 60_000;
+  }
 
-    if (minutesSinceCreation > updateWindowMinutes) {
-      return next(
-        createHttpError.Forbidden(
-          `A sandwich can only be updated within the first ${updateWindowMinutes} minutes. Please create a new sandwich instead.`,
-        ),
-      );
+  if (typeof name === 'string') {
+    sandwich.name = name.trim();
+  }
+  sandwich.ingredients = newIngredients;
+  sandwich.comment = sanitizeOptionalString(comment);
+
+  await sandwich.validate();
+
+  const newImage = await generateSandwichImage(newIngredients);
+  const oldImage = sandwich.image;
+
+  sandwich.image = newImage;
+  await sandwich.save();
+
+  if (newImage !== oldImage) {
+    const stillUsingImage = await Sandwich.exists({ image: oldImage, _id: { $ne: sandwich._id } });
+    if (!stillUsingImage) {
+      await removeFile(SANDWICHES_DIR, oldImage);
     }
+  }
 
-    if (typeof name === 'string') {
-      sandwich.name = name.trim();
-    }
-    sandwich.ingredients = newIngredients;
-    sandwich.comment = sanitizeOptionalString(comment);
-
-    await sandwich.validate();
-
-    const newImage = await generateSandwichImage(newIngredients);
-    const oldImage = sandwich.image;
-
-    sandwich.image = newImage;
-    await sandwich.save();
-
-    if (newImage !== oldImage) {
-      const stillUsingImage = await Sandwich.exists({ image: oldImage, _id: { $ne: sandwich._id } });
-      if (!stillUsingImage) {
-        await removeFile(SANDWICHES_DIR, oldImage);
-      }
-    }
-
-    res.status(200).json({
-      success: true,
-      message: 'Sandwich updated',
-      data: sandwich,
-    });
-  },
-);
+  return sandwich;
+};
 
 /*
  * @desc    Delete an sandwich
  * @route   DELETE /api/sandwiches/:sandwichId
  * @access  Private
  */
-export const deleteSandwich = asyncHandler(async (req, res, next) => {
-  const sandwich = await Sandwich.findById(req.params.sandwichId);
+export const deleteSandwich = async (sandwichId: string): Promise<void> => {
+  const sandwich = await Sandwich.findById(sandwichId);
 
   if (!sandwich) {
-    return next(createHttpError.NotFound('Sandwich not found'));
+    throw createHttpError.NotFound('Sandwich not found');
   }
 
   await Sandwich.updateOne({ _id: sandwich._id }, { authorName: NO_USER_SANDWICH_USERNAME }, { runValidators: true });
@@ -211,27 +184,20 @@ export const deleteSandwich = asyncHandler(async (req, res, next) => {
     user.sandwiches = user.sandwiches.filter((sandwichId) => !sandwichId.equals(sandwich._id));
     await user.save();
   }
-
-  res.status(200).json({
-    success: true,
-    message: 'Sandwich removed from the user',
-  });
-});
+};
 
 /*
  * @desc    Vote for a sandwich (also adds it to the voter's favorites)
  * @route   POST /api/sandwiches/:sandwichId/vote
  * @access  Private
  */
-export const voteForSandwich = asyncHandler(async (req, res, next) => {
-  const sandwichId = Array.isArray(req.params.sandwichId) ? req.params.sandwichId[0] : req.params.sandwichId;
-
-  if (!sandwichId || !mongoose.Types.ObjectId.isValid(sandwichId)) {
-    return next(createHttpError.BadRequest('Invalid sandwich id'));
+export const voteForSandwich = async (voter: UserDocument, sandwichId: string): Promise<SandwichDocument | null> => {
+  if (!mongoose.Types.ObjectId.isValid(sandwichId)) {
+    throw createHttpError.BadRequest('Invalid sandwich id');
   }
 
   if (!(await Sandwich.exists({ _id: sandwichId }))) {
-    return next(createHttpError.NotFound('Sandwich not found'));
+    throw createHttpError.NotFound('Sandwich not found');
   }
 
   /*
@@ -245,7 +211,7 @@ export const voteForSandwich = asyncHandler(async (req, res, next) => {
    * an over-count.
    */
   const favoriteUpdate = await User.updateOne(
-    { _id: req.user!._id, favoriteSandwiches: { $ne: sandwichId } },
+    { _id: voter._id, favoriteSandwiches: { $ne: sandwichId } },
     { $addToSet: { favoriteSandwiches: sandwichId } },
   );
   const counted = favoriteUpdate.modifiedCount === 1;
@@ -254,11 +220,8 @@ export const voteForSandwich = asyncHandler(async (req, res, next) => {
     ? await Sandwich.findOneAndUpdate({ _id: sandwichId }, { $inc: { votesCount: 1 } }, { new: true })
     : await Sandwich.findById(sandwichId);
 
-  res.status(200).json({
-    success: true,
-    data: sandwich,
-  });
-});
+  return sandwich;
+};
 
 function normalizeListParam(value: unknown): string[] {
   if (!value) {

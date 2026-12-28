@@ -105,7 +105,7 @@ In a gallery i want each card to show up with the exactly the same manner but wi
 
 ## Uploads in a bucket behind a CDN
 
-    The API server stores uploads on its own disk and serves them itself (server.ts, express.static on /uploads).
+    The API server stores uploads on its own disk and serves them itself (server.ts, serveStatic on /uploads).
     Move them to a bucket behind a CDN: files no longer reach or leave through the API, the server keeps no state
     besides the database, and pictures load from nearby. Needs: a domain for the pictures, moving the existing files,
     checking type and size before accepting a file, and a backup.
