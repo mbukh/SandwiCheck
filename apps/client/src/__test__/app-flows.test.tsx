@@ -415,17 +415,55 @@ describe('gallery', () => {
     expect(within(await openSandwich()).getByText('1')).toBeInTheDocument();
   });
 
+  it('keeps a vote that was faster than the sandwich', async () => {
+    logInAs(parent);
+    const loads = [Promise.withResolvers<Response>(), Promise.withResolvers<Response>()];
+    const loadSandwich = vi.fn(() => loads[Math.min(loadSandwich.mock.calls.length, 2) - 1]!.promise);
+    answers['/sandwiches.byId'] = loadSandwich;
+    answers['/sandwiches.vote'] = () => data({ ...sandwich, votesCount: 1 });
+    await openPage('/latest');
+    const openSandwich = async (): Promise<HTMLElement> => {
+      fireEvent.click(await screen.findByRole('link', { name: 'Open Turkey club' }));
+      return screen.findByRole('dialog', { name: 'Turkey club' });
+    };
+
+    fireEvent.click(within(await openSandwich()).getByRole('button', { name: 'Add to favorites' }));
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByText('1')).toBeInTheDocument());
+    await act(async () => loads[0]!.resolve(data(sandwich)));
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    const dialog = await openSandwich();
+    loads[1]!.resolve(data({ ...sandwich, votesCount: 1 }));
+    expect(await within(dialog).findByText('1')).toBeInTheDocument();
+  });
+
   it('does not call itself empty before the sandwiches arrive', async () => {
     let answer!: (value: Response) => void;
     answers['/sandwiches.list'] = () => new Promise<Response>((resolve) => (answer = resolve));
     await openPage('/latest');
     await screen.findByText('Latest sandwiches');
 
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
     expect(screen.queryByText('This menu is empty.')).not.toBeInTheDocument();
 
     await waitFor(() => expect(answer).toBeDefined());
     await act(async () => answer(data([])));
     expect(await screen.findByText('This menu is empty.')).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading' })).not.toBeInTheDocument();
+  });
+
+  it('shows the sandwiches before the ingredients arrive, and lets copy them after', async () => {
+    const ingredients = Promise.withResolvers<Response>();
+    answers['/ingredients.list'] = () => ingredients.promise;
+    logInAs({ ...parent, favoriteSandwiches: ['s1'] });
+    await openPage('/latest');
+    const copy = await screen.findByRole('button', { name: 'Copy this sandwich' });
+    expect(copy).toBeDisabled();
+
+    ingredients.resolve(data([rye]));
+
+    await waitFor(() => expect(copy).toBeEnabled());
   });
 });
 

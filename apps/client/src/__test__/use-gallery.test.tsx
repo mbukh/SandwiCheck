@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import useGallery, { type GallerySource } from '@/hooks/use-gallery';
+import useGallery, { type GallerySource, preloadPublicGallery } from '@/hooks/use-gallery';
 import { queryClient, refreshSandwichLists } from '@/services/trpc';
 import { type Answer, data, refusal, stubServer, WithQueries } from './fakeServer';
 
@@ -87,6 +87,42 @@ describe('useGallery', () => {
     show(latest);
 
     await waitFor(() => expect(getNames(gallery())).toEqual(['New', 'Old']));
+  });
+
+  describe('asked for before its page is there', () => {
+    let names: string[];
+    beforeEach(() => {
+      localStorage.clear();
+      names = ['Early'];
+      answers['/sandwiches.list'] = () => data(names.map((name) => ({ id: name, name })));
+    });
+
+    it('is asked for only once, with the diet of the guest', async () => {
+      localStorage.setItem('guestDiets', JSON.stringify(['vegan']));
+      preloadPublicGallery('createdAt');
+      const { gallery } = renderGallery({ diets: ['vegan'], sortBy: 'createdAt' });
+
+      await waitFor(() => expect(getNames(gallery())).toEqual(['Early']));
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('never changes a list that is on the screen', async () => {
+      const { gallery } = renderGallery(latest);
+      await waitFor(() => expect(getNames(gallery())).toEqual(['Early']));
+      names = ['New'];
+      refreshSandwichLists();
+      preloadPublicGallery('createdAt');
+
+      expect(queryClient.isFetching()).toBe(0);
+      expect(getNames(gallery())).toEqual(['Early']);
+    });
+
+    it('waits for the session of a user, whose diet nobody knows yet', () => {
+      localStorage.setItem('loggedIn', JSON.stringify(Date.now()));
+      preloadPublicGallery('createdAt');
+
+      expect(fetch).not.toHaveBeenCalled();
+    });
   });
 
   it('puts the newest sandwich of the own menu first, and leaves out bare ids', async () => {

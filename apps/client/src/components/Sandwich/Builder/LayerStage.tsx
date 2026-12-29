@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import Icon from '@/components/Icon';
 import { useSandwichContext } from '@/context/SandwichContext';
 import usePointerDrag from '@/hooks/use-pointer-drag';
@@ -10,6 +11,29 @@ import LayerTag from './LayerTag';
 const LAYER_STEP = 44;
 const SWIPE_THRESHOLD = 40;
 const DROP_IN_STAGGER_MS = 45;
+
+interface LayerPhotoProps {
+  src: string;
+  style: React.CSSProperties;
+}
+
+/** Hidden until it is loaded, so on a slow connection it still drops in. Another portion takes over once it is there. */
+const LayerPhoto = ({ src, style }: LayerPhotoProps): React.JSX.Element => {
+  const [isSettled, setIsSettled] = useState(false);
+  const settle = (): void => setIsSettled(true);
+  return (
+    <img
+      className="builder-photo drag-none"
+      data-loaded={isSettled}
+      fetchPriority="high"
+      onLoad={settle}
+      onError={settle}
+      src={src}
+      style={style}
+      alt=""
+    />
+  );
+};
 
 interface LayerProps {
   className: string;
@@ -90,15 +114,13 @@ const LayerStage = ({ view }: LayerStageProps): React.JSX.Element => {
       viewTransitionClass: 'layer',
     };
     return (
-      <img
+      <LayerPhoto
         key={ingredient.id}
-        className="builder-photo drag-none"
         src={generateIngredientImageSrc({
           ingredient: { ...ingredient, portion: layer.portion },
           sandwich: { ingredients: layers },
         })}
         style={style}
-        alt=""
       />
     );
   };
