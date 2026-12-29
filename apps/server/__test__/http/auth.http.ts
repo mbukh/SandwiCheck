@@ -24,7 +24,7 @@ const tryLogin = (email: string, password: string, more = {}): Promise<Reply> =>
   api('POST', '/auth/login', { body: { email, password, ...more } });
 const resetPassword = async (user: Pick<TestUser, 'email'>, newPassword: string): Promise<Reply> => {
   await api('POST', '/auth/forgot-password', { body: { email: user.email } });
-  const token = tokenIn(await mailTo(user.email), 'reset-password');
+  const token = tokenIn(await mailTo(user.email, { page: 'reset-password' }), 'reset-password');
   return api('PUT', `/auth/reset-password/${token}`, { body: { newPassword } });
 };
 
