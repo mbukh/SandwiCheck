@@ -1,45 +1,59 @@
 [![Deploy Build to Pages](https://github.com/mbukh/SandwiCheck/actions/workflows/deploy-to-pages.yml/badge.svg)](https://github.com/mbukh/SandwiCheck/actions/workflows/deploy-to-pages.yml)
 
-# SandwiCheck Deployment Guide
+# SandwiCheck
 
-SandwiCheck is a full-stack MERN family meal planner with features such as:
+A family meal planner around sandwiches: build a sandwich from pictures, plan the week, and keep to everybody's diet.
 
-- Visual sandwich builder
-- User management
-- Dietary preferences
+**Live:** [sandwicheck.app](https://sandwicheck.app)
 
-## Demo: [SandwiCheck](http://mbukh.github.io/SandwiCheck/)
+- `apps/client`: React, TanStack Router and TanStack Query, built with Vite
+- `apps/server`: Hono with tRPC, MongoDB through Mongoose
+- `packages/shared`: types, limits and request schemas for both
 
-## Pre-Deployment Steps
+## Run it locally
 
-1. **Install MongoDB**
-   - For detailed installation instructions, visit the
-     [MongoDB Getting Started Guide](https://docs.mongodb.com/manual/installation/).
+You need [Node.js](https://nodejs.org/en/download) in the version of `.nvmrc`, [pnpm](https://pnpm.io/installation) 11
+and [Docker](https://www.docker.com/get-started).
 
-2. **Use Existing Ingredients** [*optionally*] If you intend to use existing ingredients, follow these steps:
-   - **Install Node.js (24.x LTS or higher)**
-     - Detailed installation instructions can be found on the
-       [Node.js website](https://nodejs.org/en/download/package-manager/).
+1. Install the packages, and start the database and a mailbox for test mails:
+   ```bash
+   pnpm install
+   docker compose up -d
+   ```
+2. Copy the settings:
+   ```bash
+   cp apps/server/config/.env.example apps/server/config/.env
+   cp apps/client/.env.example apps/client/.env
+   ```
+   Then change these lines in `apps/server/config/.env`:
+   ```bash
+   CLIENT_URL=http://localhost:5173
+   MONGO_URI=mongodb://127.0.0.1:27018/sandwicheck
+   MAIL_HOST=localhost
+   MAIL_PORT=1025
+   ```
+3. Make the picture folders, then fill the database with the ingredients, demo users and demo sandwiches. Never do this
+   with a real database:
+   ```bash
+   pnpm --filter @sandwicheck/server init-uploads
+   pnpm init-db
+   ```
+4. Start the server and the site:
+   ```bash
+   pnpm dev
+   ```
 
-   - **Initialize the Database Locally**  
-     Navigate to the project directory and run:
-     ```bash
-     node ./apps/server/service/initDatabase.js
-     ```
+The site is at [localhost:5173](http://localhost:5173), and the mails it sends are at
+[localhost:8025](http://localhost:8025). "Continue with Google" stays hidden until the three `GOOGLE_*` settings are
+filled in.
 
-## Deployment Steps
+## Deployment
 
-1. **Install Docker**
-   - For detailed installation instructions, visit the [Docker website](https://www.docker.com/get-started).
+Every change goes to `main` through a pull request with green checks.
 
-2. **Set Environment Parameters**  
-   Ensure you have all the necessary environment variables and configurations set up.
-
-3. **Run the Application**  
-   Execute the following command: `docker compose up`
-
-4. **Access the Application**  
-   Once everything is up and running, navigate to [http://localhost:5001](http://localhost:5001) in a browser.
+- **Site:** a GitHub workflow builds it and publishes it to GitHub Pages.
+- **Server:** the machine looks for new commits every five minutes, builds the Docker image and replaces the container.
+  If the new one does not get healthy, the old one comes back. Setup: [redeploy.sh](scripts/deploy/redeploy.sh).
 
 ## Tests
 
