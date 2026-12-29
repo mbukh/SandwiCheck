@@ -29,6 +29,11 @@
   --step: min(var(--food) * var(--size), (1.7 - var(--food) * var(--size)) / (var(--count) - 1));
 }
 
+/* It moves with the mouse already. */
+.sandwich-layers[data-view='apart']:not(:active):hover {
+  scale: none;
+}
+
 .sandwich-layers__stack {
   inset: 0;
   position: absolute;
@@ -43,7 +48,17 @@
   position: absolute;
   transform: translateY(calc(((var(--count) - 1) / 2 - var(--index)) * var(--step) * 100%)) scale(var(--size));
   transition: transform 500ms var(--ease-spring) calc(var(--index) * 20ms);
+  /* The higher a layer, the nearer it is, and the more it leans. The 4% keep the bread away from the like button. */
+  translate: calc(var(--lean-x, 0) * var(--index) / (var(--count) - 1) * 8%)
+    calc(var(--lean-y, 0) * (4% + var(--index) / (var(--count) - 1) * 8%));
   width: 100%;
+  will-change: translate;
+}
+
+/* The circle is the farthest: it moves the other way, and takes the bread with it. */
+.card-orb:has(> .sandwich-layers) {
+  translate: calc(var(--lean-x, 0) * -3%) calc(var(--lean-y, 0) * -3%);
+  will-change: translate;
 }
 
 /* Both show the same, so nobody sees them change places. */

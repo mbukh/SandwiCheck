@@ -1,5 +1,6 @@
 import '@/styles/SandwichLayers.css';
 import { useEffect, useRef, useState } from 'react';
+import useLean from '@/hooks/use-lean';
 import type { Ingredient, Sandwich } from '@/types/domain';
 import { generateIngredientImageSrc } from '@/utils/ingredients-utils';
 import { hydrateSandwichIngredientsData } from '@/utils/sandwich-utils';
@@ -12,7 +13,8 @@ interface SandwichLayersProps {
 
 /**
  * The picture of an open sandwich. It comes apart into its layers, because the upper ones cover the others: by itself
- * after a while, and with every press. SandwichLayers.css does all the placing and the timing.
+ * after a while, and with every press. Then it also leans to the mouse, or with the phone. SandwichLayers.css does all
+ * the placing and the timing.
  */
 const SandwichLayers = ({ sandwich, ingredientsRawList }: SandwichLayersProps): React.JSX.Element => {
   const layersRef = useRef<HTMLSpanElement>(null);
@@ -35,12 +37,14 @@ const SandwichLayers = ({ sandwich, ingredientsRawList }: SandwichLayersProps): 
     };
   }, []);
 
+  const isReady = loading === 'done';
+  useLean(layersRef, isReady && isApart === true);
+
   const picture = <SandwichImage sandwich={sandwich} galleryPath="" isModal={true} />;
   if (!canComeApart) {
     return picture;
   }
 
-  const isReady = loading === 'done';
   return (
     <button
       type="button"

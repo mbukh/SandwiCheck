@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import SandwichLayers from '@/components/Sandwich/SandwichLayers';
 import type { Ingredient, Sandwich } from '@/types/domain';
 
@@ -100,5 +100,137 @@ describe('SandwichLayers', () => {
     show(catalog.slice(0, 2));
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(screen.getByAltText('Club')).toBeInTheDocument();
+  });
+
+  describe('leaning', () => {
+    let frames: FrameRequestCallback[];
+    let time: number;
+    const runFrame = (): void => {
+      time += 16;
+      for (const frame of frames.splice(0)) frame(time);
+    };
+    const settle = (): void => {
+      while (frames.length > 0) runFrame();
+    };
+    const getLean = (): number[] => {
+      const { style } = screen.getByTestId('circle');
+      return ['--lean-x', '--lean-y'].map((name) => Number(style.getPropertyValue(name)));
+    };
+    const moveTo = (clientX: number, clientY: number, pointerType = 'mouse'): void => {
+      fireEvent(document, new PointerEvent('pointermove', { clientX, clientY, pointerType }));
+    };
+    const tilt = (beta: number | null, gamma: number | null): void => {
+      fireEvent(globalThis.window, Object.assign(new Event('deviceorientation'), { beta, gamma }));
+      settle();
+    };
+    /** The device has the media features given here, and no others. */
+    const showOn = async (...features: string[]): Promise<void> => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: features.some((feature) => query.includes(feature)),
+      }));
+      render(
+        <div className="card-orb" data-testid="circle">
+          <SandwichLayers sandwich={sandwich} ingredientsRawList={catalog} />
+        </div>,
+      );
+      await finishLoading();
+    };
+
+    beforeEach(() => {
+      frames = [];
+      time = 0;
+      vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+      vi.stubGlobal('cancelAnimationFrame', () => {
+        frames = [];
+      });
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('glides to the mouse only while it is apart, and back when it closes', async () => {
+      await showOn();
+      moveTo(500, 500);
+      expect(frames).toHaveLength(0);
+
+      fireEvent.click(getButton());
+      moveTo(globalThis.innerWidth, 0);
+      runFrame();
+      const [firstStep = 0] = getLean();
+      runFrame();
+      const [secondStep = 0] = getLean();
+      // It starts softly.
+      expect(firstStep).toBeGreaterThan(0);
+      expect(secondStep - firstStep).toBeGreaterThan(firstStep);
+      settle();
+      expect(getLean()).toEqual([1, 0]);
+
+      fireEvent.click(getButton());
+      runFrame();
+      expect(getLean()[0]).toBeGreaterThan(0.5);
+      moveTo(0, globalThis.innerHeight);
+      settle();
+      expect(getLean()).toEqual([0, 0]);
+    });
+
+    it('rests while the mouse is over the middle of the circle, wherever that is on the screen', async () => {
+      await showOn();
+      const dialog = document.createElement('div');
+      dialog.getBoundingClientRect = () => new DOMRect(100, 50, 600, 600);
+      const place = { offsetParent: dialog, offsetLeft: 20, offsetTop: 30, offsetWidth: 200, offsetHeight: 200 };
+      for (const [name, value] of Object.entries(place)) {
+        Object.defineProperty(screen.getByTestId('circle'), name, { value });
+      }
+      fireEvent.click(getButton());
+
+      moveTo(220 - globalThis.innerWidth / 4, 180 + globalThis.innerHeight / 4);
+      settle();
+      expect(getLean()).toEqual([-0.5, 0.5]);
+      moveTo(220, 180);
+      settle();
+      expect(getLean()).toEqual([0, 0]);
+    });
+
+    it('stays still under a finger, and for people who turned animations off', async () => {
+      await showOn();
+      fireEvent.click(getButton());
+      moveTo(0, 0, 'touch');
+      expect(frames).toHaveLength(0);
+      cleanup();
+
+      loads = [];
+      await showOn('reduced-motion');
+      fireEvent.click(getButton());
+      moveTo(0, 0);
+      expect(frames).toHaveLength(0);
+    });
+
+    it('slides downhill on a phone, from the way it is held', async () => {
+      await showOn('coarse');
+      fireEvent.click(getButton());
+      tilt(null, null);
+      tilt(45, 0);
+      expect(getLean()).toEqual([0, 0]);
+
+      tilt(45, 10);
+      expect(getLean()[0]).toBeGreaterThan(0.2);
+      tilt(35, 0);
+      expect(getLean()[0]).toBeCloseTo(0, 1);
+      expect(getLean()[1]).toBeLessThan(-0.2);
+      tilt(45, 80);
+      expect(getLean()[0]).toBe(1);
+    });
+
+    it('slides downhill on a phone turned on its side', async () => {
+      vi.stubGlobal('screen', { orientation: { angle: 90 } });
+      await showOn('coarse');
+      fireEvent.click(getButton());
+      tilt(0, -45);
+      // The right side of the screen is the bottom of the phone now.
+      tilt(10, -45);
+      expect(getLean()[0]).toBeGreaterThan(0.2);
+      expect(getLean()[1]).toBeCloseTo(0, 1);
+    });
   });
 });
