@@ -1,7 +1,5 @@
 # TODO list
 
-TRPC
-
 ## Which actions allowed for parent on behalf of the child?
 
     - [ ? ] create sandwich
@@ -17,10 +15,6 @@ TRPC
     - [ ? ] remove a sandwich from shopping list
     - [ ? ] remove a sandwich from recipe book
     - [ ? ] remove a sandwich from recipe book
-
-## Sandwich creation
-
-    save sandwich doesn't work
 
 ## Child unteather action
 
@@ -51,7 +45,7 @@ In a gallery i want each card to show up with the exactly the same manner but wi
 
 ## The timing floor leaks when SMTP is slow
 
-    The 2-4 s floor hides lookup and bcrypt time, not a slow mail send. If SMTP takes longer than the floor, signup,
+    The 2-4 s floor hides lookup and password hashing time, not a slow mail send. If SMTP takes longer than the floor, signup,
     forgot-password and resend are slower for registered emails again. Fix: send mail after replying (queue it),
     keeping failures in the logs.
 
@@ -61,11 +55,6 @@ In a gallery i want each card to show up with the exactly the same manner but wi
     "Failed to send confirmation email. Please try again later." never reaches the client.
     Fix: return it as a 503 with a code the client maps to that text, or allow-list known 5xx messages.
 
-## A non-string email in updateUser returns 500
-
-    usersController.ts updateUser calls `email?.trim()`; a JSON number or object for `email` throws a TypeError and
-    becomes a 500 instead of a 400. Fix: reject a non-string email before normalizing it.
-
 ## A tethered child's first email is not flagged
 
     A parent giving a tethered child its first email takes the activation path: no emailOwnerUnverified flag, the
@@ -74,20 +63,20 @@ In a gallery i want each card to show up with the exactly the same manner but wi
     on the account, and until recovery an attacker-made account holds the victim's address.
     Decide whether activation should also prove inbox ownership.
 
-## Load data with TanStack Query
+## Load the gallery in parts
 
-    Every screen fetches on its own (use-gallery.ts, SandwichModal.tsx, IngredientsGlobalContext.tsx), so opening
-    Latest, then Best, then Latest again loads the same list twice, and Back cannot return to its place in the list.
-    Add TanStack Query: one query key per list, sandwich, user and the ingredients, with a sensible stale time for each.
-    Invalidate after saving, voting, changing a diet or the family, and clear everything on login, logout and
-    switching to a child. Load through the TanStack Router loaders, so the router and the cache work together.
+    A gallery page asks for up to 48 sandwiches at once (SANDWICHES_PER_PAGE_DEFAULT). Ask for fewer, and load more
+    while scrolling.
 
-## Lighter and faster sandwiches
+## Remove the REST routes the site no longer calls
 
-    Gallery pictures are PNG files of 170-272 KB each, sent with `cache-control: max-age=0`: 39 of them weigh 7.7 MB.
-    - save WebP or AVIF in two or three sizes, and let the browser pick with srcset
-    - cache them for long: the name of a picture says what is in it
-    - ask for fewer sandwiches at a time than 48, and load more while scrolling
+    Since 29 December 2026 the site loads and changes most things through tRPC. Pages that were open before may still
+    call the old routes, so remove them after 12 January 2027, and move their HTTP tests to tRPC:
+    - all of /sandwiches
+    - /ingredients: both GET routes and DELETE
+    - /users: all but PUT /users/:userId, which takes the profile picture
+    - /auth: session, create-child, create-invite, login-child and switch-to-parent
+    Keep /auth/google/callback: Google calls it.
 
 ## Uploads in a bucket behind a CDN
 
