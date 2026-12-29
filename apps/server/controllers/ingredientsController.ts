@@ -8,7 +8,7 @@ import { removeAllIngredientImagesByImageBase, saveIngredientImages } from '#uti
 
 /*
  * @desc    Fetch all ingredients
- * @route   GET /api/ingredients
+ * @route   tRPC ingredients.list
  * @access  Public
  */
 export const getIngredients = async (filter: IngredientFilterDto): Promise<IngredientDocument[]> => {
@@ -39,7 +39,7 @@ export const getIngredients = async (filter: IngredientFilterDto): Promise<Ingre
 
 /*
  * @desc    Fetch a single ingredient
- * @route   GET /api/ingredients/:ingredientId
+ * @route   tRPC ingredients.byId
  * @access  Public
  */
 export const getIngredient = async (ingredientId: string): Promise<IngredientDocument> => {
@@ -141,7 +141,7 @@ export const updateIngredient = async (
 
 /*
  * @desc    Delete an ingredient
- * @route   DELETE /api/ingredients/:ingredientId
+ * @route   tRPC ingredients.remove
  * @access  Private/Admin
  */
 export const deleteIngredient = async (ingredientId: string): Promise<IngredientDocument> => {

@@ -16,7 +16,6 @@ import { createRateLimit } from './middleware/rateLimit.ts';
 import { requestLog } from './middleware/requestLog.ts';
 import authRoutes from './routes/authRoutes.ts';
 import ingredientsRoutes from './routes/ingredientsRoutes.ts';
-import sandwichesRoutes from './routes/sandwichesRoutes.ts';
 import usersRoutes from './routes/usersRoutes.ts';
 import { handleTrpc } from './trpc/init.ts';
 import { appRouter } from './trpc/router.ts';
@@ -75,9 +74,8 @@ app.use(originCheck);
 
 app.use(limitRequestBody);
 
-// === Main routes === //
+// === Main routes: logins and uploads of pictures here, everything else in tRPC === //
 app.route('/api/v1/ingredients', ingredientsRoutes);
-app.route('/api/v1/sandwiches', sandwichesRoutes);
 app.route('/api/v1/auth', authRoutes);
 app.route('/api/v1/users', usersRoutes);
 

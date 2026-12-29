@@ -72,10 +72,6 @@ export const readJson = async <TSchema extends v.GenericSchema>(
   schema: TSchema,
 ): Promise<v.InferOutput<TSchema>> => parseInput(schema, await readJsonBody(c));
 
-/** The last of repeated parameters wins. */
-export const readQuery = <TSchema extends v.GenericSchema>(c: Context, schema: TSchema): v.InferOutput<TSchema> =>
-  parseInput(schema, Object.fromEntries(new URL(c.req.url).searchParams));
-
 /** Read a form with pictures, or plain JSON when there are none. */
 export const readForm = async <TSchema extends v.GenericSchema>(
   c: Context,

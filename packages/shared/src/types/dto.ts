@@ -38,7 +38,7 @@ export interface ConfirmEmailData {
   email: string;
 }
 
-/** Response payload for POST /auth/create-invite. */
+/** What `session.createInvite` answers. */
 export interface CreateInviteData {
   token: string;
 }

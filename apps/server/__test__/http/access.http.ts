@@ -11,19 +11,23 @@ import {
   createSandwich,
   createUser,
   login,
+  mutate,
   newId,
+  query,
   readUser,
+  type Reply,
   type TestUser,
 } from './client.ts';
 
-type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+// Who may call the procedures of tRPC: trpc.http.ts.
+type Method = 'POST' | 'PUT';
 interface Endpoint {
   method: Method;
   url: string;
   /** Who may call it at all. Without it: any logged-in user. */
   role?: Role;
-  /** The address names a person or a sandwich that only its owner may touch. */
-  owned?: 'user' | 'sandwich';
+  /** The address names a person whom only they and their parents may touch. */
+  owned?: true;
 }
 
 const PUBLIC_ENDPOINTS: [Method, string][] = [
@@ -34,44 +38,21 @@ const PUBLIC_ENDPOINTS: [Method, string][] = [
   ['POST', '/auth/forgot-password'],
   ['PUT', '/auth/reset-password/nope'],
   ['POST', '/auth/logout'],
-  ['GET', '/ingredients'],
-  ['GET', '/ingredients/:any'],
-  ['GET', '/sandwiches'],
-  ['GET', '/sandwiches/:any'],
 ];
 
 const PRIVATE_ENDPOINTS: Endpoint[] = [
-  { method: 'GET', url: '/auth/session' },
   { method: 'PUT', url: '/auth/change-password' },
-  { method: 'POST', url: '/auth/create-child' },
-  { method: 'POST', url: '/auth/create-invite' },
-  { method: 'POST', url: '/auth/login-child', role: ROLE.parent },
-  { method: 'POST', url: '/auth/switch-to-parent', role: ROLE.child },
   { method: 'POST', url: '/ingredients', role: ROLE.admin },
   { method: 'PUT', url: '/ingredients/:any', role: ROLE.admin },
-  { method: 'DELETE', url: '/ingredients/:any', role: ROLE.admin },
-  { method: 'POST', url: '/sandwiches' },
-  { method: 'POST', url: '/sandwiches/:any/vote' },
-  { method: 'PUT', url: '/sandwiches/:sandwich', owned: 'sandwich' },
-  { method: 'DELETE', url: '/sandwiches/:sandwich', owned: 'sandwich' },
-  { method: 'GET', url: '/users', role: ROLE.admin },
-  { method: 'GET', url: '/users/current' },
-  { method: 'GET', url: '/users/:user', owned: 'user' },
-  { method: 'PUT', url: '/users/:user', owned: 'user' },
-  { method: 'DELETE', url: '/users/:user', owned: 'user' },
-  { method: 'PUT', url: '/users/:user/week-menu/monday', owned: 'user' },
-  { method: 'DELETE', url: '/users/:user/week-menu/monday', owned: 'user' },
+  { method: 'PUT', url: '/users/:user', owned: true },
 ];
 
 let stranger: TestUser;
-let strangersSandwich: { id: string };
 beforeAll(async () => {
   stranger = await createUser({ name: 'Someone Else' });
-  strangersSandwich = await createSandwich(stranger);
 });
 
-const fill = (url: string): string =>
-  url.replace(':any', newId().toString()).replace(':user', stranger.id).replace(':sandwich', strangersSandwich.id);
+const fill = (url: string): string => url.replace(':any', newId().toString()).replace(':user', stranger.id);
 
 describe('without a login', () => {
   // Fails when a new endpoint is missing from the lists above, and so from the tests below.
@@ -85,14 +66,14 @@ describe('without a login', () => {
   });
 
   it.each(PUBLIC_ENDPOINTS)('%s %s answers, but never with a server error', async (method, url) => {
-    const reply = await api(method, fill(url), { body: method === 'GET' ? undefined : {} });
+    const reply = await api(method, fill(url), { body: {} });
     expect(reply.status).toBeLessThan(500);
     expect(reply.status).not.toBe(403);
     expect(reply.json).toHaveProperty('success');
   });
 
   it.each(PRIVATE_ENDPOINTS)('$method $url needs one', async ({ method, url }) => {
-    const reply = await api(method, fill(url), { body: method === 'GET' ? undefined : {} });
+    const reply = await api(method, fill(url), { body: {} });
     expect(reply.status).toBe(401);
     expect(reply.json).toEqual({ success: false, error: { status: 401, message: 'Not authorized, no token' } });
   });
@@ -104,7 +85,7 @@ describe('with a login that is not enough', () => {
 
   it.each(withRole)('$method $url needs the role $role', async ({ method, url }) => {
     const cookie = await login(await createUser({ roles: ['user'] }));
-    const reply = await api(method, fill(url), { cookie, body: method === 'GET' ? undefined : {} });
+    const reply = await api(method, fill(url), { cookie, body: {} });
     expect(reply.status).toBe(403);
   });
 
@@ -112,20 +93,19 @@ describe('with a login that is not enough', () => {
     const { parent } = await createFamily();
     for (const user of [await createUser(), parent]) {
       const cookie = await login(user);
-      const reply = await api(method, fill(url), { cookie, body: method === 'GET' ? undefined : { name: 'Hacked' } });
+      const reply = await api(method, fill(url), { cookie, body: { name: 'Hacked' } });
       expect(reply.status).toBe(403);
     }
     const found = await collection('users').findOne({ _id: stranger._id });
     expect(found?.name).toBe('Someone Else');
-    expect(await collection('sandwiches').countDocuments({ authorId: stranger._id, name: 'Test sandwich' })).toBe(1);
   });
 
   it('never lets an own sandwich open a door to another person', async () => {
     const attacker = await createUser();
     const own = await createSandwich(attacker);
     const cookie = await login(attacker);
-    const url = `/users/${stranger.id}/week-menu/monday?sandwichId=${own.id}`;
-    expect((await api('PUT', url, { cookie, body: { sandwichId: own.id } })).status).toBe(403);
+    const url = `/users/${stranger.id}?sandwichId=${own.id}`;
+    expect((await api('PUT', url, { cookie, body: { sandwichId: own.id, name: 'Hacked' } })).status).toBe(403);
   });
 
   it('ignores fields that are not up to the sender', async () => {
@@ -154,9 +134,9 @@ describe('with a login that is not enough', () => {
 
     const layers = [await createBread(), await createIngredient()];
     const ingredients = layers.map(({ id }) => ({ ingredientId: id, portion: 'full' }));
-    const sent = await api('POST', '/sandwiches', { cookie, body: { ...wishes, name: 'Mine', ingredients } });
-    expect(sent.json.data).toMatchObject({ authorId: user.id, votesCount: 0 });
-    expect(sent.json.data.image).not.toBe('other.png');
+    const sent = await mutate('sandwiches.create', { ...wishes, name: 'Mine', ingredients }, { cookie });
+    expect(sent.data).toMatchObject({ authorId: user.id, votesCount: 0 });
+    expect(sent.data.image).not.toBe('other.png');
   });
 });
 
@@ -164,15 +144,15 @@ describe('with the right login', () => {
   it('lets a parent, and nobody else, see and change a child', async () => {
     const { parent, child } = await createFamily();
     const cookie = await login(parent);
-    expect((await api('GET', `/users/${child.id}`, { cookie })).status).toBe(200);
+    expect((await query('users.byId', { userId: child.id }, { cookie })).status).toBe(200);
     expect((await api('PUT', `/users/${child.id}`, { cookie, body: { name: 'New Name' } })).status).toBe(200);
   });
 
   it('lets an admin list everyone, without secrets', async () => {
     const cookie = await login(await createUser({ roles: ['user', 'admin'] }));
-    const reply = await api('GET', '/users', { cookie });
+    const reply = await query('users.list', {}, { cookie });
     expect(reply.status).toBe(200);
-    expect(reply.json.data.length).toBeGreaterThan(1);
+    expect(reply.data.length).toBeGreaterThan(1);
     expect(reply.text).not.toMatch(/\$2[aby]\$|"password"|Token|passwordChangedAt|emailOwnerUnverified/);
   });
 });
@@ -187,11 +167,11 @@ describe('fields of the wrong type', () => {
   };
   const VALUES = [5, true, { $gt: '' }, ['x', { $ne: 1 }], null];
 
-  const attack = async (method: Method, url: string, fields: string[], cookie?: string): Promise<string[]> => {
+  const attack = async (run: (body: object) => Promise<Reply>, fields: string[]): Promise<string[]> => {
     const crashes: string[] = [];
     for (const field of fields) {
       for (const value of VALUES) {
-        const { status } = await api(method, url, { cookie, body: { ...VALID, [field]: value } });
+        const { status } = await run({ ...VALID, [field]: value });
         if (status >= 500) {
           crashes.push(`${field}: ${JSON.stringify(value)}`);
         }
@@ -206,39 +186,42 @@ describe('fields of the wrong type', () => {
     ['POST', '/auth/forgot-password', ['email']],
     ['POST', '/auth/resend-confirmation', ['email']],
   ] as [Method, string, string[]][])('%s %s answers with a 4xx', async (method, url, fields) => {
-    expect(await attack(method, url, fields)).toEqual([]);
+    expect(await attack((body) => api(method, url, { body }), fields)).toEqual([]);
   });
 
   it('PUT /auth/reset-password answers with a 4xx', async () => {
-    expect(await attack('PUT', '/auth/reset-password/nope', ['newPassword'])).toEqual([]);
+    const reset = (body: object): Promise<Reply> => api('PUT', '/auth/reset-password/nope', { body });
+    expect(await attack(reset, ['newPassword'])).toEqual([]);
   });
 
   it('PUT /auth/change-password answers with a 4xx', async () => {
     const cookie = await login(await createUser());
-    expect(await attack('PUT', '/auth/change-password', ['oldPassword', 'newPassword'], cookie)).toEqual([]);
+    const change = (body: object): Promise<Reply> => api('PUT', '/auth/change-password', { cookie, body });
+    expect(await attack(change, ['oldPassword', 'newPassword'])).toEqual([]);
   });
 
-  it('PUT /users/:id answers with a 4xx', async () => {
+  it('the profile answers with a 4xx, on both of its addresses', async () => {
     const user = await createUser();
     const cookie = await login(user);
     const fields = ['name', 'email', 'role', 'dietaryPreferences', 'unlinkParentId', 'unlinkChildId'];
-    expect(await attack('PUT', `/users/${user.id}`, fields, cookie)).toEqual([]);
+    const put = (body: object): Promise<Reply> => api('PUT', `/users/${user.id}`, { cookie, body });
+    const update = (body: object): Promise<Reply> => mutate('users.update', { ...body, userId: user.id }, { cookie });
+    expect(await attack(put, fields)).toEqual([]);
+    expect(await attack(update, fields)).toEqual([]);
   });
 
-  it('POST /auth/create-child and /auth/login-child answer with a 4xx', async () => {
+  it.each([
+    ['session.createChild', ['name']],
+    ['session.loginChild', ['childId']],
+    ['sandwiches.create', ['ingredients', 'name', 'comment']],
+    ['sandwiches.update', ['ingredients', 'name', 'comment']],
+    ['users.addToWeekMenu', ['sandwichId', 'day']],
+    ['users.removeFromWeekMenu', ['sandwichId', 'day']],
+  ])('%s answers with a 4xx', async (name, fields) => {
     const { parent } = await createFamily();
+    const { id: sandwichId } = await createSandwich(parent);
     const cookie = await login(parent);
-    expect(await attack('POST', '/auth/login-child', ['childId'], cookie)).toEqual([]);
-    expect(await attack('POST', '/auth/create-child', ['name'], cookie)).toEqual([]);
-  });
-
-  it('the sandwich and week menu endpoints answer with a 4xx', async () => {
-    const user = await createUser();
-    const { id } = await createSandwich(user);
-    const cookie = await login(user);
-    expect(await attack('POST', '/sandwiches', ['ingredients', 'name', 'comment'], cookie)).toEqual([]);
-    expect(await attack('PUT', `/sandwiches/${id}`, ['ingredients', 'name', 'comment'], cookie)).toEqual([]);
-    expect(await attack('PUT', `/users/${user.id}/week-menu/monday`, ['sandwichId'], cookie)).toEqual([]);
-    expect(await attack('DELETE', `/users/${user.id}/week-menu/monday`, ['sandwichId'], cookie)).toEqual([]);
+    const own = { userId: parent.id, sandwichId, day: 'monday' };
+    expect(await attack((body) => mutate(name, { ...own, ...body }, { cookie }), fields)).toEqual([]);
   });
 });

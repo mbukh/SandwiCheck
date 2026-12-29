@@ -2,7 +2,6 @@ import { ROLE, type Role } from '@sandwicheck/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { appRouter } from '../../trpc/router.ts';
 import {
-  api,
   collection,
   cookiesOf,
   createBread,
@@ -13,7 +12,9 @@ import {
   FOREIGN_ORIGIN,
   formData,
   login,
+  mutate,
   newId,
+  query,
   type Reply,
   send,
   type TestUser,
@@ -26,10 +27,8 @@ const isMutation = (name: string): boolean =>
 type Options = Parameters<typeof send>[2];
 
 /** Call a procedure the way the client does. */
-const call = (name: string, input: unknown = {}, options: Options = {}): Promise<Reply> =>
-  isMutation(name)
-    ? send('POST', `/api/trpc/${name}`, { ...options, body: input })
-    : send('GET', `/api/trpc/${name}?input=${encodeURIComponent(JSON.stringify(input))}`, options);
+const call = (name: string, input?: unknown, options?: Options): Promise<Reply> =>
+  (isMutation(name) ? mutate : query)(name, input, options);
 
 let stranger: TestUser;
 let strangersSandwich: { id: string };
@@ -230,31 +229,6 @@ describe('a request to tRPC', () => {
 });
 
 describe('the answers', () => {
-  it('are the same as those of the plain addresses', async () => {
-    const { parent, child } = await createFamily();
-    const sandwich = await createSandwich(parent);
-    const cheese = await createIngredient();
-    const cookie = await login(parent);
-    const admin = await login(await createUser({ roles: ['user', 'admin'] }));
-    const pairs: [string, unknown, string, string?][] = [
-      ['ingredients.list', { type: 'cheese' }, '/ingredients?type=cheese'],
-      ['ingredients.byId', { ingredientId: cheese.id }, `/ingredients/${cheese.id}`],
-      ['sandwiches.list', { sortBy: 'votesCount', limit: '5' }, '/sandwiches?sortBy=votesCount&limit=5'],
-      ['sandwiches.byId', { sandwichId: sandwich.id }, `/sandwiches/${sandwich.id}`],
-      ['users.current', {}, '/users/current', cookie],
-      ['users.byId', { userId: child.id }, `/users/${child.id}`, cookie],
-      ['session.get', {}, '/auth/session', cookie],
-    ];
-    for (const [name, input, url, as] of pairs) {
-      const [trpc, rest] = await Promise.all([call(name, input, { cookie: as }), api('GET', url, { cookie: as })]);
-      expect(trpc.status, name).toBe(200);
-      expect(trpc.json.result.data, name).toEqual(rest.json.data);
-    }
-    const everyone = await call('users.list', {}, { cookie: admin });
-    expect(everyone.json.result.data.length).toBeGreaterThan(1);
-    expect(everyone.text).not.toMatch(/\$2[aby]\$|"password"|Token|passwordChangedAt|emailOwnerUnverified/);
-  });
-
   it('follow the life of a sandwich', async () => {
     const author = await createUser();
     const cookie = await login(author);

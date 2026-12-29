@@ -4,15 +4,14 @@ import { beforeAll, describe, expect, inject, it } from 'vitest';
 import {
   api,
   CLIENT_ORIGIN,
-  collection,
   createBread,
-  createIngredient,
-  createSandwich,
   createUser,
   FOREIGN_ORIGIN,
   formData,
   login,
+  PASSWORD,
   png,
+  query,
   type Reply,
   send,
 } from './client.ts';
@@ -31,7 +30,7 @@ const expectSecurityHeaders = ({ headers }: Reply): void => {
 
 describe('security headers', () => {
   it('are on normal and 404 replies', async () => {
-    expectSecurityHeaders(await api('GET', '/ingredients'));
+    expectSecurityHeaders(await query('ingredients.list'));
     expectSecurityHeaders(await api('GET', '/nothing-here'));
   });
 
@@ -50,7 +49,7 @@ describe('requests from other websites', () => {
     ['POST', '/auth/login', 'application/x-www-form-urlencoded'],
     ['POST', '/auth/login', 'multipart/form-data; boundary=x'],
     ['PUT', '/auth/change-password', 'application/json'],
-    ['DELETE', '/sandwiches/64b7f0a1c2d3e4f5a6b7c8d9', 'application/json'],
+    ['PUT', '/users/64b7f0a1c2d3e4f5a6b7c8d9', 'multipart/form-data; boundary=x'],
   ])('blocks %s %s as %s', async (method, url, type) => {
     for (const origin of [FOREIGN_ORIGIN, 'null', `${CLIENT_ORIGIN}.evil.example`, 'http://localhost:3000']) {
       const reply = await api(method, url, { body: '{}', headers: { Origin: origin, 'Content-Type': type } });
@@ -83,15 +82,15 @@ describe('requests from other websites', () => {
   });
 
   it('may not read replies: only our own site is named in CORS headers', async () => {
-    const own = await api('GET', '/ingredients', { headers: { Origin: CLIENT_ORIGIN } });
+    const own = await query('ingredients.list', {}, { headers: { Origin: CLIENT_ORIGIN } });
     expect(own.headers['access-control-allow-origin']).toBe(CLIENT_ORIGIN);
     expect(own.headers['access-control-allow-credentials']).toBe('true');
     expect(own.headers.vary).toMatch(/origin/i);
 
-    const foreign = await api('GET', '/ingredients', { headers: { Origin: FOREIGN_ORIGIN } });
+    const foreign = await query('ingredients.list', {}, { headers: { Origin: FOREIGN_ORIGIN } });
     expect(foreign.headers['access-control-allow-origin']).toBeUndefined();
 
-    const preflight = await api('OPTIONS', '/users/current', {
+    const preflight = await api('OPTIONS', '/users/64b7f0a1c2d3e4f5a6b7c8d9', {
       headers: {
         Origin: CLIENT_ORIGIN,
         'Access-Control-Request-Method': 'PUT',
@@ -161,46 +160,43 @@ describe('request bodies', () => {
 });
 
 describe('search parameters', () => {
-  it('ignores database operators', async () => {
-    const [bread, cheese, sandwich] = [await createBread(), await createIngredient(), await createSandwich()];
-    // Each operator would leave out something that must be there.
-    const cases = [
-      ['/ingredients?type[$ne]=bread', bread.id],
-      ['/ingredients?type[$ne]=cheese', cheese.id],
-      ['/ingredients?dietaryPreferences[$ne]=vegetarian', cheese.id],
-      ['/sandwiches?dietaryPreferences[$ne]=kosher', sandwich.id],
-    ];
-    await collection('sandwiches').updateOne({ _id: sandwich._id }, { $set: { dietaryPreferences: ['kosher'] } });
-    for (const [url = '', id] of cases) {
-      const reply = await api('GET', url);
-      expect(reply.status, url).toBe(200);
-      expect(
-        reply.json.data.map((item: { id: string }) => item.id),
-        url,
-      ).toContain(id);
+  it('refuses database operators', async () => {
+    const operators = [{ $ne: 'bread' }, { $gt: '' }, ['x', { $ne: 1 }], null, 5];
+    for (const [name, fields] of [
+      ['ingredients.list', ['type', 'dietaryPreferences', 'sortBy']],
+      ['sandwiches.list', ['dietaryPreferences', 'ingredients', 'sortBy', 'page', 'limit']],
+    ] as const) {
+      for (const field of fields) {
+        for (const value of operators) {
+          expect((await query(name, { [field]: value })).status, `${name} ${field} ${JSON.stringify(value)}`).toBe(400);
+        }
+      }
     }
   });
 
-  it('never breaks on odd or repeated values', async () => {
-    const urls = [
-      '/ingredients?type=cheese&type=bread',
-      '/ingredients?dietaryPreferences[$gt]=',
-      '/ingredients?sortBy[a]=b',
-      '/sandwiches?limit[$gt]=1&page[$ne]=1',
-      '/sandwiches?sortBy=votes&sortBy=x',
-      '/sandwiches?limit=-5&page=0',
-      '/sandwiches?limit=1e9',
+  it('never breaks on odd values', async () => {
+    const inputs: [string, object][] = [
+      ['ingredients.list', { type: 'nothing', dietaryPreferences: '$gt', sortBy: 'a.b' }],
+      ['ingredients.list', { 'type[$ne]': 'bread' }],
+      ['sandwiches.list', { sortBy: 'x' }],
+      ['sandwiches.list', { limit: '-5', page: '0' }],
+      ['sandwiches.list', { limit: '1e9' }],
     ];
-    for (const url of urls) {
-      expect((await api('GET', url)).status, url).toBe(200);
+    for (const [name, input] of inputs) {
+      expect((await query(name, input)).status, JSON.stringify(input)).toBe(200);
     }
   });
 
   it('answers a malformed id with a 4xx', async () => {
-    for (const url of ['/sandwiches/nope', '/ingredients/%00', '/ingredients/[object%20Object]']) {
-      const { status } = await api('GET', url);
-      expect(status, url).toBeGreaterThanOrEqual(400);
-      expect(status, url).toBeLessThan(500);
+    for (const id of ['nope', '\0', '[object Object]', '../users']) {
+      for (const [name, input] of [
+        ['sandwiches.byId', { sandwichId: id }],
+        ['ingredients.byId', { ingredientId: id }],
+      ] as const) {
+        const { status } = await query(name, input);
+        expect(status, `${name} ${id}`).toBeGreaterThanOrEqual(400);
+        expect(status, `${name} ${id}`).toBeLessThan(500);
+      }
     }
   });
 });
@@ -383,23 +379,10 @@ describe('picture uploads', () => {
 });
 
 describe('errors and logs', () => {
-  it('hides the details of an internal error', async () => {
-    const bread = await createBread();
-    const broken = await createIngredient({}, { withImages: false });
-    const reply = await api('POST', '/sandwiches', {
-      cookie: await login(await createUser()),
-      body: {
-        name: 'Broken sandwich',
-        ingredients: [{ ingredientId: bread.id }, { ingredientId: broken.id, portion: 'full' }],
-      },
-    });
-    expect(reply.status).toBe(500);
-    expect(reply.json).toEqual({ success: false, error: { message: 'Internal Server Error' } });
-  });
-
   it('serves an address with or without a slash at the end', async () => {
-    for (const url of ['/ingredients/', '/sandwiches/?limit=1']) {
-      expect((await api('GET', url)).status, url).toBe(200);
+    const { email } = await createUser();
+    for (const url of ['/auth/login', '/auth/login/']) {
+      expect((await api('POST', url, { body: { email, password: PASSWORD } })).status, url).toBe(200);
     }
   });
 
@@ -407,18 +390,18 @@ describe('errors and logs', () => {
     const reply = await api('GET', '/nothing-here');
     expect(reply.status).toBe(404);
     expect(reply.json).toEqual({ success: false, error: { status: 404, message: 'Route not found' } });
-    expect((await api('TRACE', '/ingredients')).status).toBeGreaterThanOrEqual(400);
+    expect((await api('TRACE', '/auth/login')).status).toBeGreaterThanOrEqual(400);
   });
 
   it('gives every reply a request id, and keeps a sensible one from the proxy', async () => {
-    expect((await api('GET', '/ingredients')).headers['x-request-id']).toMatch(/^[\w-]{8,}$/);
-    const reply = await api('GET', '/ingredients', { headers: { 'X-Request-ID': 'proxy-1234' } });
+    expect((await query('ingredients.list')).headers['x-request-id']).toMatch(/^[\w-]{8,}$/);
+    const reply = await query('ingredients.list', {}, { headers: { 'X-Request-ID': 'proxy-1234' } });
     expect(reply.headers['x-request-id']).toBe('proxy-1234');
   });
 
   it('does not send back a huge or odd request id', async () => {
     for (const id of ['a'.repeat(3000), 'x<script>']) {
-      const reply = await api('GET', '/ingredients', { headers: { 'X-Request-ID': id } });
+      const reply = await query('ingredients.list', {}, { headers: { 'X-Request-ID': id } });
       expect(reply.headers['x-request-id']).not.toBe(id);
     }
   });

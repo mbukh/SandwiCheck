@@ -9,7 +9,9 @@ import {
   createUser,
   login,
   mailTo,
+  mutate,
   PASSWORD,
+  query,
   readUser,
   type Reply,
   type TestUser,
@@ -250,7 +252,7 @@ describe.concurrent('passwords', () => {
     expect((await change({ oldPassword: 'wrong-password', newPassword: 'new-password' })).status).toBe(401);
     expect((await change({ oldPassword: PASSWORD, newPassword: 'abcd' })).status).toBe(400);
     expect((await change({ oldPassword: PASSWORD, newPassword: 'new-password' })).status).toBe(200);
-    expect((await api('GET', '/users/current', { cookie })).status).toBe(401);
+    expect((await query('users.current', {}, { cookie })).status).toBe(401);
     expect((await tryLogin(user.email, 'new-password')).status).toBe(200);
   });
 
@@ -354,7 +356,7 @@ describe.concurrent('a mail link for an address that the account no longer has',
   it('an invite from before it does not outlive the reset by the owner', async () => {
     const user = await createUser();
     const cookie = await login(user);
-    const inviteToken = (await api('POST', '/auth/create-invite', { cookie })).json.data.token;
+    const inviteToken = (await mutate('session.createInvite', {}, { cookie })).data.token;
     const email = await moveTo(user, cookie);
     expect((await resetPassword({ email }, 'owner-password')).status).toBe(200);
     const late = await createUser();
@@ -367,9 +369,9 @@ describe.concurrent('families', () => {
   it('anybody becomes a parent with the first child, uses the app as the child, and switches back', async () => {
     const parent = await createUser();
     const cookie = await login(parent);
-    const whoIsActive = async (): Promise<unknown> => (await api('GET', '/auth/session', { cookie })).json.data;
-    const created = await api('POST', '/auth/create-child', { cookie, body: { name: 'Little One' } });
-    const child = created.json.data;
+    const whoIsActive = async (): Promise<unknown> => (await query('session.get', {}, { cookie })).data;
+    const created = await mutate('session.createChild', { name: 'Little One' }, { cookie });
+    const child = created.data;
     expect(child).toMatchObject({ name: 'Little One', isTetheredChild: true });
     expect(await whoIsActive()).toMatchObject({
       activeUser: { id: parent.id, roles: ['user', 'parent'], children: [{ id: child.id, name: 'Little One' }] },
@@ -377,15 +379,15 @@ describe.concurrent('families', () => {
       actingAsChild: false,
     });
 
-    await api('POST', '/auth/login-child', { cookie, body: { childId: child.id } });
+    await mutate('session.loginChild', { childId: child.id }, { cookie });
     expect(await whoIsActive()).toMatchObject({
       activeUser: { id: child.id },
       parentUser: { id: parent.id },
       actingAsChild: true,
     });
 
-    const back = await api('POST', '/auth/switch-to-parent', { cookie });
-    expect(back.json.data).toMatchObject({ id: parent.id, roles: ['user', 'parent'] });
+    const back = await mutate('session.switchToParent', {}, { cookie });
+    expect(back.data).toMatchObject({ id: parent.id, roles: ['user', 'parent'] });
   });
 
   it('a child with a login of their own starts no family, unless they are a parent too', async () => {
@@ -394,8 +396,8 @@ describe.concurrent('families', () => {
     const both = await createUser({ roles: ['user', 'child', 'parent'], parents: [parent._id] });
     const start = async (user: TestUser): Promise<number[]> => {
       const cookie = await login(user);
-      const invite = await api('POST', '/auth/create-invite', { cookie });
-      const created = await api('POST', '/auth/create-child', { cookie, body: { name: 'Little One' } });
+      const invite = await mutate('session.createInvite', {}, { cookie });
+      const created = await mutate('session.createChild', { name: 'Little One' }, { cookie });
       return [invite.status, created.status];
     };
     expect(await start(child)).toEqual([403, 403]);
@@ -407,7 +409,7 @@ describe.concurrent('families', () => {
     const { parent, child } = await createFamily();
     const other = await createFamily();
     const cookie = await login(parent);
-    const become = (childId: string): Promise<Reply> => api('POST', '/auth/login-child', { cookie, body: { childId } });
+    const become = (childId: string): Promise<Reply> => mutate('session.loginChild', { childId }, { cookie });
     expect((await become(other.child.id)).status).toBe(403);
     expect((await become(other.parent.id)).status).toBe(403);
     expect((await become(child.id)).status).toBe(200);
@@ -415,8 +417,8 @@ describe.concurrent('families', () => {
 
   it('an invite links once, and only with consent', async () => {
     const { parent } = await createFamily();
-    const invite = await api('POST', '/auth/create-invite', { cookie: await login(parent) });
-    const inviteToken = invite.json.data.token;
+    const invite = await mutate('session.createInvite', {}, { cookie: await login(parent) });
+    const inviteToken = invite.data.token;
     expect(JSON.stringify(await readUser(parent))).not.toContain(inviteToken);
 
     const [silent, willing, late] = [await createUser(), await createUser(), await createUser()];

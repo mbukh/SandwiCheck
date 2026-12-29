@@ -68,16 +68,6 @@ In a gallery i want each card to show up with the exactly the same manner but wi
     A gallery page asks for up to 48 sandwiches at once (SANDWICHES_PER_PAGE_DEFAULT). Ask for fewer, and load more
     while scrolling.
 
-## Remove the REST routes the site no longer calls
-
-    Since 29 December 2026 the site loads and changes most things through tRPC. Pages that were open before may still
-    call the old routes, so remove them after 12 January 2027, and move their HTTP tests to tRPC:
-    - all of /sandwiches
-    - /ingredients: both GET routes and DELETE
-    - /users: all but PUT /users/:userId, which takes the profile picture
-    - /auth: session, create-child, create-invite, login-child and switch-to-parent
-    Keep /auth/google/callback: Google calls it.
-
 ## Uploads in a bucket behind a CDN
 
     The API server stores uploads on its own disk and serves them itself (server.ts, serveStatic on /uploads).

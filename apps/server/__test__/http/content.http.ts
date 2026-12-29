@@ -4,6 +4,7 @@ import { MAX_INGREDIENTS_COUNT } from '@sandwicheck/shared';
 import sharp from 'sharp';
 import { beforeAll, describe, expect, inject, it } from 'vitest';
 import {
+  type Answer,
   api,
   CLIENT_ORIGIN,
   collection,
@@ -15,8 +16,10 @@ import {
   formData,
   login,
   mailTo,
+  mutate,
   newId,
   png,
+  query,
   readUser,
   type Reply,
   send,
@@ -51,12 +54,12 @@ describe('sandwiches', () => {
     author = await createUser({ name: 'Anna Author' });
     cookie = await login(author);
   });
-  const save = (body: object): Promise<Reply> => api('POST', '/sandwiches', { cookie, body });
+  const save = (body: object): Promise<Answer> => mutate('sandwiches.create', body, { cookie });
 
   it('are saved with a picture, the author and the diet of all layers', async () => {
     const reply = await save({ name: ' Lunch ', ingredients: layers(), comment: 'line one\nline two' });
-    expect(reply.status).toBe(201);
-    const { data } = reply.json;
+    expect(reply.status).toBe(200);
+    const { data } = reply;
     expect(data).toMatchObject({
       name: 'Lunch',
       comment: 'line one\nline two',
@@ -66,7 +69,7 @@ describe('sandwiches', () => {
     expect(data.dietaryPreferences.toSorted()).toEqual(['kosher', 'vegetarian']);
     expect(await uploaded('sandwiches')).toContain(data.image);
     expect((await send('GET', `/uploads/sandwiches/${data.image}`)).status).toBe(200);
-    expect((await api('GET', `/sandwiches/${data.id}`)).json.data).toEqual(data);
+    expect((await query('sandwiches.byId', { sandwichId: data.id })).data).toEqual(data);
     expect(((await readUser(author)).sandwiches as unknown[]).map(String)).toContain(data.id);
   });
 
@@ -94,19 +97,19 @@ describe('sandwiches', () => {
       ...fillings.map(({ id }) => ({ ingredientId: id, portion: 'double' })),
     ];
     const reply = await save({ name: 'Tower', ingredients });
-    expect(reply.status).toBe(201);
-    expect((await send('GET', `/uploads/sandwiches/${reply.json.data.image}`)).status).toBe(200);
+    expect(reply.status).toBe(200);
+    expect((await send('GET', `/uploads/sandwiches/${reply.data.image}`)).status).toBe(200);
 
     const tooMany = [...ingredients, { ingredientId: cheese.id, portion: 'half' }];
     expect((await save({ name: 'Tower', ingredients: tooMany })).status).toBe(400);
   });
 
   it('can have one ingredient in many layers, each with its own portion', async () => {
-    const saveCheese = async (...portions: string[]): Promise<Reply['json']> => {
+    const saveCheese = async (...portions: string[]): Promise<Answer['data']> => {
       const cheeses = portions.map((portion) => ({ ingredientId: cheese.id, portion }));
       const reply = await save({ name: 'Cheesy', ingredients: [{ ingredientId: bread.id }, ...cheeses] });
-      expect(reply.status, portions.join(', ')).toBe(201);
-      return reply.json.data;
+      expect(reply.status, portions.join(', ')).toBe(200);
+      return reply.data;
     };
     const mixed = await saveCheese('half', 'double');
     expect(mixed.ingredients.slice(1).map(({ portion }: { portion: string }) => portion)).toEqual(['half', 'double']);
@@ -119,15 +122,15 @@ describe('sandwiches', () => {
   it('can be changed by the author for some time, and the old picture goes', async () => {
     const own = await createIngredient();
     const mine = [...layers(), { ingredientId: own.id, portion: 'double' }];
-    const { data } = (await save({ name: 'First', ingredients: mine })).json;
-    const update = (): Promise<Reply> =>
-      api('PUT', `/sandwiches/${data.id}`, { cookie, body: { name: 'Second', ingredients: layers().slice(0, 2) } });
+    const { data } = await save({ name: 'First', ingredients: mine });
+    const change = { sandwichId: data.id, name: 'Second', ingredients: layers().slice(0, 2) };
+    const update = (): Promise<Answer> => mutate('sandwiches.update', change, { cookie });
     const copy = data.image.replace('.png', '.webp');
     expect((await send('GET', `/uploads/webp/650/sandwiches/${copy}`)).status).toBe(200);
     expect(await uploaded('webp/650/sandwiches')).toContain(copy);
     const reply = await update();
-    expect(reply.json.data).toMatchObject({ name: 'Second', id: data.id });
-    expect(reply.json.data.image).not.toBe(data.image);
+    expect(reply.data).toMatchObject({ name: 'Second', id: data.id });
+    expect(reply.data.image).not.toBe(data.image);
     expect(await uploaded('sandwiches')).not.toContain(data.image);
     expect(await uploaded('webp/650/sandwiches')).not.toContain(copy);
     expect((await send('GET', `/uploads/webp/650/sandwiches/${copy}`)).status).toBe(404);
@@ -137,9 +140,9 @@ describe('sandwiches', () => {
   });
 
   it('stay for everyone when the author removes them', async () => {
-    const { data } = (await save({ name: 'Leaving', ingredients: layers() })).json;
-    expect((await api('DELETE', `/sandwiches/${data.id}`, { cookie })).status).toBe(200);
-    const left = (await api('GET', `/sandwiches/${data.id}`)).json.data;
+    const { data } = await save({ name: 'Leaving', ingredients: layers() });
+    expect((await mutate('sandwiches.remove', { sandwichId: data.id }, { cookie })).status).toBe(200);
+    const left = (await query('sandwiches.byId', { sandwichId: data.id })).data;
     expect(left).toMatchObject({ name: 'Leaving', authorName: 'people' });
     expect(((await readUser(author)).sandwiches as unknown[]).map(String)).not.toContain(data.id);
   });
@@ -148,13 +151,14 @@ describe('sandwiches', () => {
     const { id } = await createSandwich();
     const voter = await createUser();
     const voterCookie = await login(voter);
-    const vote = (): Promise<Reply> => api('POST', `/sandwiches/${id}/vote`, { cookie: voterCookie });
+    const vote = (sandwichId = id): Promise<Answer> =>
+      mutate('sandwiches.vote', { sandwichId }, { cookie: voterCookie });
     const replies = await Promise.all([vote(), vote(), vote()]);
     expect(replies.map(({ status }) => status)).toEqual([200, 200, 200]);
-    expect((await vote()).json.data.votesCount).toBe(1);
+    expect((await vote()).data.votesCount).toBe(1);
     expect(((await readUser(voter)).favoriteSandwiches as unknown[]).map(String)).toEqual([id]);
-    expect((await api('POST', `/sandwiches/${newId().toString()}/vote`, { cookie: voterCookie })).status).toBe(404);
-    expect((await api('POST', '/sandwiches/nope/vote', { cookie: voterCookie })).status).toBe(400);
+    expect((await vote(newId().toString())).status).toBe(404);
+    expect((await vote('nope')).status).toBe(400);
   });
 
   it('are listed by date or votes, filtered and in pages', async () => {
@@ -170,17 +174,16 @@ describe('sandwiches', () => {
       return id;
     };
     const [older, newer] = [await make('Older', 7, 10), await make('Newer', 3, 5)];
-    const list = async (query: string): Promise<string[]> => {
-      const reply = await api('GET', `/sandwiches?ingredients=${topping.id}${query}`);
-      expect(reply.json.count).toBe(reply.json.data.length);
-      return reply.json.data.map(({ id }: { id: string }) => id);
+    const list = async (filter: object = {}): Promise<string[]> => {
+      const { data } = await query('sandwiches.list', { ingredients: topping.id, ...filter });
+      return data.map(({ id }: { id: string }) => id);
     };
-    expect(await list('')).toEqual([newer, older]);
-    expect(await list('&sortBy=votesCount')).toEqual([older, newer]);
-    expect(await list('&limit=1&page=2')).toEqual([older]);
-    expect(await list('&dietaryPreferences=halal')).toEqual([newer, older]);
-    expect(await list('&dietaryPreferences=halal|vegan')).toEqual([]);
-    expect((await api('GET', '/sandwiches?limit=100000')).json.count).toBeLessThanOrEqual(100);
+    expect(await list()).toEqual([newer, older]);
+    expect(await list({ sortBy: 'votesCount' })).toEqual([older, newer]);
+    expect(await list({ limit: '1', page: '2' })).toEqual([older]);
+    expect(await list({ dietaryPreferences: 'halal' })).toEqual([newer, older]);
+    expect(await list({ dietaryPreferences: 'halal|vegan' })).toEqual([]);
+    expect((await query('sandwiches.list', { limit: '100000' })).data.length).toBeLessThanOrEqual(100);
   });
 });
 
@@ -236,15 +239,16 @@ describe('WebP copies of pictures', () => {
 
 describe('ingredients', () => {
   it('are listed with a filter by type and diet, without internal fields', async () => {
-    const all = (await api('GET', '/ingredients')).json.data;
+    const all = (await query('ingredients.list')).data;
     expect(all.length).toBeGreaterThanOrEqual(3);
     expect(all[0]).not.toHaveProperty('_id');
-    const breads = (await api('GET', '/ingredients?type=bread')).json.data;
+    const breads = (await query('ingredients.list', { type: 'bread' })).data;
     expect(new Set(breads.map(({ type }: { type: string }) => type))).toEqual(new Set(['bread']));
-    const vegan = (await api('GET', '/ingredients?dietaryPreferences=vegan,kosher')).json.data;
+    const vegan = (await query('ingredients.list', { dietaryPreferences: 'vegan,kosher' })).data;
     expect(vegan.map(({ id }: { id: string }) => id)).toEqual(expect.arrayContaining([bread.id, tomato.id]));
-    expect((await api('GET', `/ingredients/${cheese.id}`)).json.data.id).toBe(cheese.id);
-    expect((await api('GET', `/ingredients/${newId().toString()}`)).status).toBe(404);
+    const get = (ingredientId: string): Promise<Answer> => query('ingredients.byId', { ingredientId });
+    expect((await get(cheese.id)).data.id).toBe(cheese.id);
+    expect((await get(newId().toString())).status).toBe(404);
   });
 
   it('are added, changed and removed by an admin, with their pictures', async () => {
@@ -273,7 +277,7 @@ describe('ingredients', () => {
     const swapped = await api('PUT', `/ingredients/${id}`, { cookie, ...formData({ ...fields, type: 'cheese' }) });
     expect(swapped.status).toBe(400);
 
-    expect((await api('DELETE', `/ingredients/${id}`, { cookie })).status).toBe(200);
+    expect((await mutate('ingredients.remove', { ingredientId: id }, { cookie })).status).toBe(200);
     expect(await pictures()).toEqual([]);
     expect(await uploaded('webp/650/ingredients')).not.toContain(`${imageBase}.webp`);
   });
@@ -291,7 +295,10 @@ describe('ingredients', () => {
       { field: 'imageRoundFull', content: await png(20) },
       { field: 'imageRoundHalf', content: await png(20) },
     ];
-    expect((await api('PUT', `/ingredients/${id}`, { cookie, ...formData(fields, files) })).status).toBe(500);
+    const failed = await api('PUT', `/ingredients/${id}`, { cookie, ...formData(fields, files) });
+    expect(failed.status).toBe(500);
+    // Nothing about the reason, which names a folder of the server.
+    expect(failed.json).toEqual({ success: false, error: { message: 'Internal Server Error' } });
     for (const portion of ['full', 'double']) {
       expect((await send('GET', `/uploads/ingredients/${imageBase}_round_${portion}.png`)).status, portion).toBe(200);
     }
@@ -302,8 +309,8 @@ describe('ingredients', () => {
 
   it('cannot be removed while a sandwich uses them', async () => {
     const admin = await login(await createUser({ roles: ['user', 'admin'] }));
-    await api('POST', '/sandwiches', { cookie: admin, body: { name: 'Uses all', ingredients: layers() } });
-    expect((await api('DELETE', `/ingredients/${cheese.id}`, { cookie: admin })).status).toBe(400);
+    await mutate('sandwiches.create', { name: 'Uses all', ingredients: layers() }, { cookie: admin });
+    expect((await mutate('ingredients.remove', { ingredientId: cheese.id }, { cookie: admin })).status).toBe(400);
   });
 });
 
@@ -312,10 +319,10 @@ describe('profiles', () => {
     const { parent, child } = await createFamily();
     const cookie = await login(parent);
     await createSandwich(parent);
-    for (const url of ['/users/current', `/users/${parent.id}`]) {
-      const reply = await api('GET', url, { cookie });
-      expect(reply.json.data).toMatchObject({ id: parent.id, children: [{ id: child.id }] });
-      expect(reply.json.data.sandwiches[0].name).toBe('Test sandwich');
+    for (const name of ['users.current', 'users.byId']) {
+      const reply = await query(name, { userId: parent.id }, { cookie });
+      expect(reply.data).toMatchObject({ id: parent.id, children: [{ id: child.id }] });
+      expect(reply.data.sandwiches[0].name).toBe('Test sandwich');
       expect(reply.text).not.toMatch(/\$2[aby]\$|"password"|Token|passwordChangedAt/);
     }
   });
@@ -390,7 +397,7 @@ describe('profiles', () => {
     const { parent, child } = await createFamily();
     // Two browsers of the parent: on one they use the app as the child.
     const [parentCookie, childCookie] = [await login(parent), await login(parent)];
-    await api('POST', '/auth/login-child', { cookie: childCookie, body: { childId: child.id } });
+    await mutate('session.loginChild', { childId: child.id }, { cookie: childCookie });
     const update = (cookie: string, body: object): Promise<Reply> => api('PUT', `/users/${child.id}`, { cookie, body });
     expect((await update(childCookie, { dietaryPreferences: ['vegan'] })).status).toBe(403);
     expect((await update(childCookie, { canChangeDiet: true })).status).toBe(403);
@@ -431,11 +438,11 @@ describe('profiles', () => {
     const { parent, child } = await createFamily();
     const { _id } = await createSandwich(parent);
     const cookie = await login(parent);
-    expect((await api('DELETE', `/users/${parent.id}`, { cookie })).status).toBe(200);
+    expect((await mutate('users.remove', { userId: parent.id }, { cookie })).status).toBe(200);
     expect(await collection('users').findOne({ _id: parent._id })).toBeNull();
     expect((await collection('sandwiches').findOne({ _id }))?.authorName).toBe('people');
     expect((await readUser(child)).parents).toEqual([]);
-    expect((await api('GET', '/users/current', { cookie })).status).toBe(401);
+    expect((await query('users.current', {}, { cookie })).status).toBe(401);
   });
 });
 
@@ -444,19 +451,21 @@ describe('the week menu', () => {
     const user = await createUser();
     const cookie = await login(user);
     const { id: sandwichId } = await createSandwich();
-    const call = (method: string, day = 'monday', body?: object): Promise<Reply> =>
-      api(method, `/users/${user.id}/week-menu/${day}`, { cookie, body: body ?? { sandwichId } });
-    expect((await call('PUT')).json.data).toMatchObject([{ sandwichId, quantity: 1 }]);
-    expect((await call('PUT')).json.data).toMatchObject([{ sandwichId, quantity: 2 }]);
-    expect((await call('DELETE')).json.data).toMatchObject([{ sandwichId, quantity: 1 }]);
-    expect((await call('DELETE')).json.data).toEqual([]);
-    expect((await call('DELETE')).status).toBe(400);
-    expect((await call('PUT', 'someday')).status).toBe(400);
-    expect((await call('PUT', 'monday', {})).status).toBe(400);
-    expect((await call('PUT', 'monday', { sandwichId: newId().toString() })).status).toBe(404);
+    const change = (name: string, input: object): Promise<Answer> =>
+      mutate(name, { userId: user.id, day: 'monday', sandwichId, ...input }, { cookie });
+    const add = (input = {}): Promise<Answer> => change('users.addToWeekMenu', input);
+    const remove = (): Promise<Answer> => change('users.removeFromWeekMenu', {});
+    expect((await add()).data).toMatchObject([{ sandwichId, quantity: 1 }]);
+    expect((await add()).data).toMatchObject([{ sandwichId, quantity: 2 }]);
+    expect((await remove()).data).toMatchObject([{ sandwichId, quantity: 1 }]);
+    expect((await remove()).data).toEqual([]);
+    expect((await remove()).status).toBe(400);
+    expect((await add({ day: 'someday' })).status).toBe(400);
+    expect((await add({ sandwichId: undefined })).status).toBe(400);
+    expect((await add({ sandwichId: newId().toString() })).status).toBe(404);
     for (let count = 0; count < 10; count++) {
-      expect((await call('PUT', 'friday')).status).toBe(200);
+      expect((await add({ day: 'friday' })).status).toBe(200);
     }
-    expect((await call('PUT', 'friday')).status).toBe(400);
+    expect((await add({ day: 'friday' })).status).toBe(400);
   });
 });

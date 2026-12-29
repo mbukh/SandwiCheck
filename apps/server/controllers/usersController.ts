@@ -24,7 +24,7 @@ import { forgetUserSessions } from '#utils/sessions.ts';
 
 /*
  * @desc    Get all users
- * @route   GET /api/users
+ * @route   tRPC users.list
  * @access  Private/Admin
  */
 export const getUsers = async (): Promise<UserDocument[]> => {
@@ -34,8 +34,7 @@ export const getUsers = async (): Promise<UserDocument[]> => {
 
 /*
  * @desc    Get single user
- * @route   GET /api/users/:userId
- * @route   GET /api/current
+ * @route   tRPC users.byId, users.current
  * @access  Private +Parents
  */
 export const getUser = async (userId: string): Promise<UserDocument> => {
@@ -54,7 +53,7 @@ export const getUser = async (userId: string): Promise<UserDocument> => {
 
 /*
  * @desc    Update user
- * @route   PUT /api/users/:userId
+ * @route   tRPC users.update, and PUT /api/v1/users/:userId with a picture
  * @access  Private +Parents
  */
 export const updateUser = async (
@@ -257,7 +256,7 @@ export const updateUser = async (
 
 /*
  * @desc    Delete user
- * @route   DELETE /api/users/:userId
+ * @route   tRPC users.remove
  * @access  Private / User
  */
 export const deleteUser = async (userId: string): Promise<void> => {

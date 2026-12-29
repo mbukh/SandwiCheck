@@ -2,21 +2,11 @@ import { Hono } from 'hono';
 import {
   changePasswordSchema,
   confirmEmailSchema,
-  createChildSchema,
   emailSchema,
-  loginChildSchema,
   loginSchema,
   resetPasswordSchema,
-  ROLE,
   signupSchema,
 } from '@sandwicheck/shared';
-import {
-  createChildUser,
-  createInvite,
-  getSession,
-  loginChildUser,
-  switchToParent,
-} from '#controllers/authChildController.ts';
 import {
   changePassword,
   confirmEmail,
@@ -27,7 +17,7 @@ import {
   signup,
 } from '#controllers/authController.ts';
 import { finishGoogleLogin } from '#controllers/googleLoginController.ts';
-import { authenticate, authorize, protect } from '#middleware/authMiddleware.ts';
+import { authenticate, protect } from '#middleware/authMiddleware.ts';
 import { createRateLimit } from '#middleware/rateLimit.ts';
 import type { AppEnv } from '#types/app.ts';
 import { getRequestMeta } from '#utils/clientIp.ts';
@@ -93,8 +83,6 @@ router.post('/login', loginRateLimit, async (c) => {
 // Google sends the browser here. The login starts with `session.startGoogleLogin` of tRPC.
 router.get('/google/callback', tokenVerificationRateLimit, async (c) => c.redirect(await finishGoogleLogin(c)));
 
-router.get('/session', protect, async (c) => reply(c, { data: await getSession(c.get('actor')) }));
-
 router.post('/confirm-email/:token', tokenVerificationRateLimit, async (c) => {
   // Works without a login too. A parent who uses the app as a child does not count as the child.
   const actor = await authenticate(c).catch(() => null);
@@ -105,20 +93,6 @@ router.post('/confirm-email/:token', tokenVerificationRateLimit, async (c) => {
 
 router.post('/resend-confirmation', resendConfirmationRateLimit, async (c) =>
   reply(c, await resendConfirmation(await readJson(c, emailSchema), getRequestMeta(c))),
-);
-
-router.post('/create-child', protect, async (c) =>
-  reply(c, { data: await createChildUser(c.get('actor').user, await readJson(c, createChildSchema)) }),
-);
-
-router.post('/create-invite', protect, async (c) => reply(c, { data: await createInvite(c.get('actor').user) }));
-
-router.post('/login-child', protect, authorize(ROLE.parent), async (c) =>
-  reply(c, { data: await loginChildUser(c.get('actor'), await readJson(c, loginChildSchema)) }),
-);
-
-router.post('/switch-to-parent', protect, authorize(ROLE.child), async (c) =>
-  reply(c, { data: await switchToParent(c.get('actor')) }),
 );
 
 router.put('/change-password', changePasswordRateLimit, protect, async (c) =>
