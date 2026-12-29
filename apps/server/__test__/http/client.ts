@@ -245,14 +245,23 @@ export const formData = (
 
 // ==== Mail ==== //
 
-/** The newest mail to an address, with line wrapping undone. Undefined when none arrives in time. */
-export const mailTo = async (email: string, { waitMs = 2000 } = {}): Promise<string | undefined> => {
+type MailPage = 'confirm-email' | 'reset-password';
+
+/**
+ * The newest mail to an address, with line wrapping undone. Undefined when none arrives in time.
+ * Two mails sent right after each other can arrive in any order: `page` takes the one with a link to that page.
+ */
+export const mailTo = async (
+  email: string,
+  { waitMs = 2000, page }: { waitMs?: number; page?: MailPage } = {},
+): Promise<string | undefined> => {
   for (let waited = 0; ; waited += 100) {
     const files = (await fs.readdir(inject('mailDir'))).toSorted().toReversed();
     for (const file of files) {
-      const mail = await fs.readFile(path.join(inject('mailDir'), file), 'utf8');
-      if (mail.toLowerCase().includes(`to: ${email.toLowerCase()}`)) {
-        return mail.replaceAll('=\r\n', '').replaceAll('=3D', '=');
+      const content = await fs.readFile(path.join(inject('mailDir'), file), 'utf8');
+      const mail = content.replaceAll('=\r\n', '').replaceAll('=3D', '=');
+      if (mail.toLowerCase().includes(`to: ${email.toLowerCase()}`) && (!page || mail.includes(`/${page}/`))) {
+        return mail;
       }
     }
     if (waited >= waitMs) {
@@ -262,7 +271,7 @@ export const mailTo = async (email: string, { waitMs = 2000 } = {}): Promise<str
   }
 };
 
-export const tokenIn = (mail: string | undefined, page: 'confirm-email' | 'reset-password'): string => {
+export const tokenIn = (mail: string | undefined, page: MailPage): string => {
   const token = mail?.match(new RegExp(`/${page}/([a-f0-9]+)`))?.[1];
   if (!token) {
     throw new Error(`No ${page} link in: ${mail}`);
