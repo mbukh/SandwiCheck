@@ -809,6 +809,12 @@ describe('logging in with Google', () => {
     await openPage(`/login?google=${GOOGLE_RESULT.unconfirmed}`);
     expect(await screen.findByRole('alert')).toHaveTextContent(/not confirmed yet/);
   });
+
+  it.each(['__proto__', 'constructor', '{"toString":1}'])('still shows the login for ?google=%s', async (result) => {
+    await openPage(`/login?google=${encodeURIComponent(result)}`);
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });
 
 describe('password reset', () => {

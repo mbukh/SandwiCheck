@@ -7,15 +7,19 @@ import useReturnTo from '@/hooks/use-return-to';
 import { api, toResult, trpc } from '@/services/trpc';
 
 /** By `?google=`, for a login that came back without success. */
-const MESSAGES: Record<string, string> = {
-  [GOOGLE_RESULT.cancelled]: 'You stopped the login with Google. Nothing has changed.',
-  [GOOGLE_RESULT.failed]: 'The login with Google did not work. Please try again.',
-  [GOOGLE_RESULT.unconfirmed]:
+const MESSAGES = new Map<unknown, string>([
+  [GOOGLE_RESULT.cancelled, 'You stopped the login with Google. Nothing has changed.'],
+  [GOOGLE_RESULT.failed, 'The login with Google did not work. Please try again.'],
+  [
+    GOOGLE_RESULT.unconfirmed,
     'This email is not confirmed yet. Open the link in our mail or use "Forgot password?", then Google works too.',
-  [GOOGLE_RESULT.invited]:
+  ],
+  [
+    GOOGLE_RESULT.invited,
     'Somebody added this email to their family. They can see and change the account. If you know them, open the link in our mail or use "Forgot password?", then Google works too.',
-  [GOOGLE_RESULT.usePassword]: 'Google cannot tell us for sure who owns this email. Please use a password instead.',
-};
+  ],
+  [GOOGLE_RESULT.usePassword, 'Google cannot tell us for sure who owns this email. Please use a password instead.'],
+]);
 
 interface GoogleLoginProps {
   /** To join the family of an invite. */
@@ -40,11 +44,11 @@ const GoogleLogin = ({ wish, problem }: GoogleLoginProps): React.JSX.Element | n
     if (res.data) {
       globalThis.location.assign(res.data.url);
     } else {
-      showError(res.error?.message ?? MESSAGES[GOOGLE_RESULT.failed]!);
+      showError(res.error?.message ?? MESSAGES.get(GOOGLE_RESULT.failed)!);
     }
   };
 
-  const message = MESSAGES[google ?? ''];
+  const message = MESSAGES.get(google);
 
   return (
     <>
