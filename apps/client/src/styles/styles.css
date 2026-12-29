@@ -562,6 +562,8 @@ input[type='checkbox'] {
 .modal__stage {
   margin: auto;
   pointer-events: none;
+  /* A layer of its own: without it, Safari may leave out everything but the sandwich. */
+  position: relative;
   width: 100%;
 }
 
