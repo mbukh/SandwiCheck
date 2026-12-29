@@ -224,6 +224,27 @@
   width: var(--photo-width);
 }
 
+.builder-photo[data-loaded='false'] {
+  animation: none;
+  visibility: hidden;
+}
+
+/* The strip next to its label, until the photo of a layer is there. Not while saving, which waits for animations. */
+.builder-stack:is([data-view='spread'], [data-view='editing'])
+  .builder-layer:has(> .builder-photo[data-loaded='false']:only-child)::before {
+  animation:
+    placeholder 300ms ease-out 300ms backwards,
+    placeholder-pulse 900ms ease-in-out 600ms infinite alternate;
+  background: rgb(255 255 255 / 35%);
+  border-radius: 999px;
+  content: '';
+  bottom: 0.25rem;
+  height: calc(var(--step) - 0.5rem);
+  left: 0;
+  position: absolute;
+  width: var(--food-width);
+}
+
 .builder-stack[data-swiping='true'] .builder-photo {
   transition: none;
 }

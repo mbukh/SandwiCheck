@@ -12,6 +12,9 @@
       content="SandwiCheck - the ultimate app for effortless sandwich scheduling, perfect for busy families."
     />
 
+    <!-- Every page asks the API first thing, so the browser connects to it while the app still loads. -->
+    <link rel="preconnect" href="%VITE_API_SERVER%" />
+
     <!--  Essential META Tags -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://sandwicheck.app" />

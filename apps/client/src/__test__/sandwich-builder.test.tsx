@@ -115,6 +115,16 @@ describe('SandwichBuilder', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
+  it.each(['load', 'error'] as const)('waits for the photo of a layer until its %s', (type) => {
+    renderBuilder(rye);
+    const photo = document.querySelector('.builder-photo')!;
+    expect(photo).toHaveAttribute('data-loaded', 'false');
+
+    fireEvent[type](photo);
+
+    expect(photo).toHaveAttribute('data-loaded', 'true');
+  });
+
   it('applies a new ingredient and portion on Done', () => {
     renderBuilder(rye, beef, pickles);
 

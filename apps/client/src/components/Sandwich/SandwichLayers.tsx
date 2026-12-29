@@ -18,6 +18,8 @@ interface SandwichLayersProps {
  */
 const SandwichLayers = ({ sandwich, ingredientsRawList }: SandwichLayersProps): React.JSX.Element => {
   const layersRef = useRef<HTMLSpanElement>(null);
+  // The whole picture comes first: on a slow connection the layers would hold it up.
+  const [isPictureSettled, setIsPictureSettled] = useState(!sandwich.image);
   const [loading, setLoading] = useState<'pending' | 'done' | 'failed'>('pending');
   // Undefined until somebody presses it, or until it comes apart by itself.
   const [isApart, setIsApart] = useState<boolean>();
@@ -28,6 +30,9 @@ const SandwichLayers = ({ sandwich, ingredientsRawList }: SandwichLayersProps): 
 
   // The layers take the place of the whole picture only when all of them can be drawn at once.
   useEffect(() => {
+    if (!isPictureSettled) {
+      return;
+    }
     let isCurrent = true;
     const images = [...(layersRef.current?.querySelectorAll('img') ?? [])];
     const finish = (result: 'done' | 'failed') => () => isCurrent && setLoading(result);
@@ -35,12 +40,20 @@ const SandwichLayers = ({ sandwich, ingredientsRawList }: SandwichLayersProps): 
     return () => {
       isCurrent = false;
     };
-  }, []);
+  }, [isPictureSettled]);
 
   const isReady = loading === 'done';
   useLean(layersRef, isReady && isApart === true);
 
-  const picture = <SandwichImage sandwich={sandwich} galleryPath="" isModal={true} />;
+  const picture = (
+    <SandwichImage
+      sandwich={sandwich}
+      galleryPath=""
+      isModal={true}
+      isTemporary={canComeApart}
+      onSettled={() => setIsPictureSettled(true)}
+    />
+  );
   if (!canComeApart) {
     return picture;
   }
@@ -61,7 +74,7 @@ const SandwichLayers = ({ sandwich, ingredientsRawList }: SandwichLayersProps): 
     >
       {picture}
       <span ref={layersRef} className="sandwich-layers__stack" aria-hidden="true">
-        {layers.map((ingredient, index) => (
+        {(isPictureSettled ? layers : []).map((ingredient, index) => (
           <img
             // The same ingredient can be used in more than one layer.
             key={index}

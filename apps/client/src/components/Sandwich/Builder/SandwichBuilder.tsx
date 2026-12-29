@@ -5,6 +5,7 @@ import { isBreadType, MAX_INGREDIENTS_COUNT } from '@sandwicheck/shared';
 import DietButton from '@/components/DietButton';
 import Icon from '@/components/Icon';
 import Loading from '@/components/Loading';
+import Page from '@/components/Page';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useSandwichContext } from '@/context/SandwichContext';
 import usePageTitle from '@/hooks/use-page-title';
@@ -13,11 +14,13 @@ import LayerEditor from './LayerEditor';
 import LayerStage from './LayerStage';
 import SandwichSaveModal from './SandwichSaveModal';
 
+const PAGE_TITLE = 'Create a sandwich';
+
 const canAnimateSave = (): boolean =>
   'startViewTransition' in document && !globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const SandwichBuilder = (): React.JSX.Element => {
-  usePageTitle('Create a sandwich');
+  usePageTitle(PAGE_TITLE);
   const [savePhase, setSavePhase] = useState<'idle' | 'combining' | 'open'>('idle');
   const { currentUser } = useAuthGlobalContext();
   const builderRef = useRef<HTMLDivElement>(null);
@@ -71,7 +74,11 @@ const SandwichBuilder = (): React.JSX.Element => {
   }, [activeId]);
 
   if (!areIngredientsReady || !isCurrentUserReady) {
-    return <Loading />;
+    return (
+      <Page title={PAGE_TITLE}>
+        <Loading />
+      </Page>
+    );
   }
 
   /** The layers close up into the picture of the finished sandwich, then the card appears around it. */
@@ -95,7 +102,7 @@ const SandwichBuilder = (): React.JSX.Element => {
     >
       <div className="builder-head">
         <div className="mx-auto max-w-xl">
-          <h1 className="text-shadow-10 pb-2 text-center text-lg uppercase md:pb-3">Create a sandwich</h1>
+          <h1 className="text-shadow-10 pb-2 text-center text-lg uppercase md:pb-3">{PAGE_TITLE}</h1>
 
           <div className="builder-toolbar" role="toolbar" aria-label="Sandwich actions">
             <button type="button" onClick={randomizeSandwich} disabled={isBusy}>

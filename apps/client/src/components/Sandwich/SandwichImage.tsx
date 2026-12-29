@@ -7,21 +7,34 @@ interface SandwichImageProps {
   sandwich: Sandwich;
   galleryPath: string;
   isModal: boolean;
+  /** Something sharper takes its place soon, so the file that the gallery has loaded already is enough. */
+  isTemporary?: boolean;
+  /** The picture is there, or there is none. */
+  onSettled?: () => void;
 }
 
-const SandwichImage = ({ sandwich, galleryPath, isModal }: SandwichImageProps): React.JSX.Element => {
+const SandwichImage = ({
+  sandwich,
+  galleryPath,
+  isModal,
+  isTemporary = false,
+  onSettled,
+}: SandwichImageProps): React.JSX.Element => {
   const navigate = useNavigate();
 
   const pictureName = sandwich.image?.replace(/\.png$/, '');
   const image = pictureName && (
     <img
-      loading="lazy"
+      loading={isModal ? 'eager' : 'lazy'}
+      fetchPriority={isModal ? 'high' : undefined}
       // How wide the picture is on the page.
-      sizes={isModal ? '(min-width: 768px) 24rem, 19rem' : '(min-width: 640px) 250px, 40vw'}
+      sizes={isModal && !isTemporary ? '(min-width: 768px) 24rem, 19rem' : '(min-width: 640px) 250px, 40vw'}
       srcSet={getSandwichPictureSrcSet(pictureName)}
       src={getPictureUrl('sandwiches', pictureName, 500)}
       className="size-full object-contain drag-none"
       alt={sandwich.name}
+      onLoad={onSettled}
+      onError={onSettled}
     />
   );
 

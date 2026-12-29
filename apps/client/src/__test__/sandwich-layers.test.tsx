@@ -28,8 +28,12 @@ const finishLoading = (count = loads.length): Promise<void> =>
   });
 
 const getButton = (): HTMLElement => screen.getByRole('button', { name: 'Show the layers' });
+const getLayers = (): HTMLImageElement[] => [
+  ...document.querySelectorAll<HTMLImageElement>('[aria-hidden="true"] img'),
+];
 const show = (ingredientsRawList = catalog): void => {
   render(<SandwichLayers sandwich={sandwich} ingredientsRawList={ingredientsRawList} />);
+  fireEvent.load(screen.getByAltText('Club'));
 };
 
 describe('SandwichLayers', () => {
@@ -48,13 +52,27 @@ describe('SandwichLayers', () => {
 
   it('draws every layer from the bread up, in the shape of the bread and in its own portion', () => {
     show();
-    const pictures = [...document.querySelectorAll<HTMLImageElement>('[aria-hidden="true"] img')];
-    expect(pictures.map((picture) => picture.src.split('/').at(-1))).toEqual([
+    expect(getLayers().map((picture) => picture.src.split('/').at(-1))).toEqual([
       'rye_sliced.webp',
       'swiss_round_half.webp',
       'ham_round_full.webp',
       'swiss_round_double.webp',
     ]);
+  });
+
+  it.each(['load', 'error'] as const)('asks for the layers only after the %s of the whole picture', (type) => {
+    render(<SandwichLayers sandwich={sandwich} ingredientsRawList={catalog} />);
+    expect(getLayers()).toHaveLength(0);
+    fireEvent[type](screen.getByAltText('Club'));
+    expect(getLayers()).toHaveLength(4);
+    expect(loads).toHaveLength(4);
+  });
+
+  it('comes apart also when there is no whole picture', async () => {
+    render(<SandwichLayers sandwich={{ ...sandwich, image: '' }} ingredientsRawList={catalog} />);
+    await finishLoading();
+    fireEvent.click(getButton());
+    expect(getButton()).toHaveAttribute('data-view', 'apart');
   });
 
   it('invites with a shake when all layers are loaded, and then comes apart', async () => {
@@ -133,6 +151,7 @@ describe('SandwichLayers', () => {
           <SandwichLayers sandwich={sandwich} ingredientsRawList={catalog} />
         </div>,
       );
+      fireEvent.load(screen.getByAltText('Club'));
       await finishLoading();
     };
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SandwichModal from '@/components/Sandwich/SandwichModal';
 import { queryClient } from '@/services/trpc';
 import type { Sandwich } from '@/types/domain';
@@ -63,6 +63,37 @@ describe('SandwichModal', () => {
     expect(await screen.findByText("This sandwich doesn't exist or was removed.")).toBeInTheDocument();
     expect(screen.queryByText(/DRAFT SANDWICH/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
+  });
+
+  describe('of a sandwich that the gallery has already', () => {
+    const show = (): void => {
+      render(<SandwichModal knownSandwich={{ name: 'Known BLT' } as Sandwich} />, { wrapper: WithQueries });
+    };
+
+    it('shows it at once, and then its newest version', async () => {
+      const answer = Promise.withResolvers<Response>();
+      getSandwich.mockImplementation(() => answer.promise);
+      show();
+      expect(screen.getByText('card:Known BLT')).toBeInTheDocument();
+
+      answer.resolve(data({ name: 'Newer BLT' }));
+      expect(await screen.findByText('card:Newer BLT')).toBeInTheDocument();
+    });
+
+    it('keeps it when the connection fails', async () => {
+      getSandwich.mockImplementation(() => refusal(500, 'err'));
+      show();
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(getSandwich).toHaveBeenCalled();
+      expect(screen.getByText('card:Known BLT')).toBeInTheDocument();
+    });
+
+    it('says so when it is gone', async () => {
+      getSandwich.mockImplementation(() => refusal(404, 'err'));
+      show();
+      expect(await screen.findByText("This sandwich doesn't exist or was removed.")).toBeInTheDocument();
+      expect(screen.queryByText('card:Known BLT')).not.toBeInTheDocument();
+    });
   });
 
   it('shows a retryable error on a non-404 failure', async () => {

@@ -22,7 +22,7 @@ interface SandwichCardProps {
 
 const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCardProps): React.JSX.Element => {
   const { currentUser, setCurrentUser, openSignupPrompt } = useAuthGlobalContext();
-  const { ingredientsRawList } = useIngredientsGlobalContext();
+  const { ingredientsRawList, areIngredientsReady } = useIngredientsGlobalContext();
   const { showError } = useToast();
 
   const [votesCount, setVotesCount] = useState(sandwich.votesCount);
@@ -144,6 +144,7 @@ const SandwichCard = ({ index, sandwich, galleryPath = '', isModal }: SandwichCa
                 type="button"
                 className="btn-wrapper press fade-in"
                 onClick={copyThisSandwichHandler}
+                disabled={!areIngredientsReady}
                 aria-label="Copy this sandwich"
                 title="Copy this sandwich"
               >

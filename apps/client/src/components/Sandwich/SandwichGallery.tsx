@@ -3,10 +3,10 @@ import { Link, useMatchRoute, useNavigate, useSearch } from '@tanstack/react-rou
 import CardGrid from '@/components/CardGrid';
 import DietButton from '@/components/DietButton';
 import Icon from '@/components/Icon';
-import Loading from '@/components/Loading';
 import Page from '@/components/Page';
 import Panel from '@/components/Panel';
 import SandwichCard from '@/components/Sandwich/Card/SandwichCard';
+import SandwichCardPlaceholders from '@/components/Sandwich/Card/SandwichCardPlaceholders';
 import { ROUTE_PATHS } from '@/constants/route-paths';
 import { useAuthGlobalContext } from '@/context/AuthGlobalContext';
 import { useIngredientsGlobalContext } from '@/context/IngredientsGlobalContext';
@@ -28,7 +28,7 @@ interface SandwichGalleryProps {
 
 const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): React.JSX.Element | null => {
   const { currentUser, isCurrentUserReady } = useAuthGlobalContext();
-  const { areIngredientsReady, diets } = useIngredientsGlobalContext();
+  const { diets } = useIngredientsGlobalContext();
   const [isDietIgnored, setIsDietIgnored] = useState(false);
   const chosenDiets = diets.join(',');
   const [previousDiets, setPreviousDiets] = useState(chosenDiets);
@@ -71,7 +71,7 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
   const isFilteredByDiet = isPublicGallery && diets.length > 0 && !isDietIgnored;
 
   const getSource = (): GallerySource | null => {
-    if (!areIngredientsReady || !isCurrentUserReady) return null;
+    if (!isCurrentUserReady) return null;
     // Someone else's child: the effect above leads away.
     if (childId) return child ? { userId: child.id } : null;
     if (galleryType === 'personal') return currentUserId ? { userId: currentUserId, isNewestFirst: true } : null;
@@ -83,14 +83,12 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
     ? { title: `${child.name}'s sandwich menu`, path: ROUTE_PATHS.FAMILY_CHILD.replace('$childId', child.id) }
     : GALLERIES[galleryType];
 
-  if (!areIngredientsReady || !isCurrentUserReady) {
-    return <Loading />;
-  }
-
-  if ((galleryType === 'personal' && !currentUser?.id) || (childId && !child)) {
+  if (isCurrentUserReady && ((galleryType === 'personal' && !currentUser?.id) || (childId && !child))) {
     // Don't render anything - the useLayoutEffect will handle the redirect
     return null;
   }
+
+  const openIndex = gallerySandwiches.findIndex(({ id }) => id === sandwichIdFromQuery);
 
   const getDietText = (): string => {
     if (!isPublicGallery) {
@@ -119,7 +117,7 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
           </Link>
         </nav>
       )}
-      {!childId && (!isPublicGallery || diets.length > 0 || !currentUserId) && (
+      {isCurrentUserReady && !childId && (!isPublicGallery || diets.length > 0 || !currentUserId) && (
         <div className="mb-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
           <p className="text-shadow-10 text-sm font-bold">{getDietText()}</p>
           <div className="flex flex-wrap items-center justify-center gap-2">
@@ -140,7 +138,7 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
           ))}
         </CardGrid>
       ) : isGalleryLoading ? (
-        <Loading />
+        <SandwichCardPlaceholders />
       ) : galleryError ? (
         <Panel>
           <p>{galleryError}</p>
@@ -155,10 +153,8 @@ const SandwichGallery = ({ galleryType = 'latest' }: SandwichGalleryProps): Reac
       {sandwichIdFromQuery && (
         <SandwichModal
           closeLink={path}
-          cardIndex={Math.max(
-            0,
-            gallerySandwiches.findIndex(({ id }) => id === sandwichIdFromQuery),
-          )}
+          cardIndex={Math.max(0, openIndex)}
+          knownSandwich={gallerySandwiches[openIndex]}
         />
       )}
     </Page>

@@ -21,7 +21,10 @@ export const voteForSandwich = async ({ sandwichId }: { sandwichId: string }): P
     refreshSandwichLists();
     // The number of votes is right at once when the sandwich is opened again.
     const votesCount = result.data?.votesCount;
-    queryClient.setQueryData(trpc.sandwiches.byId.queryKey({ sandwichId }), (known) =>
+    const queryKey = trpc.sandwiches.byId.queryKey({ sandwichId });
+    // An answer that is still on its way may not have the vote.
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData(queryKey, (known) =>
       known && votesCount !== undefined ? { ...known, votesCount } : known,
     );
   }

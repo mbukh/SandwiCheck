@@ -33,6 +33,7 @@
 }
 
 @font-face {
+  font-display: swap;
   font-family: LidlFontPro;
   font-style: normal;
   font-weight: 400;
@@ -42,6 +43,7 @@
 }
 
 @font-face {
+  font-display: swap;
   font-family: LidlFontPro;
   font-style: normal;
   @apply font-bold;
@@ -51,6 +53,7 @@
 }
 
 @font-face {
+  font-display: swap;
   font-family: LidlFontPro;
   font-style: normal;
   font-weight: 300;
@@ -101,7 +104,7 @@ body {
 }
 
 body:before {
-  background: #f9be01 url('../assets/images/bg-summer-mobile.png') no-repeat top;
+  background: #f9be01 url('../assets/images/bg-summer-mobile.webp') no-repeat top;
   background-size: cover;
   content: '';
   height: 100vh;
@@ -114,13 +117,13 @@ body:before {
 
 @media (min-width: 640px) {
   body:before {
-    background-image: url(../assets/images/bg-summer-tablet.png);
+    background-image: url(../assets/images/bg-summer-tablet.webp);
   }
 }
 
 @media (min-width: 1024px) {
   body:before {
-    background-image: url(../assets/images/bg-summer-desktop.jpg);
+    background-image: url(../assets/images/bg-summer-desktop.webp);
   }
 }
 
@@ -364,6 +367,25 @@ input[type='checkbox'] {
   }
 }
 
+/* Holds the place of something that still loads. It comes late, so that a fast connection never shows it. */
+.placeholder {
+  animation:
+    placeholder 300ms ease-out 300ms backwards,
+    placeholder-pulse 900ms ease-in-out 600ms infinite alternate;
+}
+
+@keyframes placeholder {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes placeholder-pulse {
+  to {
+    opacity: 0.6;
+  }
+}
+
 /* *** Header *** */
 
 .nav-link {
@@ -447,7 +469,7 @@ input[type='checkbox'] {
 }
 
 .navbar .logo {
-  background: url('../assets/images/orb.png') no-repeat center / contain;
+  background: url('../assets/images/orb.webp') no-repeat center / contain;
   width: calc(var(--headerHeight) * 0.95);
   @apply aspect-square;
   @apply select-none;
@@ -474,12 +496,12 @@ input[type='checkbox'] {
 }
 
 .card-grid .card-orb {
-  background: url('../assets/images/orb.png') no-repeat center / contain;
+  background: url('../assets/images/orb.webp') no-repeat center / contain;
   max-width: 250px;
 }
 
 .modal .card-orb {
-  background: url('../assets/images/orb@2x.png') no-repeat center / contain;
+  background: url('../assets/images/orb.webp') no-repeat center / contain;
 }
 
 .card-grid .sandwich-card {
@@ -695,7 +717,7 @@ input[type='checkbox'] {
 }
 
 .error404-sandwich-orb .card-orb {
-  background: url('../assets/images/orb.png') no-repeat center / contain;
+  background: url('../assets/images/orb.webp') no-repeat center / contain;
   max-width: 250px;
   @apply aspect-square;
 }
