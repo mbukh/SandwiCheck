@@ -60,6 +60,9 @@
 }
 
 :root {
+  /* The same as the tag in index.html, for browsers that read it only here. */
+  color-scheme: only light;
+
   --radius: 0.5rem;
   --shadow: 0 0 10px 0 rgb(0 0 0 / 25%);
   /* Takes the place of the shadow on a white panel. */
