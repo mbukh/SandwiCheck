@@ -162,13 +162,14 @@ interface EmailConfirmationMail {
   confirmationURL: string;
 }
 
+/** Goes out after a sign-up and after a change of the email address: the words must be true for both. */
 const getEmailConfirmationContent = ({ user, confirmationURL }: EmailConfirmationMail): MailContent => ({
   title: 'Confirm your email',
   greeting: greet(user),
   parts: [
-    'Thank you for signing up to SandwiCheck! Please confirm that this email address is yours.',
+    'Please confirm that this email address is yours, so you can use it with SandwiCheck.',
     { label: 'Confirm my email', url: confirmationURL },
-    'If you did not create an account, please ignore this email.',
+    'If you did not ask for this, please ignore this email.',
   ],
 });
 
