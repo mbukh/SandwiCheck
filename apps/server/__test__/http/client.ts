@@ -76,6 +76,20 @@ export const send = (method: string, url: string, options: SendOptions = {}): Pr
 export const api = (method: string, url: string, options?: SendOptions): Promise<Reply> =>
   send(method, `/api/v1${url}`, options);
 
+/** `data` is what the procedure answered, or undefined after an error. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Answer = Reply & { data: any };
+
+const withData = (reply: Reply): Answer => ({ ...reply, data: reply.json?.result?.data });
+
+/** Ask a tRPC procedure for something. */
+export const query = async (name: string, input: unknown = {}, options?: SendOptions): Promise<Answer> =>
+  withData(await send('GET', `/api/trpc/${name}?input=${encodeURIComponent(JSON.stringify(input))}`, options));
+
+/** Change something with a tRPC procedure. */
+export const mutate = async (name: string, input: unknown = {}, options?: SendOptions): Promise<Answer> =>
+  withData(await send('POST', `/api/trpc/${name}`, { ...options, body: input }));
+
 /** The `name=value` pairs of a reply's cookies, ready to send back. */
 export const cookiesOf = (reply: Reply): string =>
   (reply.headers['set-cookie'] ?? []).map((cookie) => cookie.split(';')[0]).join('; ');

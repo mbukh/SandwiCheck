@@ -9,7 +9,9 @@ import {
   FOREIGN_ORIGIN,
   login,
   mailTo,
+  mutate,
   PASSWORD,
+  query,
   readUser,
   type Reply,
   send,
@@ -81,10 +83,10 @@ const goThrough = async (claims: object, wish: object = {}, more: Partial<FakeCo
   return comeBack({ state: search.get('state') ?? '', code: makeCode(search, claims, more) }, cookie);
 };
 const whoIs = async (reply: Reply): Promise<Record<string, unknown>> => {
-  const session = await api('GET', '/auth/session', { cookie: sessionCookie(reply) });
+  const session = await query('session.get', {}, { cookie: sessionCookie(reply) });
   expect(session.status).toBe(200);
   expect(session.text).not.toContain('googleId');
-  return session.json.data.activeUser;
+  return session.data.activeUser;
 };
 const expectNoLogin = (reply: Reply, result: string): void => {
   expect(resultOf(reply)).toBe(result);
@@ -189,7 +191,7 @@ describe.concurrent('coming back from Google', () => {
   it('throws out whoever moved an empty account to the address of somebody else', async () => {
     const stranger = await createUser();
     const cookie = await login(stranger);
-    const invite = await api('POST', '/auth/create-invite', { cookie });
+    const invite = await mutate('session.createInvite', {}, { cookie });
     const email = newGmail();
     await api('POST', '/auth/forgot-password', { body: { email: stranger.email } });
     const reset = tokenIn(await mailTo(stranger.email), 'reset-password');
@@ -197,11 +199,11 @@ describe.concurrent('coming back from Google', () => {
 
     const owner = await goThrough({ sub: newSub(), email });
     expect((await whoIs(owner)).id).toBe(stranger.id);
-    expect((await api('GET', '/auth/session', { cookie })).status).toBe(401);
+    expect((await query('session.get', {}, { cookie })).status).toBe(401);
     const late = await api('PUT', `/auth/reset-password/${reset}`, { body: { newPassword: 'strange-password' } });
     expect(late.status).toBe(401);
     const helper = await createUser();
-    const body = { email: helper.email, password: PASSWORD, inviteToken: invite.json.data.token, acceptInvite: true };
+    const body = { email: helper.email, password: PASSWORD, inviteToken: invite.data.token, acceptInvite: true };
     await api('POST', '/auth/login', { body });
     expect((await readUser(helper)).parents).toEqual([]);
   });
@@ -296,7 +298,7 @@ describe.concurrent('coming back from Google', () => {
     // Google still knows the address, but the mailbox may have a new owner since.
     const [{ parent }, email, sub] = [await createFamily(), `new-${newSub()}@example.com`, newSub()];
     const first = await goThrough({ sub, email });
-    expect((await api('POST', '/auth/create-invite', { cookie: sessionCookie(first) })).status).toBe(200);
+    expect((await mutate('session.createInvite', {}, { cookie: sessionCookie(first) })).status).toBe(200);
     await collection('users').updateOne({ email }, { $set: { parents: [parent._id] } });
 
     await resetPassword(email);
@@ -309,7 +311,7 @@ describe.concurrent('coming back from Google', () => {
   it('joins a family only with consent', async () => {
     const { parent } = await createFamily();
     const cookie = await login(parent);
-    const invite = async (): Promise<string> => (await api('POST', '/auth/create-invite', { cookie })).json.data.token;
+    const invite = async (): Promise<string> => (await mutate('session.createInvite', {}, { cookie })).data.token;
 
     const inviteToken = await invite();
     const user = await createUser({ email: newGmail() });

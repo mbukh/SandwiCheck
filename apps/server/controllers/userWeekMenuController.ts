@@ -12,7 +12,7 @@ const isDayOfWeek = (value: string | undefined): value is DayOfWeek =>
 
 /*
  * @desc    Add a sandwich to the week menu
- * @route   PUT /api/users/:userId/week-menu/:day
+ * @route   tRPC users.addToWeekMenu
  * @access  Private
  */
 export const addSandwichToWeekMenu = async (
@@ -60,7 +60,7 @@ export const addSandwichToWeekMenu = async (
 
 /*
  * @desc    Remove a sandwich from the week menu
- * @route   DELETE /api/users/:userId/week-menu/:day
+ * @route   tRPC users.removeFromWeekMenu
  * @access  Private
  */
 export const removeSandwichFromWeekMenu = async (

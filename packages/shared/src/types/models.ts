@@ -74,7 +74,7 @@ export interface User {
   updatedAt?: string;
 }
 
-/** Payload of GET /auth/session. */
+/** What `session.get` answers. */
 export interface Session {
   activeUser?: User;
   parentUser?: User | null;

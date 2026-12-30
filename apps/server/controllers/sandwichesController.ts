@@ -24,7 +24,7 @@ import { removeWebpCopies } from '#utils/webpCopies.ts';
 
 /*
  * @desc    Fetch all sandwiches
- * @route   GET /api/sandwiches
+ * @route   tRPC sandwiches.list
  * @access  Public
  */
 export const getSandwiches = async (filter: SandwichFilterDto): Promise<SandwichDocument[]> => {
@@ -59,7 +59,7 @@ export const getSandwiches = async (filter: SandwichFilterDto): Promise<Sandwich
 
 /*
  * @desc    Fetch a single sandwich
- * @route   GET /api/sandwiches/:sandwichId
+ * @route   tRPC sandwiches.byId
  * @access  Public
  */
 export const getSandwich = async (sandwichId: string): Promise<SandwichDocument> => {
@@ -74,7 +74,7 @@ export const getSandwich = async (sandwichId: string): Promise<SandwichDocument>
 
 /*
  * @desc    Create an sandwich
- * @route   POST /api/sandwiches
+ * @route   tRPC sandwiches.create
  * @access  Private
  */
 export const createSandwich = async (author: UserDocument, input: CreateSandwichDto): Promise<SandwichDocument> => {
@@ -112,7 +112,7 @@ export const createSandwich = async (author: UserDocument, input: CreateSandwich
 
 /*
  * @desc    Update an sandwich
- * @route   PUT /api/sandwiches/:sandwichId
+ * @route   tRPC sandwiches.update
  * @access  Private
  */
 export const updateSandwich = async (sandwichId: string, input: UpdateSandwichDto): Promise<SandwichDocument> => {
@@ -168,7 +168,7 @@ export const updateSandwich = async (sandwichId: string, input: UpdateSandwichDt
 
 /*
  * @desc    Delete an sandwich
- * @route   DELETE /api/sandwiches/:sandwichId
+ * @route   tRPC sandwiches.remove
  * @access  Private
  */
 export const deleteSandwich = async (sandwichId: string): Promise<void> => {
@@ -189,7 +189,7 @@ export const deleteSandwich = async (sandwichId: string): Promise<void> => {
 
 /*
  * @desc    Vote for a sandwich (also adds it to the voter's favorites)
- * @route   POST /api/sandwiches/:sandwichId/vote
+ * @route   tRPC sandwiches.vote
  * @access  Private
  */
 export const voteForSandwich = async (voter: UserDocument, sandwichId: string): Promise<SandwichDocument | null> => {

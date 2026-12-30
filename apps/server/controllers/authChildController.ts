@@ -34,7 +34,7 @@ const assertCanManageFamily = (user: UserDocument): void => {
 
 /*
  * @desc    Create a chid account
- * @route   POST /auth/create-child
+ * @route   tRPC session.createChild
  * @access  Private, not for children
  */
 export const createChildUser = async (
@@ -61,7 +61,7 @@ export const createChildUser = async (
 
 /*
  * @desc    Create a chid account
- * @route   POST /auth/switch-to-parent
+ * @route   tRPC session.switchToParent
  * @access  Private/Child
  */
 export const switchToParent = async ({ parentUser, session }: Actor): Promise<UserDocument | null> => {
@@ -76,7 +76,7 @@ export const switchToParent = async ({ parentUser, session }: Actor): Promise<Us
 
 /*
  * @desc    Login
- * @route   POST /api/auth/login-child
+ * @route   tRPC session.loginChild
  * @access  Private/Parent
  */
 export const loginChildUser = async (
@@ -106,7 +106,7 @@ export const loginChildUser = async (
 
 /*
  * @desc    Get active authenticated session
- * @route   GET /api/auth/session
+ * @route   tRPC session.get
  * @access  Private
  */
 export const getSession = async (actor: Actor): Promise<SessionData> => {
@@ -123,7 +123,7 @@ export const getSession = async (actor: Actor): Promise<SessionData> => {
 
 /*
  * @desc    Create a parent invite token used to link children on signup/login
- * @route   POST /api/auth/create-invite
+ * @route   tRPC session.createInvite
  * @access  Private, not for children
  *
  * Replaces the previous flow where any raw parentId in the request body linked a

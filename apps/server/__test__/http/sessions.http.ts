@@ -1,25 +1,27 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  type Answer,
   api,
   collection,
   cookiesOf,
   createFamily,
   createUser,
   login,
+  mutate,
   newId,
   PASSWORD,
+  query,
   readUser,
-  type Reply,
   type TestUser,
 } from './client.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const inDays = (days: number): Date => new Date(Date.now() + days * DAY);
 
-const who = (cookie: string): Promise<Reply> => api('GET', '/auth/session', { cookie });
-const withBearer = (id: string): Promise<Reply> =>
-  api('GET', '/users/current', { headers: { Authorization: `Bearer ${id}` } });
+const who = (cookie: string): Promise<Answer> => query('session.get', {}, { cookie });
+const withBearer = (id: string): Promise<Answer> =>
+  query('users.current', {}, { headers: { Authorization: `Bearer ${id}` } });
 const idIn = (cookie: string): string => cookie.split('=')[1] ?? '';
 const savedId = (cookie: string): string => createHash('sha256').update(idIn(cookie)).digest('hex');
 // The driver's types expect an ObjectId as the id of every document.
@@ -34,8 +36,8 @@ describe.concurrent('a session', () => {
   it('opens the account only with the id from the cookie, which is saved nowhere', async () => {
     const user = await createUser();
     const cookie = await login(user);
-    expect((await who(cookie)).json.data).toMatchObject({ activeUser: { id: user.id }, actingAsChild: false });
-    expect((await withBearer(idIn(cookie))).json.data.id).toBe(user.id);
+    expect((await who(cookie)).data).toMatchObject({ activeUser: { id: user.id }, actingAsChild: false });
+    expect((await withBearer(idIn(cookie))).data.id).toBe(user.id);
 
     const saved = JSON.stringify(await readSession(cookie));
     expect(saved).toContain(user.id);
@@ -126,7 +128,7 @@ describe.concurrent('logging out', () => {
     const cookie = await login(first);
     const body = { email: second.email, password: PASSWORD };
     const reply = await api('POST', '/auth/login', { cookie, body });
-    expect((await who(cookiesOf(reply))).json.data.activeUser.id).toBe(second.id);
+    expect((await who(cookiesOf(reply))).data.activeUser.id).toBe(second.id);
     expect((await who(cookie)).status).toBe(401);
     // A refused login changes nothing.
     const again = await login(first);
@@ -137,7 +139,7 @@ describe.concurrent('logging out', () => {
   it('happens everywhere when the account is deleted', async () => {
     const user = await createUser();
     const [cookie, elsewhere] = [await login(user), await login(user)];
-    expect((await api('DELETE', `/users/${user.id}`, { cookie })).status).toBe(200);
+    expect((await mutate('users.remove', { userId: user.id }, { cookie })).status).toBe(200);
     expect((await who(elsewhere)).status).toBe(401);
     expect(await countSessions(user)).toBe(0);
   });
@@ -146,22 +148,22 @@ describe.concurrent('logging out', () => {
 describe.concurrent('a parent who uses the app as a child', () => {
   const become = async (parent: TestUser, child: TestUser): Promise<string> => {
     const cookie = await login(parent);
-    const reply = await api('POST', '/auth/login-child', { cookie, body: { childId: child.id } });
-    expect(reply.json.data.id).toBe(child.id);
+    const reply = await mutate('session.loginChild', { childId: child.id }, { cookie });
+    expect(reply.data.id).toBe(child.id);
     return cookie;
   };
 
   it('keeps one session, and gets back to themselves', async () => {
     const { parent, child } = await createFamily();
     const cookie = await become(parent, child);
-    expect((await who(cookie)).json.data).toMatchObject({
+    expect((await who(cookie)).data).toMatchObject({
       activeUser: { id: child.id },
       parentUser: { id: parent.id },
       actingAsChild: true,
     });
-    expect((await api('POST', '/auth/create-invite', { cookie })).status).toBe(403);
-    expect((await api('POST', '/auth/switch-to-parent', { cookie })).json.data.id).toBe(parent.id);
-    expect((await who(cookie)).json.data).toMatchObject({ activeUser: { id: parent.id }, parentUser: null });
+    expect((await mutate('session.createInvite', {}, { cookie })).status).toBe(403);
+    expect((await mutate('session.switchToParent', {}, { cookie })).data.id).toBe(parent.id);
+    expect((await who(cookie)).data).toMatchObject({ activeUser: { id: parent.id }, parentUser: null });
     expect(await countSessions(parent)).toBe(1);
     expect(await countSessions(child)).toBe(0);
   });
@@ -172,14 +174,14 @@ describe.concurrent('a parent who uses the app as a child', () => {
     // Another parent does not keep the door open for this one.
     await collection('users').updateOne({ _id: child._id }, { $set: { parents: [newId()] } });
     expect((await who(cookie)).status).toBe(401);
-    expect((await who(cookie)).json.data).toMatchObject({ activeUser: { id: parent.id }, actingAsChild: false });
+    expect((await who(cookie)).data).toMatchObject({ activeUser: { id: parent.id }, actingAsChild: false });
   });
 
   it('gets back to themselves when the child account is deleted', async () => {
     const { parent, child } = await createFamily();
     const cookie = await become(parent, child);
-    expect((await api('DELETE', `/users/${child.id}`, { cookie })).status).toBe(200);
-    expect((await who(cookie)).json.data).toMatchObject({ activeUser: { id: parent.id }, actingAsChild: false });
+    expect((await mutate('users.remove', { userId: child.id }, { cookie })).status).toBe(200);
+    expect((await who(cookie)).data).toMatchObject({ activeUser: { id: parent.id }, actingAsChild: false });
     expect(await readUser(parent)).toMatchObject({ children: [] });
   });
 
@@ -195,8 +197,8 @@ describe.concurrent('a parent who uses the app as a child', () => {
     const { child } = await createFamily();
     const kid = await createUser({ roles: ['user', 'child'], parents: [newId()] });
     const cookie = await login(kid);
-    expect((await who(cookie)).json.data).toMatchObject({ activeUser: { id: kid.id }, parentUser: null });
-    expect((await api('POST', '/auth/switch-to-parent', { cookie })).status).toBe(400);
-    expect((await api('POST', '/auth/login-child', { cookie, body: { childId: child.id } })).status).toBe(403);
+    expect((await who(cookie)).data).toMatchObject({ activeUser: { id: kid.id }, parentUser: null });
+    expect((await mutate('session.switchToParent', {}, { cookie })).status).toBe(400);
+    expect((await mutate('session.loginChild', { childId: child.id }, { cookie })).status).toBe(403);
   });
 });

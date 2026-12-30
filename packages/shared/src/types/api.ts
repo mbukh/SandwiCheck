@@ -7,7 +7,6 @@
 export interface ApiResponse<TData = never> {
   success: boolean;
   message?: string;
-  count?: number;
   data?: TData;
 }
 
